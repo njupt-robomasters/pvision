@@ -25,8 +25,8 @@
 using namespace std::chrono;
 
 // 哨兵自瞄（无 ROS）：视觉 <-> 下位机 走 CherryUSB CDC + 固定长度协议。
-// 下行 21B: yaw/pitch/roll + is_red + bullet_speed
-// 上行 18B: is_detect + yaw/pitch + is_fire + distance
+// 视觉 -> 下位机 0xA1 17B: is_detect + is_fire + yaw/pitch + distance
+// 下位机 -> 视觉 0xA2 24B: is_red + bullet_speed + 四元数，详见 docs/protocol.md
 
 const std::string keys =
   "{help h usage ? |                     | 输出命令行参数说明}"

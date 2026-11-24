@@ -1,55 +1,294 @@
-# sp_vision_25 — 哨兵自瞄视觉（CDC / 新协议）
+# sp_cdc — 哨兵自瞄视觉（CDC 新协议）
 
-同济 SuperPower 哨兵视觉自瞄。视觉侧通过 USB CDC 与 rmpp 下位机通信。
-本仓库为**新协议 A1/A2** 版本，完整协议见 [docs/protocol.md](docs/protocol.md)。
+同济 SuperPower 哨兵自瞄视觉。在上游开源项目
+[sp_vision_25](docs/upstream_readme.md)（同济 SuperPower 25 赛季）的基础上，
+针对哨兵车型和 CherryUSB CDC 通信进行改造。
 
-## 当前状态
+**本仓库是新协议 A1/A2 的目标版本。** 实车（.154）在板子固件升级前暂时回退旧 A5 协议运行；
+板子升级后切回本仓库即可，新旧协议不兼容，必须同步升级下位机。
 
-- 新协议：视觉发 `0xA1`（17B）、收 `0xA2`（24B）；CRC 覆盖帧头，pitch 为**下正**。
-- 实车（哨兵）在板子固件升级前暂时回退旧 `A5` 协议；本仓库为板子升级后使用的**目标版本**，新旧协议不兼容，需同步升级下位机固件。
-- 上游项目说明见 [docs/upstream_readme.md](docs/upstream_readme.md)。
+完整协议说明见 [docs/protocol.md](docs/protocol.md)。
+相比上游的改动记录见 [docs/ai_changes.md](docs/ai_changes.md) 和 [CHANGELOG.md](CHANGELOG.md)。
+
+---
 
 ## 目录
 
 | 目录 | 内容 |
 |---|---|
 | `src/` | 主程序（`sentry_minipc`） |
-| `tasks/` | 识别、追踪、弹道、自瞄 |
-| `io/` | 相机、串口、云台、minipc 等 |
-| `configs/` | 运行配置（`sentry.yaml`） |
-| `calibration/` | 标定工具 |
-| `tools/` | 通用工具 |
-| `tests/` | 测试 |
-| `assets/` | 模型与少量运行资源 |
-| `docs/` | 协议、部署文档 |
+| `tasks/` | 识别（YOLO/传统）、追踪、弹道解算、瞄准、能量机关 |
+| `io/` | 相机、串口（CDC）、云台、MAVLink 等驱动 |
+| `configs/` | 运行配置（主要用 `sentry.yaml`） |
+| `calibration/` | 相机内参和手眼标定工具 |
+| `tools/` | 日志、EKF、PID、绘图等通用工具 |
+| `tests/` | 各模块独立测试程序 |
+| `assets/` | YOLO/分类模型（`.onnx`、`.bin`/`.xml`） |
+| `docs/` | 协议、部署说明、AI 改动记录 |
+
+---
+
+## 环境安装
+
+目标平台：**Ubuntu 22.04**（x86_64），以下命令在 Ubuntu 上执行。
+
+### 系统依赖
+
+```bash
+sudo apt update
+sudo apt install -y \
+    build-essential cmake git \
+    libopencv-dev libfmt-dev libeigen3-dev \
+    libspdlog-dev libyaml-cpp-dev nlohmann-json3-dev \
+    libceres-dev libusb-1.0-0-dev screen
+```
+
+串口库已内置在 `io/serial`，无需另装。fmt 与 spdlog 只用 apt 自带的一套，混用源码版会链接失败（见 `docs/deployment_notes.md` §2）。
+
+### OpenVINO
+
+推理依赖 OpenVINO 2024.4（CMakeLists 默认路径）或 2024.6：
+
+```bash
+# 以 2024.4 为例，参考 Intel 官方安装包
+# 安装后设置环境变量（每次编译前需 source，或写入 ~/.bashrc）
+source /opt/intel/openvino_2024.4.0/setupvars.sh
+```
+
+> 若安装了其他版本，编译时用 `-DOpenVINO_DIR=<path>` 覆盖：
+> ```bash
+> cmake -S . -B build -DOpenVINO_DIR=/opt/intel/openvino_2024.6.0/runtime/cmake/
+> ```
+
+### 相机 SDK（海康 MVS + 迈德威视 MVSDK，两个都要）
+
+厂商 SDK 未入库（授权限制）。`io/CMakeLists.txt` 无条件链接 `MvCameraControl` 和 `MVSDK`，
+即使只用海康相机，也要提供迈德威视的库。
+
+- **海康**：优先使用系统安装的 MVS（默认 `/opt/MVS`，可用 `-DHIKROBOT_SDK_ROOT=` 覆盖，读 `include/` 和 `lib/64/`）。
+  该路径不存在时回退到 `io/hikrobot/include/` + `io/hikrobot/lib/amd64/`。
+- **迈德威视**：只认 `io/mindvision/include/` + `io/mindvision/lib/amd64/`（arm 为 `lib/arm64/`）。
+  上游仓库 [sp_vision_25](https://github.com/TongjiSuperPower/sp_vision_25) 的同名目录带有这两份文件，可直接复制。
+
+```bash
+# 海康：安装官网 MVS deb 包后应出现 /opt/MVS/include/MvCameraControl.h
+ls /opt/MVS/include/MvCameraControl.h
+# 迈德威视：从上游仓库复制
+cp -r <sp_vision_25>/io/mindvision/{include,lib} io/mindvision/
+```
+
+### udev（串口软链）
+
+下位机通过 CherryUSB CDC（USB VID:PID = `1209:0001`）连接，
+udev 规则把 `ttyACM*` 软链为 `/dev/c_board`：
+
+```bash
+sudo tee /etc/udev/rules.d/99-rmpp-cdc.rules <<'EOF'
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0001", \
+  ENV{ID_USB_INTERFACE_NUM}=="00", SYMLINK+="c_board", MODE="0666"
+EOF
+sudo udevadm control --reload && sudo udevadm trigger
+```
+
+---
 
 ## 构建
 
-依赖：CMake ≥ 3.16、C++17、OpenCV、Eigen3、yaml-cpp、OpenVINO（推理）、
-海康 MVS SDK / 迈德威视 MVSDK（相机）。
-
-> 厂商 SDK 的头文件与 `.so` **未包含**在本仓库（授权原因）。
-> `io/hikrobot`、`io/mindvision` 仅保留项目封装（`.cpp/.hpp`）；请自行把 SDK 的
-> `include/`、`lib/` 放回对应目录，否则相机相关目标无法编译。
-
 ```bash
+# 仅编译哨兵主程序（推荐）
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j"$(nproc)" --target sentry_minipc
+
+# 编译全部目标（含标定工具、测试）
+cmake --build build -j"$(nproc)"
+
+# 离线单元测试（不需要相机/串口；BUILD_TESTING 默认开启）
+ctest --test-dir build --output-on-failure
 ```
 
-## 运行
+---
+
+## 运行与停止
+
+### 直接运行
 
 ```bash
 ./build/sentry_minipc configs/sentry.yaml
 ```
 
-串口默认 `/dev/c_board`（udev 软链到 `ttyACM*`）。
+运行时：
+- 日志以 1 Hz 打印到终端（`imu`、`detect`、`fire`、`cmd_yaw/pitch`、`spin` 等）。
+- 逐帧数据写入 `logs/aim.csv`（每次启动覆盖）。
+- 每帧以 JSON 经 UDP 发到 `plotter_host:plotter_port`（当前 `192.168.1.230:9870`），用 PlotJuggler 的 UDP Server（JSON）接收画曲线。
 
-## 数据与排除项
+### 脚本管理
 
-- 包含：源码、配置、标定工具、模型（`assets/*.onnx|*.bin|*.xml`）。
-- 未包含：`build/`、`logs/`、`records/`、`imgs/`、标定视频与帧（`*.avi`、`*_frames/`、`*_q.txt`）、截图、厂商 SDK 二进制/头文件。
+| 脚本 | 作用 |
+|---|---|
+| `./start.sh` | 后台启动，日志追加到 `logs/sentry_minipc.log`，记录 PID |
+| `./stop.sh` | 停止主程序和 watchdog |
+| `./watchdog.sh` | 崩溃后 2 s 自动重启，直接前台运行；通常由 autostart.sh 调起 |
+
+`start.sh` 在启动前会检查：
+- `build/sentry_minipc` 是否存在（未编译则提示）；
+- `/dev/c_board` 是否存在（下位机未接时打印警告，仍会启动）；
+- 海康相机是否被 `lsusb` 检测到（VID `2bdf`）。
+
+---
+
+## 自启动
+
+用 `autostart.sh` 配合 crontab 实现开机自动拉起 watchdog：
+
+```bash
+# 编辑 crontab
+crontab -e
+# 添加以下行（替换为实际路径）
+@reboot /home/<user>/sp_cdc/autostart.sh
+```
+
+`autostart.sh` 等待 5 s（等网络/设备就绪）后，用 `screen` 在后台拉起 `watchdog.sh`，
+screen session 日志写到 `logs/<时间戳>.screenlog`。
+
+查看 watchdog 是否在运行：
+```bash
+screen -ls          # 看是否有 detached session
+ps aux | grep sentry_minipc
+```
+
+---
+
+## 调参
+
+主要参数都在 `configs/sentry.yaml`，修改后重启主程序生效。
+
+### 常用调整项
+
+| 参数 | 当前值 | 说明 |
+|---|---|---|
+| `yaw_offset` | −0.7 °  | 整体 yaw 偏移，正值向右 |
+| `pitch_offset` | −1.0 °  | 整体 pitch 偏移，正值向下（低头） |
+| `left_yaw_offset` / `right_yaw_offset` | 0 / 0 °  | 左右板的独立偏移 |
+| `exposure_ms` | 8 ms | 海康曝光；过低装甲板暗，过高运动模糊 |
+| `gain` | 10 | 相机增益；超出相机上限时不生效（曾配 30 实测无效） |
+| `bullet_speed_default` | 20 m/s | 下位机弹速字段为 0 时的回退值 |
+| `high_speed_delay_time` | 0.026 s | 高速小陀螺时的延时补偿 |
+| `low_speed_delay_time` | 0.015 s | 低速/停稳时的延时补偿 |
+| `apparent_speed_threshold` | 2.0 rad/s | 切换高/低速延时的视在角速度阈值 |
+| `min_spin_speed` | 2 rad/s | 低于此值视为非小陀螺 |
+| `auto_fire` | true | 由自瞄控制开火（false = 只给方向，不发 fire） |
+| `use_mpc` | false | MPC 轨迹规划，当前回退 baseline，建议保持 false |
+
+### 外参
+
+手眼标定结果存在 `R_camera2gimbal` 和 `t_camera2gimbal`。
+当前采用 handeye9（17 帧，相对理想安装 R 偏差 yaw −0.34° / pitch +2.95° / roll −0.29°）。
+**不要单独调整 `t_z`**：相机与炮口同高时，`t_z` 与"弹从原点发"假设互相抵消，
+单独加 `t_z=0.094` 会在 1 m 处打高约 5.4°（原因见 `docs/ai_changes.md` §2026-11-23）。
+
+---
+
+## 分步调试
+
+从最底层向上逐层验证，定位到哪层出问题。
+
+### 1. 相机图像
+
+```bash
+# 配置用 -c 指定（默认读 configs/camera.yaml），-d 显示画面
+./build/camera_test -c configs/sentry.yaml -d
+```
+
+验证：能打开相机、图像不黑、帧率符合预期（USB3 下约 100 Hz）。
+若帧率只有 24 Hz，检查是否插在 USB3 口。
+
+```bash
+# 录视频 + 逐帧四元数，参数依次为：配置 视频 四元数文件 抽帧间隔 秒数
+./build/record configs/sentry.yaml records/a.avi records/a_q.txt 10 30
+```
+
+### 2. 识别（检测器）
+
+```bash
+# 视频文件离线跑识别，不需要相机
+./build/detector_video_test <视频.avi> -c configs/sentry.yaml
+
+# 或接相机实时检测
+./build/camera_detect_test configs/sentry.yaml
+```
+
+验证：装甲板被正确框出，颜色分类正确（蓝/红），`min_confidence` 合适。
+若目标检测不到，先降低 `min_confidence`，再检查 `enemy_color` 设置是否与当前己方颜色相对。
+
+### 3. 通信（CDC 串口）
+
+```bash
+# 依次发两帧 A1 和一帧 A3 测试帧，观察下位机是否收到
+./build/minipc_send_test configs/sentry.yaml
+```
+
+主程序 1 Hz 日志里的 `conn`：
+- `conn=true`：最近 100 ms 内收到过 CRC 正确的 A2 帧；
+- `conn=false`：串口能打开，但 100 ms 内没有有效帧（协议版本不一致时必然如此）。
+
+串口原始帧抓包（先停主程序，确认帧头）：
+```bash
+stty -F /dev/c_board raw 115200
+timeout 2 cat /dev/c_board | xxd | head -40
+```
+
+期待看到每帧以 `A2` 开头（新协议）或 `A5 5A` 开头（旧协议 21B）。
+当前实车板子仍发旧 `A5 5A`；本仓库视觉实现的是新协议，两者不匹配时 `conn=false`。
+
+### 4. 追踪与曲线
+
+主程序运行后，`logs/aim.csv` 每帧一行，列：
+```
+t, armor_x/y/z, armor_dist, aim_x/y/z, aim_dist,
+imu_yaw/pitch/roll, is_detect, cmd_yaw/pitch,
+spin_rpm, sel, plate_yaw_deg
+```
+
+离线分析示例（Python）：
+```python
+import pandas as pd, matplotlib.pyplot as plt
+df = pd.read_csv('logs/aim.csv')
+df.plot(x='t', y=['imu_pitch', 'cmd_pitch'], title='pitch 跟随')
+plt.show()
+```
+
+关注：
+- `imu_pitch − cmd_pitch` 静止段应接近 0（当前约 +0.11°）；
+- 高速小陀螺段（75 rpm）相位滞后约 −75°，等效延迟约 160 ms，属下位机云台环带宽瓶颈。
+
+实时曲线：在 IP 为 `plotter_host` 的电脑上打开 PlotJuggler，选 UDP Server、端口 9870、JSON 格式。
+
+### 5. 完整自瞄主程序
+
+```bash
+./build/sentry_minipc configs/sentry.yaml
+```
+
+逐步确认：
+1. 相机打开，帧率正常；
+2. 串口打开，`conn=true/false` 状态正确；
+3. 看到目标时 `is_detect=1`；
+4. `cmd_yaw/pitch` 随目标移动；
+5. `is_fire=1` 时刻对应装甲板正对镜头。
+
+---
+
+## 当前已知问题
+
+| 问题 | 现象 | 建议 |
+|---|---|---|
+| 高速小陀螺跟随不足 | 75 rpm 时相位约 −75°，等效延迟 ~160 ms | 降低曝光、推理延迟，或等下位机云台环带宽提升 |
+| 实车仍用旧 A5 协议 | 本仓库视觉发 A1，`conn=false` | 等下位机固件升级到 A1/A2 |
+| 弹速依赖默认值 | 旧 A5 帧弹速字段为 0，视觉回退 20 m/s | 下位机升级后由 A2 帧携带真实弹速 |
+| 选板偏侧 | 有时选到受击面小的板 | 可改为"命中时刻受击面最大"策略 |
+
+---
 
 ## License
 
-MIT，见 [LICENSE](LICENSE)（Copyright (c) 2025 TongjiSuperPower）。厂商 SDK 遵循各自许可。
+MIT，见 [LICENSE](LICENSE)（Copyright © 2025 TongjiSuperPower）。厂商 SDK 遵循各自许可。

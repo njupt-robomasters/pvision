@@ -3,11 +3,28 @@
 > 部署目录：`~/Desktop/sp_vision_25_sentry_cdc_v2`（potential-jellysentry, 192.168.1.154）
 > 下位机：rmpp（mc02, CherryUSB CDC, 115200, `/dev/c_board`）
 
+## 11/20 之前：相对上游 sp_vision_25 的移植改动（原记录缺失，2026-11-25 补）
+
+> 来源：与上游 [sp_vision_25](https://github.com/TongjiSuperPower/sp_vision_25) `bd9f5e7` 的逐文件 diff（忽略行尾后 45 个文件有改动），
+> 以及 `docs/sp_vision_port_recommendations.md`、`docs/deployment_notes.md`。具体日期和作者在 git 历史中缺失。
+
+- **bug 修复**（`tasks/auto_aim`）：小陀螺判定原误用 EKF 索引 8（半径），改为 `|ekf_x[7]| <= min_spin_speed`；
+  `Target` 构造函数成员未初始化、匹配装甲 `int id` 未初始化；图像中心写死 1440×1080 改为归一化坐标。
+- **安全**：`io/command.hpp` 新增 `safe_command()/sanitize()`，非有限值或“未控制却开火”一律替换为不控制、不开火；
+  `tools/exiter.cpp` 增加 `SIGTERM` 处理，`kill`/`timeout` 也能正常析构相机。
+- **瞄准**：`pitch_offset` 支持标量或 `near`/`far` 两点按水平距离插值；参数启动时校验，非法直接抛异常。
+- **前哨站**：`target.cpp` 新增三块装甲高度布局识别（6 种排列，每块观测满 3 次才完成），`OUTPOST_RADIUS = 0.2765`。
+- **其他**：`Tracker::set_enemy_color()`（换边重置跟踪）、`Solver::set_image_size()`（主程序未接入）、
+  相机 `rotate_180`、YOLOv5 颜色顺序可配（`yolov5_color_order`）、新增深大模型 `assets/szu_v5n.*`。
+- **新增 IO/程序**：`io/mavlink` + `src/sentry_mavlink.cpp`、`src/local_debug.cpp`。
+- **离线测试**：7 个 CTest（选板、pitch 两点插值、前哨站布局/模型、分辨率缩放、命令安全、手眼变换）。
+
 ## 2026-11-20 ~ 21
 
-### 1. CDC 通信接口（新增）
+### 1. CDC 通信接口（新增，旧 A5 协议；11/24 起仓库代码已换成 A1/A2，见文末）
 - `io/minipc/protocol.hpp`、`io/minipc/minipc_io.{hpp,cpp}`
-  - 固定长度帧，帧头 `0xA5 0x5A`（下行）/ `0xA5 0x5B`（上行），CRC-16/MODBUS（低字节先，范围不含帧头）。
+  - 固定长度帧，帧头 `0xA5 0x5A`（下位机→视觉）/ `0xA5 0x5B`（视觉→下位机），CRC-16/MODBUS（低字节先，范围不含帧头）。
+  - 本节“下行/上行”沿用原记录：下行指下位机→视觉，与 `docs/protocol.md` 的叫法相反。
   - 下行 21B：yaw/pitch/roll + is_red + bullet_speed。
   - 上行 18B：is_detect + yaw/pitch + is_fire + distance。
   - pitch 边界换算：线上“抬头正”，视觉内部“低头正”，上下行各取负一次。
@@ -42,7 +59,7 @@
   - （`_v2` 原有：线性 `pitch_offset` near/far、`min_spin_speed`、前哨站 `|delta|` 最小 选板。）
 
 ### 6. 配置（configs/sentry.yaml）
-- 内参：`camera_matrix`（fx≈1817，cx≈756，cy≈560）、`distort_coeffs`（重投影 ~0.39px）。
+- 内参：`camera_matrix`（fx≈1817，cx≈756，cy≈560）、`distort_coeffs`（重投影 ~0.39px；`configs/sentry.yaml` 注释写 0.1833px，两者待核对）。
 - 外参：`R_camera2gimbal`（理想）、`t_camera2gimbal`（相机相对俯仰中心 P：0.190, 0.050, 0.000 m）。
 - `bullet_speed_default: 20`（下位机未给弹速时）。
 - 瞄准：`yaw_offset`、`pitch_offset`、`comming_angle/leaving_angle`。
