@@ -19,11 +19,22 @@ export function channelValue(frame, metric) {
   }
 }
 
+export function nearestSample(frames, time) {
+  let lower = 0, upper = frames.length - 1;
+  while (lower < upper) {
+    const middle = Math.floor((lower + upper) / 2);
+    if (frames[middle].time < time) lower = middle + 1;
+    else upper = middle;
+  }
+  const before = frames[Math.max(0, lower - 1)], after = frames[lower];
+  return time - before.time <= after.time - time ? before : after;
+}
+
 export function chartSample(canvas, clientX, frames) {
   const rect = canvas.getBoundingClientRect();
   const fraction = Math.max(0, Math.min(1, (clientX - rect.left - LEFT) / (rect.width - LEFT - RIGHT)));
   const time = frames[0].time + fraction * (frames.at(-1).time - frames[0].time);
-  return frames.reduce((nearest, frame) => Math.abs(frame.time - time) < Math.abs(nearest.time - time) ? frame : nearest);
+  return nearestSample(frames, time);
 }
 
 export function drawChart(canvas, frames, selected, metric) {

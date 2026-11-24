@@ -1,5 +1,11 @@
 const WIDTH = 704;
 const HEIGHT = 400;
+const LIVERY = {
+  red: { body: ['#913e35', '#ad4a3b', '#cc6750', '#e8896b'], lamp: '#ff4d52' },
+  blue: { body: ['#275e98', '#3574aa', '#4e91c2', '#8ec2e5'], lamp: '#389cff' },
+  unknown: { body: ['#52605b', '#64746d', '#768980', '#adbeb5'], lamp: '#d8e0dc' },
+};
+const livery = (color) => LIVERY[color] ?? LIVERY.unknown;
 
 function context(canvas, height = HEIGHT) {
   const width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
@@ -141,7 +147,7 @@ function orbit(azimuth, elevation, origin, scale, centerY) {
   };
 }
 
-export function drawCamera(canvas, camera, sample, arena) {
+export function drawCamera(canvas, camera, sample, arena, showLabels = true) {
   const ctx = context(canvas);
   background(ctx, HEIGHT, '#122321', '#3e5750');
   const project = ([forward, left, up]) => [camera.width / 2 - camera.focal * left / forward,
@@ -149,10 +155,11 @@ export function drawCamera(canvas, camera, sample, arena) {
   const [minX, maxX, minY, maxY] = arena.bounds;
   field(ctx, project, Math.max(1, minX), maxX, minY, maxY);
   const faces = [];
-  robot(faces, sample.truth, ['#913e35', '#ad4a3b', '#cc6750', '#e8896b'], '#ff9e78', true);
+  const colors = livery(sample.team_color);
+  robot(faces, sample.truth, colors.body, colors.lamp, true);
   drawFaces(ctx, faces, project);
   ctx.lineWidth = 2;
-  const labels = sample.detections.map(({ id, corners }) => {
+  const labels = (showLabels ? sample.detections : []).map(({ id, corners }) => {
     path(ctx, corners, "#7dedc033", "#8ceac4");
     return { id, x: corners.reduce((sum, point) => sum + point[0], 0) / 4,
       y: Math.min(...corners.map((point) => point[1])) };
@@ -184,7 +191,8 @@ export function drawArena(canvas, sample, view, camera, arena) {
     const start = project([0, 0, camera.z]);
     const edge = 2 * camera.width / camera.focal;
     for (const side of [-edge, edge]) path(ctx, [start, project([4, side, camera.z])], null, "#70bca6", false);
-    robot(faces, sample.truth, ['#913e35', '#ad4a3b', '#cc6750', '#e8896b'], '#ff9e78');
+    const colors = livery(sample.team_color);
+    robot(faces, sample.truth, colors.body, colors.lamp);
   }
   const marker = sample.armor || sample.model;
   drawFaces(ctx, faces, project);
@@ -198,7 +206,7 @@ export function drawArena(canvas, sample, view, camera, arena) {
   label(ctx, '绿点 · 估计中心', 18, 377);
 }
 
-export function drawModel(canvas, model) {
+export function drawModel(canvas, model, teamColor) {
   const height = 310;
   const ctx = context(canvas, height);
   if (!model) { ctx.textAlign = 'center'; label(ctx, '等待完整模型状态', WIDTH / 2, 163, '#527466'); ctx.textAlign = 'left'; return; }
@@ -210,6 +218,7 @@ export function drawModel(canvas, model) {
   const shadow = project([0, 0, 0]);
   ctx.fillStyle = '#77968944'; ctx.beginPath(); ctx.ellipse(shadow[0], shadow[1], 128, 38, 0, 0, Math.PI * 2); ctx.fill();
   const faces = [];
-  robot(faces, [0, 0, 0.46, ...model.slice(3)], ['#116959', '#23846c', '#51a68b', '#a5d3b8'], '#b6fe96');
+  const colors = livery(teamColor);
+  robot(faces, [0, 0, 0.46, ...model.slice(3)], colors.body, colors.lamp);
   drawFaces(ctx, faces, project);
 }

@@ -1,8 +1,19 @@
-manual_m_s: 1.8  # 手动平移的最大速度，m/s，沿场地 X/Y 轴
-manual_rad_s: 2.0943951023931953  # 手动自旋的最大角速度，rad/s，左旋为正
-travel_m_s: 1.1  # 自动往复平移的速度，m/s，沿场地 Y 轴
+manual_m_s: 2.0  # 手动满杆平移速度，m/s，沿场地 X/Y 轴
+manual_rad_s: 3.0  # 手动满杆自旋速度，rad/s，左旋为正
+travel_m_s: 2.0  # 自动往复平移速度，m/s，沿场地 Y 轴
 travel_m: 1.4  # 合成机器人自动横向摆幅，m，沿场地 Y 轴
-spin_rad_s: 1.3089969389957472  # 自动自旋角速度，rad/s，逆时针为正
+spin_rad_s: 3.0  # 自动自旋角速度，rad/s，逆时针为正
+source_hz: 25  # 仿真采样频率，Hz
+team_color: red  # 仿真车阵营灯色，red 或 blue
+mount_state: folded  # 安装尺寸预览，folded 收纳态，extended 伸展态
+body_length_m: 0.60  # 含保险杠的整车长度，m
+body_width_m: 0.58  # 含保险杠的整车宽度，m
+radius_x_m: 0.26  # 前后模块中心至车体中心的纵向距离，m
+radius_y_m: 0.24  # 左右模块中心至车体中心的横向距离，m
+offset_y_m: 0.0  # 前后模块共同向左偏移，m
+offset_x_m: 0.0  # 左右模块共同向前偏移，m
+edge_x_m: 0.23  # 前后模块下边缘离地高度，m
+edge_y_m: 0.25  # 左右模块下边缘离地高度，m
 noise_m: 0.035  # 合成中心位置观测噪声的标准差，m
 heading_noise_rad: 0.05  # 合成朝向观测噪声的标准差，rad
 dropout_start_s: 3.0  # 从仿真起点到开始丢失观测的时间，s

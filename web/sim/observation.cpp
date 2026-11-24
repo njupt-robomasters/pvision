@@ -9,7 +9,8 @@
 
 namespace observation
 {
-constexpr double DT = 0.04;
+constexpr double POSITION_SIGMA_M = 0.035;
+constexpr double HEADING_SIGMA_RAD = 0.05;
 
 Eigen::VectorXd add_state(const Eigen::VectorXd & state, const Eigen::VectorXd & delta)
 {
@@ -33,7 +34,6 @@ int main()
   Eigen::Matrix<double, 8, 8> transition = Eigen::Matrix<double, 8, 8>::Identity();
   Eigen::Matrix<double, 4, 8> observe = Eigen::Matrix<double, 4, 8>::Zero();
   for (int index = 0; index < 4; ++index) {
-    transition(2 * index, 2 * index + 1) = DT;
     observe(index, 2 * index) = 1;
   }
   const Eigen::Matrix<double, 8, 8> process_noise = 0.001 * Eigen::Matrix<double, 8, 8>::Identity();
@@ -47,9 +47,10 @@ int main()
       continue;
     }
     std::istringstream input(line);
-    double noise;
+    double dt;
     int detected;
-    if (!(input >> noise >> detected)) return 1;
+    if (!(input >> dt >> detected) || !std::isfinite(dt) || dt <= 0) return 1;
+    for (int index = 0; index < 4; ++index) transition(2 * index, 2 * index + 1) = dt;
     Eigen::Vector4d measurement;
     if (
       detected &&
@@ -73,9 +74,10 @@ int main()
           add_state);
         initialized = true;
       } else {
-        const double variance = std::max(noise * noise, 1e-6);
+        constexpr double variance = POSITION_SIGMA_M * POSITION_SIGMA_M;
         const Eigen::Matrix4d measurement_noise =
-          Eigen::Vector4d{variance, variance, variance, 0.0025}.asDiagonal();
+          Eigen::Vector4d{variance, variance, variance, HEADING_SIGMA_RAD * HEADING_SIGMA_RAD}
+            .asDiagonal();
         filter.update(measurement, observe, measurement_noise, observation_delta);
       }
     }
@@ -85,6 +87,7 @@ int main()
     } else {
       std::cout << "null";
     }
-    std::cout << '}' << std::endl;
+    std::cout << ",\"position_sigma_m\":" << POSITION_SIGMA_M
+              << ",\"heading_sigma_rad\":" << HEADING_SIGMA_RAD << '}' << std::endl;
   }
 }

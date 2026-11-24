@@ -2,8 +2,6 @@ import math
 import random
 
 
-FPS = 25
-DT = 1 / FPS
 CAMERA = {"width": 704, "height": 400, "focal": 560, "z": 0.85}
 FLAT = {"id": "flat", "bounds": [0, 10, -4, 4], "units": "m", "axes": "forward,left,up"}
 SHAPE = [0.29, 0.035, 0.06]
@@ -23,7 +21,7 @@ class FlatWorld:
         self.travel_origin = None
         self.direction = 1
 
-    def advance(self, time, drive, settings):
+    def advance(self, time, drive, settings, dt):
         pos_x, pos_y, height, yaw = self.pose
         forward = left = turn = 0.0
         if drive["mode"] == "manual":
@@ -42,19 +40,22 @@ class FlatWorld:
                     self.direction = 1
                 minimum = max(self.arena["bounds"][2] + .45, self.travel_origin - settings["travel_m"])
                 maximum = min(self.arena["bounds"][3] - .45, self.travel_origin + settings["travel_m"])
-                destination = maximum if self.direction == 1 else minimum
-                distance = destination - pos_y
-                step = settings["travel_m_s"] * DT
-                left = math.copysign(min(step, abs(distance)), distance) / DT
-                if abs(distance) <= step:
-                    self.direction *= -1
+                span = maximum - minimum
+                step = settings["travel_m_s"] * dt
+                if span > 0 and step > 0:
+                    start = max(minimum, min(maximum, pos_y)) - minimum
+                    phase = start if self.direction > 0 else 2 * span - start
+                    phase = (phase + step % (2 * span)) % (2 * span)
+                    next_left = minimum + (phase if phase < span else 2 * span - phase)
+                    left = (next_left - pos_y) / dt
+                    self.direction = 1 if phase < span else -1
             turn = settings["spin_rad_s"] if drive["rotate"] else 0.0
         min_x, max_x, min_y, max_y = self.arena["bounds"]
         clearance = 0.45
-        next_x = max(max(1.1, min_x + clearance), min(max_x - clearance, pos_x + forward * DT))
-        next_y = max(min_y + clearance, min(max_y - clearance, pos_y + left * DT))
-        self.pose = (next_x, next_y, height, math.remainder(yaw + turn * DT, math.tau))
-        return self.observe(time, settings, math.hypot(next_x - pos_x, next_y - pos_y) / DT, turn)
+        next_x = max(max(1.1, min_x + clearance), min(max_x - clearance, pos_x + forward * dt))
+        next_y = max(min_y + clearance, min(max_y - clearance, pos_y + left * dt))
+        self.pose = (next_x, next_y, height, math.remainder(yaw + turn * dt, math.tau))
+        return self.observe(time, settings, math.hypot(next_x - pos_x, next_y - pos_y) / dt, turn)
 
     def observe(self, time, settings, speed=0.0, turn=0.0):
         pos_x, pos_y, height, yaw = self.pose

@@ -13,12 +13,18 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = ROOT / "configs" / "observation_sim.yaml"
 LOCAL = ROOT / "configs" / "observation_sim.local.yaml"
+BODY_LIMITS_M = {'folded': .6, 'extended': .8}
 FIELDS = {
-    "manual_m_s": (0, 4),
-    "manual_rad_s": (0, math.pi),
-    "travel_m_s": (0, 4),
+    "manual_m_s": (0, None),
+    "manual_rad_s": (0, None),
+    "travel_m_s": (0, None),
     "travel_m": (0, 2.2),
-    "spin_rad_s": (-math.pi, math.pi),
+    "spin_rad_s": (None, None),
+    "source_hz": (1, 120),
+    "body_length_m": (0, .8), "body_width_m": (0, .8),
+    "radius_x_m": (0, .4), "radius_y_m": (0, .4),
+    "offset_y_m": (-.05, .05), "offset_x_m": (-.05, .05),
+    "edge_x_m": (0, .4), "edge_y_m": (0, .4),
     "noise_m": (0, 0.25),
     "heading_noise_rad": (0, 0.5),
     "dropout_start_s": (0, 60),
@@ -31,13 +37,29 @@ def finite_number(value):
 
 
 def validate(parameters):
-    if not isinstance(parameters, dict) or parameters.keys() != FIELDS.keys():
+    if not isinstance(parameters, dict) or parameters.keys() != FIELDS.keys() | {"team_color", "mount_state"}:
         raise ValueError("仿真参数字段有误")
     for name, (minimum, maximum) in FIELDS.items():
         value = parameters[name]
-        if not finite_number(value) or not minimum <= value <= maximum:
-            raise ValueError(f"{name} 超出范围 [{minimum}, {maximum}]")
-    return {name: float(parameters[name]) for name in FIELDS}
+        if not finite_number(value) or (minimum is not None and value < minimum) or (maximum is not None and value > maximum):
+            raise ValueError(f"{name} 超出允许范围")
+    if parameters['team_color'] not in ('red', 'blue'):
+        raise ValueError('仿真车颜色须为红或蓝')
+    if int(parameters['source_hz']) != parameters['source_hz']:
+        raise ValueError('数据频率需要整数 Hz')
+    state = parameters['mount_state']
+    if not isinstance(state, str) or state not in BODY_LIMITS_M:
+        raise ValueError('请选择收纳态或伸展态')
+    if max(parameters['body_length_m'], parameters['body_width_m']) > BODY_LIMITS_M[state]:
+        raise ValueError(f'所选形态长宽上限为 {BODY_LIMITS_M[state]:.2f} m（表 2-7、2-8）')
+    for radius, offset, size in [('radius_x_m', 'offset_x_m', 'body_length_m'), ('radius_y_m', 'offset_y_m', 'body_width_m')]:
+        if not 0 < parameters[radius] < parameters[size] / 2 or abs(parameters[offset]) >= parameters[size] / 2:
+            raise ValueError('模块中心须在车体轮廓内，半径须大于零')
+    if min(parameters['edge_x_m'], parameters['edge_y_m']) <= 0:
+        raise ValueError('装甲下边缘须高于地面（S125）')
+    if abs(parameters['edge_x_m'] - parameters['edge_y_m']) > .1 + 1e-12:
+        raise ValueError('两组装甲下边缘高度差不能超过 0.10 m（S124）')
+    return {**parameters, 'source_hz': int(parameters['source_hz'])}
 
 
 def load_settings(local, defaults):
@@ -52,6 +74,12 @@ def load_settings(local, defaults):
                 if not finite_number(local[old]):
                     raise ValueError(f"{old} 需要有限数值")
                 local[new] = math.radians(local.pop(old))
+        local = {**defaults, **local}
+    previous_si = {'manual_m_s', 'manual_rad_s', 'travel_m_s', 'spin_rad_s', 'travel_m',
+                   'noise_m', 'heading_noise_rad', 'dropout_start_s', 'dropout_s'}
+    if local.keys() == previous_si:
+        local = {**defaults, **local}
+    if local.keys() == defaults.keys() - {'mount_state'}:
         local = {**defaults, **local}
     return validate(local)
 
@@ -88,7 +116,7 @@ class Observation:
             saved = True
         except FileNotFoundError:
             values, saved = defaults, False
-        return dict(fields=FIELDS, values=values, defaults=defaults, saved=saved)
+        return dict(fields=FIELDS, body_limits_m=BODY_LIMITS_M, values=values, defaults=defaults, saved=saved)
 
     def save(self, parameters):
         with tempfile.NamedTemporaryFile(
@@ -172,6 +200,7 @@ class Telemetry:
             "armor": values(("armor_x", "armor_y", "armor_z")) if data["armor_num"] > 0 else None,
             "spin_estimate_rad_s": spin_rad_s,
             "model": model,
+            "team_color": data.get("team_color") if data.get("team_color") in ("red", "blue") else None,
             "prediction": prediction or None,
         }
 

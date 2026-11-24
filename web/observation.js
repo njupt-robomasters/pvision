@@ -1,7 +1,8 @@
 import { drawArena, drawCamera, drawModel } from './observation_scene.js';
-import { channels, channelValue, chartSample, drawChart } from './observation_chart.js';
+import { channels, channelValue, chartSample, drawChart, nearestSample } from './observation_chart.js';
 import { movablePanel } from './observation_panel.js';
 import { createDrive } from './observation_drive.js';
+import { readSettings, setupSettings } from './observation_settings.js';
 
 const get = (id) => document.getElementById(id);
 const form = get('settings');
@@ -9,7 +10,6 @@ const HOME = { azimuth: -.85, elevation: .48, zoom: 1, follow: true };
 const view = { ...HOME };
 const stores = { sim: { frames: [] }, live: { frames: [] } };
 const sim = stores.sim, live = stores.live;
-const names = { manual_m_s: '手动平移 (m/s)', manual_rad_s: '手动自旋 (rad/s)', travel_m_s: '往复速度 (m/s)', travel_m: '单侧行程 (m)', spin_rad_s: '自动自旋 (rad/s)', noise_m: '位置噪声 σ (m)', heading_noise_rad: '朝向噪声 σ (rad)', dropout_start_s: '开始丢失时刻 (s)', dropout_s: '丢失时长 (s)' };
 const liveStatus = { disabled: '服务未启用 UDP 接收', waiting: '正在等待 UDP 遥测', stale: '超过 1 s 未收到遥测', live: '正在接收 UDP 遥测' };
 let selected = null, ready = false, busy = false, defaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 const source = () => get('source').value;
@@ -20,6 +20,22 @@ const turns = [...document.querySelectorAll('[data-turn]')];
 const drive = createDrive(get('pad'), get('knob'), turns, canDrive);
 const placePanel = movablePanel(get('simulator'), get('move-sim'), get('reset-panel'));
 for (const [key, channel] of Object.entries(channels)) get('metric').add(new Option(`${channel.label} (${channel.unit})`, key));
+const viewKey = 'potential.observation.view.v1';
+try {
+  const saved = JSON.parse(localStorage.getItem(viewKey));
+  if (['5', '15', '30'].includes(saved?.window)) get('view-window').value = saved.window;
+  if (typeof saved?.labels === 'boolean') get('show-labels').checked = saved.labels;
+} catch {}
+function visibleFrames() {
+  const frames = active().frames;
+  const start = (frames.at(-1)?.time ?? 0) - Number(get('view-window').value);
+  const index = frames.findIndex(frame => frame.time >= start - 1e-8);
+  return index > 0 ? frames.slice(index) : frames;
+}
+for (const id of ['show-labels', 'view-window']) get(id).onchange = () => {
+  try { localStorage.setItem(viewKey, JSON.stringify({ window: get('view-window').value, labels: get('show-labels').checked })); } catch {}
+  display();
+};
 
 async function request(path, options) {
   const response = await fetch(`/api/observation/${path}`, { ...options, signal: AbortSignal.timeout(3000) });
@@ -76,19 +92,25 @@ function showControls() {
 }
 
 function display() {
-  const frame = sample(), frames = active().frames, isSim = source() === 'sim';
+  const frames = visibleFrames(), isSim = source() === 'sim';
+  if (selected !== null && frames.length) selected = Math.max(selected, frames[0].id);
+  const frame = sample();
+  get('window-caption').textContent = `最近 ${get('view-window').value} s`;
   const reviewing = selected !== null;
   const status = isSim ? sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停') : `${reviewing ? '回看中 · ' : ''}${liveStatus[live.status] ?? '正在连接遥测'}`;
   if (get('status').textContent !== status) get('status').textContent = status;
   get('signal').classList.toggle('active', isSim ? sim.running : live.status === 'live');
-  get('telemetry').textContent = isSim ? `平地场景 / ${sim.fps ?? '—'} Hz · ${reviewing ? '历史帧' : '合成观测'}` : [frame?.state,
+  get('telemetry').textContent = isSim ? `平地场景 / ${frame?.source_hz ?? sim.fps ?? '—'} Hz · ${reviewing ? '历史帧' : '合成观测'}` : [frame?.state,
     frame?.armor && `装甲板 ${frame.armor.map((value) => value.toFixed(2)).join(' / ')} m`,
     frame?.spin_estimate_rad_s != null && `估计转速 ${frame.spin_estimate_rad_s.toFixed(2)} rad/s`].filter(Boolean).join(' · ') || 'UDP / 只读接收';
   get('detections').textContent = frame?.armor_num != null ? `${frame.armor_num} 块装甲板` : '无观测';
   get('camera').hidden = !isSim; get('camera-empty').hidden = isSim;
-  if (isSim && frame) drawCamera(get('camera'), sim.camera, frame, sim.arena);
+  if (isSim && frame) drawCamera(get('camera'), sim.camera, frame, sim.arena, get('show-labels').checked);
   const model = frame?.model;
-  drawModel(get('model'), model);
+  const observerSettings = isSim ? sim.observer : null;
+  get('observer-noise').textContent = observerSettings ? `EKF 测量标准差：位置 ${observerSettings.position_sigma_m} m · 朝向 ${observerSettings.heading_sigma_rad} rad` : '当前数据源未上报 EKF 测量参数';
+  drawModel(get('model'), model, frame?.team_color);
+  get('model-color').textContent = { red: '红方', blue: '蓝方' }[frame?.team_color] ?? '未上报';
   get('model-state').textContent = model ? (isSim ? frame.updated ? '观测已更新' : '仅预测' : '遥测估计') : '缺少状态';
   get('center').textContent = model ? model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ') : '—';
   get('heading').textContent = model ? model[3].toFixed(3) : '—';
@@ -101,7 +123,8 @@ function display() {
   get('chart-empty').textContent = !isSim && frames.length ? '遥测未提供该分量的预测值' : '等待预测样本';
   const value = channelValue(frame, metric);
   get('metric-value').textContent = Number.isFinite(value) ? `${value.toFixed(3)} ${unit} · ${frame.time.toFixed(2)} s` : '当前时刻无预测值';
-  get('timeline').min = frames[0]?.id ?? 0; get('timeline').max = frames.at(-1)?.id ?? 0; get('timeline').value = frame?.id ?? get('timeline').max;
+  get('timeline').min = frames[0]?.time ?? 0; get('timeline').max = frames.at(-1)?.time ?? 0; get('timeline').value = frame?.time ?? get('timeline').max;
+  get('timeline').setAttribute('aria-valuetext', `${Number(get('timeline').value).toFixed(3)} s`);
   get('time').textContent = frame ? `${frame.time.toFixed(2)} / ${frames.at(-1).time.toFixed(2)} s` : '—';
   get('timeline').disabled = busy || frames.length < 2; get('return-live').disabled = busy || !reviewing;
   showControls();
@@ -160,8 +183,20 @@ get('source').onchange = () => { drive.clear(); selected = null; display(); };
 get('start').onclick = () => change(sim.running ? 'pause' : 'start'); get('reset').onclick = () => change('reset');
 get('return-live').onclick = () => { selected = null; display(); };
 function seek(id) { drive.clear(); selected = id; display(); }
-get('timeline').oninput = (event) => seek(Number(event.target.value));
-get('chart').onclick = (event) => { if (active().frames.length > 1 && !busy) seek(chartSample(event.currentTarget, event.clientX, active().frames).id); };
+get('timeline').oninput = (event) => {
+  const frames = visibleFrames();
+  if (frames.length) seek(nearestSample(frames, event.target.valueAsNumber).id);
+};
+get('timeline').onkeydown = (event) => {
+  const directions = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1};
+  if (!Object.hasOwn(directions, event.key)) return;
+  event.preventDefault();
+  const frames = visibleFrames();
+  const current = selected ?? frames.at(-1)?.id;
+  const index = frames.findIndex(frame => frame.id >= current);
+  if (index >= 0) seek(frames[Math.max(0, Math.min(frames.length - 1, index + directions[event.key]))].id);
+};
+get('chart').onclick = (event) => { const frames = visibleFrames(); if (frames.length > 1 && !busy) seek(chartSample(event.currentTarget, event.clientX, frames).id); };
 get('metric').onchange = display;
 const changeMode = () => change('mode', { mode: get('mode').value, translate: get('translate').checked, rotate: get('rotate').checked });
 for (const id of ['mode', 'translate', 'rotate']) get(id).onchange = changeMode;
@@ -190,7 +225,7 @@ async function apply(save) {
     if (invalid.closest('details')) invalid.closest('details').open = true;
     invalid.reportValidity(); return;
   }
-  const values = Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, Number(value)]));
+  const values = readSettings(form);
   setBusy(true);
   try {
     await polling; await post('session', { action: 'settings', values });
@@ -202,7 +237,7 @@ async function apply(save) {
 form.onsubmit = (event) => { event.preventDefault(); apply(false); };
 form.oninput = () => { get('saved').textContent = '参数待应用'; };
 get('save').onclick = () => apply(true);
-get('defaults').onclick = () => { for (const [name, value] of Object.entries(defaults)) form.elements[name].value = value; get('saved').textContent = '默认值待应用'; };
+get('defaults').onclick = () => { for (const [name, value] of Object.entries(defaults)) form.elements[name].value = value; form.dispatchEvent(new Event('input')); get('saved').textContent = '默认值待应用'; };
 
 try {
   const sources = await request('sources');
@@ -210,12 +245,7 @@ try {
   if (sources.simulation) {
     const settings = await request('settings'); defaults = settings.defaults;
     await sync(sim);
-    for (const [name, [min, max]] of Object.entries(settings.fields)) {
-      const label = document.createElement('label'); label.textContent = names[name];
-      const input = document.createElement('input');
-      Object.assign(input, { name, type: 'number', min, max, value: sim.settings[name], step: 'any', required: true });
-      label.append(input); get(['noise_m', 'heading_noise_rad', 'dropout_start_s', 'dropout_s'].includes(name) ? 'fields' : 'speeds').append(label);
-    }
+    setupSettings(form, settings, sim.settings);
     const savedMatches = Object.entries(settings.values).every(([name, value]) => value === sim.settings[name]);
     get('saved').textContent = savedMatches ? (settings.saved ? '已读取保存配置' : '默认配置') : '已应用 · 未保存';
     ready = true;

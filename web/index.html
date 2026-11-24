@@ -16,14 +16,19 @@
     <div class="workspace">
       <section class="card camera-card"><div class="title"><h2>相机画面</h2><span id="detections" class="badge">—</span></div>
         <div class="feed"><canvas id="camera" width="704" height="400" aria-label="相机画面与装甲板标注"></canvas><div id="camera-empty" class="placeholder" hidden><b>暂无相机流</b><span>当前 UDP 数据未包含图像或像素框</span></div></div>
-        <div id="transport"><div class="time-info"><label for="timeline">时间轴 <small>最近 30 s</small></label><output id="time">—</output></div>
-          <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="1" disabled><button id="return-live" disabled>回到实时</button></div></div>
+        <div id="transport"><div class="time-info"><label for="timeline">时间轴 <small id="window-caption">最近 30 s</small></label><output id="time">—</output></div>
+          <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled><button id="return-live" disabled>回到实时</button></div></div>
       </section>
       <aside class="rail"><section class="card stream"><div class="title"><h2>数据状态</h2><i class="signal" id="signal" aria-hidden="true"></i></div>
         <p id="status" role="status">正在连接后端</p><div id="telemetry">—</div></section>
         <section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
-          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>中心 XYZ <small>m</small></dt><dd id="center">—</dd></div><div><dt>朝向 <small>rad</small></dt><dd id="heading">—</dd></div><div><dt>双半径 <small>m</small></dt><dd id="radius">—</dd></div></dl></section>
-      </aside>
+          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>中心 XYZ <small>m</small></dt><dd id="center">—</dd></div><div><dt>朝向 <small>rad</small></dt><dd id="heading">—</dd></div><div><dt>双半径 <small>m</small></dt><dd id="radius">—</dd></div><div><dt>装甲灯色</dt><dd id="model-color">未上报</dd></div></dl></section>
+        <details class="card view-settings"><summary>观测设置</summary><div>
+          <label><input id="show-labels" type="checkbox" checked> 相机显示识别框与编号</label>
+          <label>回看窗口 <select id="view-window"><option value="5">5 s</option><option value="15">15 s</option><option value="30" selected>30 s</option></select></label>
+          <output id="observer-noise">等待观测参数</output>
+          <small>显示设置由本浏览器记住。实车模型采用遥测双半径，仿真模型使用固定示意尺寸。</small>
+        </div></details></aside>
       <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动预测</h2><label>通道 <select id="metric"></select></label></div>
         <div class="plot"><canvas id="chart" aria-label="运动预测历史曲线"></canvas><span id="chart-empty">等待预测样本</span></div>
         <div class="plot-foot"><span><i></i>更新前预测 · <span id="metric-unit">m</span></span><output id="metric-value">—</output></div></section>
@@ -39,7 +44,15 @@
       <div id="manual" class="manual"><div id="pad" aria-label="拖动摇杆平移" aria-disabled="true"><i id="knob"></i></div><div><div class="actions"><button data-turn="1" disabled>⟲ 左旋</button><button data-turn="-1" disabled>⟳ 右旋</button></div><p>WASD 平移 · Q / E 旋转</p></div></div>
       <div id="automatic" hidden><label><input id="translate" type="checkbox" checked> 往复平移</label><label><input id="rotate" type="checkbox" checked> 自动旋转</label></div>
       <form id="settings" novalidate><div id="speeds" class="fields"></div>
-        <details id="controls"><summary>观测条件</summary><div class="fields" id="fields"></div></details>
+        <p class="field-note">速度框：滚轮或 ↑ ↓ 每次调整 0.1，点击应用生效。</p>
+        <div class="fields" id="source-fields"><label>阵营灯色<select name="team_color"><option value="red">红方</option><option value="blue">蓝方</option></select></label></div>
+        <details id="controls"><summary>合成数据 · 噪声与丢帧</summary><div class="fields" id="fields"></div><p class="field-note">噪声作用于合成的中心和朝向；识别框仍按场景绘制。丢失期间隐藏识别框，主屏继续显示预测。</p></details>
+        <details id="installation"><summary>车体与装甲安装 · 尺寸预览</summary>
+          <canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、四块装甲安装中心和下边缘离地高度"></canvas>
+          <p class="field-note">步兵和哨兵须有长宽高各 ≤ 0.60 m 的收纳态，伸展上限为 0.80 m（表 2-7、2-8）。本图检查所选状态的长宽。</p>
+          <div class="fields" id="mount-fields"><label>检查形态<select name="mount_state"><option value="folded">收纳态</option><option value="extended">伸展态</option></select></label></div>
+          <p class="field-note">同轴两板共用横向偏移，最大 ±0.05 m（S121）。下边缘高于地面且 ≤ 0.40 m，高差 ≤ 0.10 m（S124、S125）。安装尺寸用于本图预览。</p>
+        </details>
         <div class="actions"><button type="submit" id="apply" disabled>应用</button><button type="button" id="save" disabled>应用并保存</button><button type="button" id="defaults" disabled>默认值</button></div><output id="saved" role="status">—</output>
       </form>
     </div>

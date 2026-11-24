@@ -55,7 +55,7 @@
 
 ## 持续仿真与接入边界
 
-`web/sim/world.py` 产生目标车真值、合成装甲板角点和带噪观测。`web/sim/observation.cpp` 独立维护 C++ EKF，只接收中心、朝向和观测状态。`web/sim/session.py` 按 25 Hz 推进，记录最近 30 s；回看使用采样时的真值、估计和诊断数据。控制接口只作用于仿真目标车。实车数据继续由只读 UDP 适配器接收，识别结果沿用源端现有输出。
+`web/sim/world.py` 产生目标车真值、合成装甲板角点和带噪观测。`web/sim/observation.cpp` 独立维护 C++ EKF，只接收中心、朝向、观测状态和采样间隔。`web/sim/session.py` 以所设频率推进（默认 25 Hz），记录最近 30 s；回看使用采样时的真值、估计和诊断数据。控制接口只作用于仿真目标车。实车数据继续由只读 UDP 适配器接收，识别结果沿用源端现有输出。
 
 参考 `wheel_leg_lab` 的 MuJoCo 会话、Three.js 视角和 `terrain.py` 地图契约（本地提交 `3d0f77d`）。本轮的目标为平移、自旋和视觉观测，平地插件以运动学推进；地图与机器人采用相同的米制前、左、上坐标。后续接 3V3 / 7V7 时，场地插件读取 `arenas/` 的 `[material, color, points, faces?]` 数据，渲染与碰撞按同一份几何实现。届时可用 Three.js 渲染该网格，用 MuJoCo 增加碰撞或坡面运动。
 
@@ -74,6 +74,12 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 上一版观测台基线为 `c377fae`。本轮的速度和转速预测从 C++ 仿真 EKF 的 `predict` 后、`update` 前采样。平面速率由同帧 `vx_m_s`、`vy_m_s` 合成。实车原有 `spin_rpm` 是更新后的估计（`src/sentry_minipc.cpp:111`），接收层换算为 rad/s，在状态栏展示。Web 新参数只写仿真 YAML，历史四字段和七字段配置按旧单位读取，保存时迁移到 SI。
 
 复测命令：`python3 -B agents/tasks/01-web_sim_platform/observation_settings_test.py`、`node agents/tasks/01-web_sim_platform/observation_smoke.cjs` 和 `node agents/tasks/01-web_sim_platform/rig_smoke.cjs`。WSL C++ 构建、4 项配置与观测单测、桌面和手机尺寸 Chrome 检查通过。浮窗测试覆盖鼠标/触屏拖动、方向键、收起与重载、位置归位和窗口缩小；UDP 测试覆盖负转速、平面速率和缺失预测值。
+
+## 数据源与安装预览
+
+资料提交 `bb06a54`；制作规范 V1.0.0 表 2-7、2-8：步兵、哨兵须存在长宽高各 ≤ 600 mm 的收纳状态，伸展状态各 ≤ 800 mm。预览针对所选形态检查长宽。§3.6.1 S120 的朝向取名义轴向；按 S121 共用同轴板的横向偏移并约束在 ±50 mm，按 S124/S125 校验下边缘正高度、400 mm 上限和 100 mm 高差。俯视图及高度图为独立检查工具；EKF 状态和合成识别沿用原来的简化模型。
+
+实时采样间隔由数据源传到本地 C++ 仿真进程；历史按时间淘汰，运行中改频不清空已有帧。帧内保留灯色、采样频率。Chrome 回归覆盖 25 → 50 Hz（新帧间隔 0.020 s）、红 → 蓝、安装参数错误提示、保存重载、主屏显示偏好。WSL 单测覆盖历史混合频率、极端速度、旧配置与规则边界。
 
 ## 后续选型
 

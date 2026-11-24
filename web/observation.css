@@ -59,6 +59,11 @@ dd { color: var(--pine); font-weight: 600; }
 .drawer-head #move-sim { width: 100%; text-align: left; padding: 3px; border: 0; background: transparent; font-size: 15px; cursor: grab; touch-action: none; user-select: none; }
 .drawer-head #move-sim:active { cursor: grabbing; }
 .drawer-scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.view-settings { margin: 0; padding: 0 14px; }
+.view-settings > div { display: grid; gap: 9px; padding-bottom: 13px; }
+.view-settings label { display: flex; align-items: center; gap: 8px; }
+.field-note { margin: 6px 0 9px; font-size: 12px; color: var(--muted); }
+#mount-plan { height: auto; aspect-ratio: 36/17; }
 .scene { position: relative; background: #183531; } #arena { aspect-ratio: 704 / 400; touch-action: none; cursor: grab; } #arena:active { cursor: grabbing; }
 .orbit-buttons { position: absolute; right: 9px; bottom: 9px; display: flex; gap: 3px; } .orbit-buttons button { background: #f4faf3e8; border-color: transparent; padding: 1px 7px; }
 .orbit-buttons [aria-pressed=true] { background: #d1efbb; border-color: #94b477; }
