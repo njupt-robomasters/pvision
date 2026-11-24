@@ -4,13 +4,16 @@ const RAD = Math.PI / 180;
 
 function context(canvas, height = HEIGHT) {
   const width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
-  const pixels = Math.max(1, Math.round(width * height / WIDTH));
+  const pixels = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
   if (canvas.width !== width || canvas.height !== pixels) {
     canvas.width = width;
     canvas.height = pixels;
   }
   const ctx = canvas.getContext("2d");
-  ctx.setTransform(width / WIDTH, 0, 0, pixels / height, 0, 0);
+  const scale = Math.min(width / WIDTH, pixels / height);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, width, pixels);
+  ctx.setTransform(scale, 0, 0, scale, (width - WIDTH * scale) / 2, (pixels - height * scale) / 2);
   return ctx;
 }
 
@@ -36,13 +39,13 @@ function path(ctx, points, fill, stroke, closed = true) {
 
 function field(ctx, project, minX, maxX, minY, maxY, step = 1) {
   const corners = [[minX, minY, 0], [maxX, minY, 0], [maxX, maxY, 0], [minX, maxY, 0]];
-  path(ctx, corners.map(project), "#284852", "#618c92");
+  path(ctx, corners.map(project), "#324742", "#6e8980");
   ctx.lineWidth = 1;
   for (let forward = minX; forward <= maxX; forward += step) {
-    path(ctx, [[forward, minY, 0], [forward, maxY, 0]].map(project), null, "#3d6069", false);
+    path(ctx, [[forward, minY, 0], [forward, maxY, 0]].map(project), null, "#496259", false);
   }
   for (let left = minY; left <= maxY; left += step) {
-    path(ctx, [[minX, left, 0], [maxX, left, 0]].map(project), null, "#3d6069", false);
+    path(ctx, [[minX, left, 0], [maxX, left, 0]].map(project), null, "#496259", false);
   }
 }
 
@@ -53,16 +56,46 @@ function box(faces, center, size, transform, colors) {
   sides.forEach((side, index) => faces.push({ points: side.map((corner) => corners[corner]), color: colors[index % 3] }));
 }
 
+function shell(faces, transform, lower, upper, colors) {
+  for (let edge = 0; edge < lower.length; edge++) {
+    const next = (edge + 1) % lower.length;
+    faces.push({ points: [lower[edge], lower[next], upper[next], upper[edge]].map(transform), color: colors[edge % colors.length] });
+  }
+  faces.push({ points: upper.map(transform), color: colors.at(-1) });
+}
+
+function bevelRing(length, width, z, cut) {
+  return [[length - cut, width], [length, width - cut], [length, -width + cut], [length - cut, -width],
+    [-length + cut, -width], [-length, -width + cut], [-length, width - cut], [-length + cut, width]].map(([x, y]) => [x, y, z]);
+}
+
+function wheel(faces, transform, x, y, z) {
+  const outside = Math.sign(y);
+  const ring = (radius, offset) => Array.from({ length: 12 }, (_, index) => {
+    const angle = index * Math.PI / 6;
+    return [x + radius * Math.cos(angle), y + outside * offset, z + radius * Math.sin(angle)];
+  });
+  shell(faces, transform, ring(.093, -.043), ring(.093, .044), ['#202c2b', '#32403f', '#263430', '#394743']);
+  shell(faces, transform, ring(.061, .045), ring(.049, .052), ['#53645d', '#87988e', '#aab8ae']);
+}
+
 function robot(faces, model, colors, plateColor, cameraOnly = false) {
   if (!model) return;
   const [posX, posY, plateZ, heading, radius, radiusDelta, heightDelta] = model;
   const yaw = heading * RAD;
   const transform = ([forward, left, up]) => [posX + forward * Math.cos(yaw) - left * Math.sin(yaw),
     posY + forward * Math.sin(yaw) + left * Math.cos(yaw), up];
-  box(faces, [0, 0, plateZ - .21], [.47, .52, .20], transform, colors);
-  box(faces, [0, 0, plateZ - .04], [.35, .34, .25], transform, colors);
-  for (const forward of [-.17, .17]) {
-    for (const left of [-.24, .24]) box(faces, [forward, left, plateZ - .28], [.17, .15, .17], transform, ["#112430", "#213b47", "#314c56"]);
+  const deck = plateZ - .24;
+  const neutral = ['#3a4945', '#58665e', '#607268', '#7c8980'];
+  shell(faces, transform, bevelRing(.29, .215, deck - .12, .055), bevelRing(.335, .255, deck, .075), neutral);
+  for (const forward of [-.23, .23]) for (const left of [-.245, .245]) wheel(faces, transform, forward, left, deck - .125);
+  shell(faces, transform, bevelRing(.345, .265, deck, .08), bevelRing(.28, .21, deck + .075, .08), colors);
+  shell(faces, transform, bevelRing(.195, .15, deck + .075, .035), bevelRing(.155, .12, plateZ + .055, .04), neutral);
+  shell(faces, transform, bevelRing(.175, .14, plateZ + .055, .045), bevelRing(.135, .105, plateZ + .11, .035), colors);
+  box(faces, [-.05, 0, plateZ + .125], [.09, .07, .032], transform, ['#25312d', '#475850', '#839289']);
+  for (const side of [-1, 1]) {
+    box(faces, [.15, side * .195, deck + .079], [.09, .025, .01], transform, ['#e5eed3']);
+    for (const offset of [-.095, -.055, -.015]) box(faces, [offset, side * .06, plateZ + .112], [.015, .058, .006], transform, ['#354d45']);
   }
   for (let id = 0; id < 4; id++) {
     const angle = id * Math.PI / 2;
@@ -70,9 +103,15 @@ function robot(faces, model, colors, plateColor, cameraOnly = false) {
     const top = plateZ + (id % 2) * heightDelta;
     const center = transform([-depth * Math.cos(angle), -depth * Math.sin(angle), top]);
     if (cameraOnly && Math.cos(yaw + angle) * center[0] + Math.sin(yaw + angle) * center[1] <= 0) continue;
-    const points = [[-.088, .042], [.088, .042], [.088, -.042], [-.088, -.042]].map(([side, up]) =>
-      [center[0] - side * Math.sin(yaw + angle), center[1] + side * Math.cos(yaw + angle), top + up]);
-    faces.push({ points, color: plateColor });
+    const panel = (halfWidth, halfHeight, depth, offset = 0) => [[-halfWidth, halfHeight], [halfWidth, halfHeight], [halfWidth, -halfHeight], [-halfWidth, -halfHeight]].map(([side, up]) =>
+      [center[0] - (offset + side) * Math.sin(yaw + angle) - depth * Math.cos(yaw + angle),
+       center[1] + (offset + side) * Math.cos(yaw + angle) - depth * Math.sin(yaw + angle), top + up]);
+    const socket = panel(.115, .065, -.003);
+    const mount = panel(.072, .028, -depth + .09);
+    for (const point of mount) point[2] -= .035 + (id % 2) * heightDelta;
+    shell(faces, (point) => point, mount, socket, neutral);
+    faces.push({ points: panel(.088, .042, 0), color: '#263831' });
+    for (const offset of [-.078, .078]) faces.push({ points: panel(.01, .04, .004, offset), color: plateColor });
   }
 }
 
@@ -82,9 +121,9 @@ function drawFaces(ctx, faces, project) {
     const pixels = points.map(project);
     if (pixels.every(Boolean)) visible.push({ pixels, color, depth: pixels.reduce((sum, point) => sum + point[2], 0) / pixels.length });
   }
-  ctx.lineWidth = 1;
+  ctx.lineWidth = .6;
   for (const { pixels, color } of visible.sort((first, second) => first.depth - second.depth)) {
-    path(ctx, pixels, color, "#183541");
+    path(ctx, pixels, color, '#17272255');
   }
 }
 
@@ -106,13 +145,13 @@ function orbit(azimuth, elevation, origin, scale, centerY) {
 
 export function drawCamera(canvas, camera, sample, arena) {
   const ctx = context(canvas);
-  background(ctx, HEIGHT, "#0b202c", "#294a57");
+  background(ctx, HEIGHT, '#122321', '#3e5750');
   const project = ([forward, left, up]) => [camera.width / 2 - camera.focal * left / forward,
     camera.height / 2 - camera.focal * (up - camera.z) / forward, -forward];
   const [minX, maxX, minY, maxY] = arena.bounds;
   field(ctx, project, Math.max(1, minX), maxX, minY, maxY);
   const faces = [];
-  robot(faces, sample.truth, ["#667b80", "#bd7772", "#915954"], "#ed716b", true);
+  robot(faces, sample.truth, ['#913e35', '#ad4a3b', '#cc6750', '#e8896b'], '#ff9e78', true);
   drawFaces(ctx, faces, project);
   ctx.lineWidth = 2;
   const labels = sample.detections.map(({ id, corners }) => {
@@ -126,15 +165,19 @@ export function drawCamera(canvas, camera, sample, arena) {
     path(ctx, [[x, y], [x, row + 2]], null, "#8ceac4", false);
     label(ctx, `A${id + 1}`, Math.min(x - 9, WIDTH - 24), row, "#a0f6d3");
   });
-  label(ctx, `合成相机  /  ${camera.width} × ${camera.height}`, 18, 28);
+  ctx.strokeStyle = '#a2b6a055'; ctx.lineWidth = 1;
+  for (const [x, y, dx, dy] of [[16, 16, 1, 1], [688, 16, -1, 1], [16, 384, 1, -1], [688, 384, -1, -1]]) {
+    path(ctx, [[x + 12 * dx, y], [x, y], [x, y + 12 * dy]], null, '#adcbb288', false);
+  }
+  label(ctx, `${camera.width} × ${camera.height}`, 31, 40, '#bacebf');
 }
 
 export function drawArena(canvas, sample, view, camera, arena) {
   const ctx = context(canvas);
-  background(ctx, HEIGHT);
+  background(ctx, HEIGHT, '#172c28', '#2e4940');
   const [minX, maxX, minY, maxY] = arena?.bounds ?? [0, 10, -4, 4];
-  const center = [(minX + maxX) / 2, (minY + maxY) / 2, 0];
-  const scale = 48 * view.zoom * 10 / Math.max(maxX - minX, maxY - minY);
+  const center = view.follow ? [sample.truth[0], sample.truth[1], .18] : [(minX + maxX) / 2, (minY + maxY) / 2, 0];
+  const scale = view.zoom * (view.follow ? 204 : 480 / Math.max(maxX - minX, maxY - minY));
   const project = orbit(view.azimuth, view.elevation, center, scale, 217);
   field(ctx, project, minX, maxX, minY, maxY);
   const faces = [];
@@ -143,7 +186,7 @@ export function drawArena(canvas, sample, view, camera, arena) {
     const start = project([0, 0, camera.z]);
     const edge = 2 * camera.width / camera.focal;
     for (const side of [-edge, edge]) path(ctx, [start, project([4, side, camera.z])], null, "#70bca6", false);
-    robot(faces, sample.truth, ["#995e5b", "#885554", "#ce847b"], "#f19689");
+    robot(faces, sample.truth, ['#913e35', '#ad4a3b', '#cc6750', '#e8896b'], '#ff9e78');
   }
   const marker = sample.armor || sample.model;
   drawFaces(ctx, faces, project);
@@ -153,19 +196,22 @@ export function drawArena(canvas, sample, view, camera, arena) {
     path(ctx, [[posX, posY, 0], [posX, posY, posZ]].map(project), null, "#a0f6d3", false);
     ctx.beginPath(); ctx.arc(screenX, screenY, 5, 0, Math.PI * 2); ctx.fillStyle = "#a0f6d3"; ctx.fill();
   }
-  label(ctx, sample.truth ? `场地真值 · ${maxX - minX} × ${maxY - minY} m` : "遥测世界坐标 · 固定观察范围", 18, 28);
-  label(ctx, sample.truth ? "青点：估计中心 · X 前 / Y 左 / Z 上" : "青点：收到的遥测位置", 18, 377);
+  label(ctx, `${view.follow ? '跟车视角' : '全场视角'}  /  ${maxX - minX} × ${maxY - minY} m`, 18, 28);
+  label(ctx, '绿点 · 估计中心', 18, 377);
 }
 
 export function drawModel(canvas, model) {
   const height = 310;
   const ctx = context(canvas, height);
-  background(ctx, height);
-  if (!model) { label(ctx, "当前帧没有完整 EKF 状态", 24, 40); return; }
-  const project = orbit(0.75, 0.55, [0, 0, 0], 220, 235);
-  field(ctx, project, -.55, .55, -.55, .55, .275);
+  if (!model) { ctx.textAlign = 'center'; label(ctx, '等待完整模型状态', WIDTH / 2, 163, '#527466'); ctx.textAlign = 'left'; return; }
+  const project = orbit(0.85, 0.42, [0, 0, 0], 318, 245);
+  for (let line = -3; line <= 3; line++) {
+    path(ctx, [[line * .2, -.6, 0], [line * .2, .6, 0]].map(project), null, '#c4d4ca', false);
+    path(ctx, [[-.6, line * .2, 0], [.6, line * .2, 0]].map(project), null, '#c4d4ca', false);
+  }
+  const shadow = project([0, 0, 0]);
+  ctx.fillStyle = '#77968944'; ctx.beginPath(); ctx.ellipse(shadow[0], shadow[1], 128, 38, 0, 0, Math.PI * 2); ctx.fill();
   const faces = [];
-  robot(faces, [0, 0, 0.46, ...model.slice(3)], ["#346763", "#47857e", "#70af9f"], "#a1eed2");
+  robot(faces, [0, 0, 0.46, ...model.slice(3)], ['#116959', '#23846c', '#51a68b', '#a5d3b8'], '#b6fe96');
   drawFaces(ctx, faces, project);
-  label(ctx, "双半径 / 高低交替示意", 18, 28);
 }

@@ -2,58 +2,47 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>视觉仿真 · Potential</title>
-  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="observation.css">
-  <script src="observation.js" type="module"></script>
+  <title>视觉观测台 · Potential</title>
+  <link rel="stylesheet" href="observation.css"><script type="module" src="observation.js"></script>
 </head>
 <body>
-  <header><div class="brand"><span class="mark" aria-hidden="true">P</span> POTENTIAL <span class="divider">/</span> <span>视觉实验室</span></div><span class="mode">模拟驾驶与诊断</span></header>
+  <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
+    <nav aria-label="工作区"><a href="./" aria-current="page">观测台</a><a href="rig.html">云台响应</a></nav></div></header>
   <main>
-    <nav aria-label="仿真工作区"><a href="./" aria-current="page">视觉仿真</a><a href="rig.html">云台响应</a></nav>
-    <div class="heading"><div><p class="kicker">VISION WORKBENCH</p><h1>视觉仿真</h1></div>
-      <label for="source">数据源 <select id="source" disabled><option value="sim">目标车仿真</option><option value="live">只读遥测</option></select></label>
+    <div class="page-head"><h1>视觉观测台</h1>
+      <div class="actions"><label class="source-label">数据源 <select id="source" disabled><option value="sim">仿真观测流</option><option value="live">实车遥测 · UDP</option></select></label>
+        <button type="button" class="primary" id="open-sim" aria-expanded="false" aria-controls="simulator" disabled>打开仿真面板 ↗</button></div>
     </div>
-    <section class="panel transport observation-transport" id="transport">
-      <div class="buttons"><button type="button" id="start" class="primary" disabled>开始仿真</button><button type="button" id="reset" disabled>复位仿真</button><button type="button" id="return-live" disabled>回到实时</button></div>
-      <input id="timeline" type="range" min="0" max="0" value="0" step="1" aria-label="最近 30 秒的时间轴" disabled>
-      <output id="time">—</output>
-    </section>
-    <p id="status" role="status">正在连接后端</p>
-    <div class="observation-grid">
-      <section class="panel"><div class="panel-head"><h2>相机画面</h2><span id="detections">—</span></div>
-        <canvas id="camera" width="704" height="400" aria-label="合成相机画面和装甲板标记"></canvas>
-        <div class="empty-view" id="camera-empty" hidden>当前 UDP 遥测没有图像和像素框</div>
+    <div class="workspace">
+      <section class="card camera-card"><div class="title"><h2>相机画面</h2><span id="detections" class="badge">—</span></div>
+        <div class="feed"><canvas id="camera" width="704" height="400" aria-label="相机画面与装甲板标注"></canvas><div id="camera-empty" class="placeholder" hidden><b>暂无相机流</b><span>当前 UDP 数据未包含图像或像素框</span></div></div>
+        <div id="transport"><div class="time-info"><label for="timeline">时间轴 <small>最近 30 s</small></label><output id="time">—</output></div>
+          <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="1" disabled><button id="return-live" disabled>回到实时</button></div></div>
       </section>
-      <section class="panel"><div class="panel-head"><h2>3D 场地</h2><div class="orbit-buttons" aria-label="场地视角">
-        <button id="orbit-left" type="button" aria-label="视角左转">←</button><button id="orbit-right" type="button" aria-label="视角右转">→</button><button id="orbit-reset" type="button">视角复位</button>
-      </div></div>
-        <canvas id="arena" width="704" height="400" aria-label="可拖动旋转的 3D 场地"></canvas>
-      </section>
-      <section class="panel" id="driver"><div class="panel-head"><h2>目标车操控</h2><select id="mode" aria-label="操控模式" disabled><option value="manual">手动</option><option value="auto">自动</option></select></div>
-        <div class="driver-body">
-          <div id="manual" class="manual-drive">
-            <div id="pad" class="drive-pad" aria-label="拖动摇杆平移" aria-disabled="true"><i id="knob"></i></div>
-            <div><div class="buttons"><button type="button" data-turn="1" disabled>⟲ 左旋</button><button type="button" data-turn="-1" disabled>⟳ 右旋</button></div><p>WASD 平移 · Q / E 旋转<br>松手即停，平移和旋转可同时操作</p></div>
-          </div>
-          <div id="automatic" hidden><label><input id="translate" type="checkbox" checked> 自动平移</label><label><input id="rotate" type="checkbox" checked> 自动旋转</label><p>两项可独立开关，速度与摆幅使用下方参数。</p></div>
-          <output id="motion">—</output>
-        </div>
-      </section>
-      <section class="panel"><div class="panel-head"><h2>EKF 机器人模型</h2><span id="model-state">—</span></div>
-        <canvas id="model" width="704" height="310" aria-label="EKF 机器人状态示意"></canvas>
-        <div class="readout" id="model-data">—</div>
-      </section>
-      <section class="panel wide" id="diagnostics"><div class="panel-head"><h2>诊断曲线</h2><select id="metric" aria-label="诊断指标">
-        <option value="position_error">EKF 平面位置误差 (m)</option><option value="heading_error">EKF 朝向误差 (°)</option><option value="speed">平移速度 (m/s)</option><option value="spin">旋转速度 (°/s)</option><option value="detections">可见装甲板 (块)</option>
-      </select></div><canvas id="chart" width="704" height="200" aria-label="近 30 秒诊断曲线"></canvas><div class="readout" id="metric-value">—</div></section>
-      <details class="panel wide" id="controls"><summary>仿真参数 <span id="saved">—</span></summary>
-        <form id="settings" class="observation-settings"><div id="fields"></div>
-          <div class="buttons"><button class="primary" type="submit" id="apply" disabled>应用参数</button><button type="button" id="save" disabled>应用并保存</button><button type="button" id="defaults" disabled>恢复默认值</button></div>
-          <p>只保存仿真配置。丢失时长从仿真第 3 秒起计，复位可重做试验。</p>
-        </form>
-      </details>
-      <section class="panel" id="live-data" hidden><div class="panel-head"><h2>实车遥测</h2><span>UDP · 只读</span></div><div class="readout" id="telemetry">等待数据</div></section>
+      <aside class="rail"><section class="card stream"><div class="title"><h2>数据状态</h2><i class="signal" id="signal" aria-hidden="true"></i></div>
+        <p id="status" role="status">正在连接后端</p><div id="telemetry">—</div></section>
+        <section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
+          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>中心 XYZ <small>m</small></dt><dd id="center">—</dd></div><div><dt>朝向 <small>°</small></dt><dd id="heading">—</dd></div><div><dt>双半径 <small>m</small></dt><dd id="radius">—</dd></div></dl></section>
+      </aside>
+      <section class="card diagnostics" id="diagnostics"><div class="title"><h2>位置预测</h2><label>分量 <select id="metric"><option value="x_m">X · 前向</option><option value="y_m">Y · 左向</option><option value="z_m">Z · 高度</option></select></label></div>
+        <div class="plot"><canvas id="chart" aria-label="所选位置分量的预测值，单位米"></canvas><span id="chart-empty">等待预测样本</span></div>
+        <div class="plot-foot"><span><i></i>更新前预测 · m</span><output id="metric-value">—</output></div></section>
     </div>
   </main>
+  <section id="simulator" role="region" aria-labelledby="sim-title" hidden>
+    <div class="drawer-head"><h2 id="sim-title">目标车仿真</h2><button id="close-sim" aria-label="收起仿真面板">收起 ↓</button></div>
+    <div class="drawer-scroll">
+      <div class="scene"><canvas id="arena" width="704" height="400" aria-label="拖动旋转，滚轮缩放的 3D 场地预览"></canvas>
+        <div class="orbit-buttons"><button id="orbit-focus" aria-pressed="true">跟车</button><button id="orbit-left" aria-label="视角左转">←</button><button id="orbit-right" aria-label="视角右转">→</button><button id="orbit-reset">视角复位</button></div></div>
+      <div class="sim-bar"><div class="actions"><button id="start" class="primary" disabled>开始仿真</button><button id="reset" disabled>复位</button></div><output id="motion">—</output></div>
+      <div class="drive-head"><h3>运动控制</h3><select id="mode" aria-label="操控模式" disabled><option value="manual">手动驾驶</option><option value="auto">自动运动</option></select></div>
+      <div id="manual" class="manual"><div id="pad" aria-label="拖动摇杆平移" aria-disabled="true"><i id="knob"></i></div><div><div class="actions"><button data-turn="1" disabled>⟲ 左旋</button><button data-turn="-1" disabled>⟳ 右旋</button></div><p>WASD 平移 · Q / E 旋转</p></div></div>
+      <div id="automatic" hidden><label><input id="translate" type="checkbox" checked> 往复平移</label><label><input id="rotate" type="checkbox" checked> 自动旋转</label></div>
+      <form id="settings" novalidate><div id="speeds" class="fields"></div>
+        <details id="controls"><summary>观测条件</summary><div class="fields" id="fields"></div></details>
+        <div class="actions"><button type="submit" id="apply" disabled>应用</button><button type="button" id="save" disabled>应用并保存</button><button type="button" id="defaults" disabled>默认值</button></div><output id="saved" role="status">—</output>
+      </form>
+    </div>
+  </section>
 </body>
 </html>

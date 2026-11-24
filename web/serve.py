@@ -47,22 +47,28 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path == "/api/observation/session":
+        if url.path in ("/api/observation/session", "/api/observation/telemetry"):
             try:
                 query = parse_qs(url.query, max_num_fields=2)
                 epoch = int(query.get("epoch", [-1])[0])
                 since = int(query.get("since", [-1])[0])
             except ValueError:
                 return self.observation_error(400, "历史索引有误")
-            return self.send_json(200, json.dumps(self.simulation.snapshot(epoch, since)).encode())
+            if url.path.endswith("/telemetry"):
+                result = self.telemetry.snapshot(epoch, since) if self.telemetry else {"status": "disabled", "frames": []}
+            else:
+                if self.simulation is None:
+                    return self.observation_error(503, "当前服务仅接收遥测")
+                result = self.simulation.snapshot(epoch, since)
+            return self.send_json(200, json.dumps(result).encode())
         if url.path == "/api/observation/settings":
             try:
                 return self.send_json(200, json.dumps(self.observation.settings()).encode())
             except (OSError, ValueError, OverflowError, yaml.YAMLError) as error:
                 return self.observation_error(500, str(error))
-        if url.path == "/api/observation/telemetry":
-            result = self.telemetry.snapshot() if self.telemetry else {"status": "disabled"}
-            return self.send_json(200, json.dumps(result).encode())
+        if url.path == "/api/observation/sources":
+            return self.send_json(200, json.dumps({"simulation": self.simulation is not None,
+                                                   "telemetry": self.telemetry is not None}).encode())
         if url.path == "/api/parameters":
             return self.send_json(200, json.dumps(FIELDS).encode())
         if url.path != "/api/response":
@@ -93,6 +99,8 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path not in ("/api/observation/settings", "/api/observation/session"):
             return self.send_error(404)
+        if self.simulation is None:
+            return self.observation_error(503, "当前服务仅接收遥测")
         if self.headers.get_content_type() != "application/json":
             return self.observation_error(415, "请求需要 JSON 参数")
         try:
@@ -119,14 +127,18 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--observation-config", type=Path, default=LOCAL)
     parser.add_argument("--telemetry-port", type=int)
+    parser.add_argument("--telemetry-only", action="store_true", help="只读接收遥测，不加载仿真或 EKF 进程")
     parser.add_argument("--telemetry-bind", default="127.0.0.1")
     options = parser.parse_args()
+    if options.telemetry_only and not options.telemetry_port:
+        parser.error("--telemetry-only 需要 --telemetry-port")
     observation = Observation(options.observation_config)
     telemetry = simulation = estimator = None
     try:
-        settings = observation.settings()["values"]
-        estimator = Estimator(BUILD / "observation_ekf")
-        simulation = Simulation(FlatWorld(), estimator, settings)
+        if not options.telemetry_only:
+            settings = observation.settings()["values"]
+            estimator = Estimator(BUILD / "observation_ekf")
+            simulation = Simulation(FlatWorld(), estimator, settings)
         if options.telemetry_port:
             telemetry = Telemetry((options.telemetry_bind, options.telemetry_port))
         handler = partial(Handler, observation=observation, simulation=simulation, telemetry=telemetry)

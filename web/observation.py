@@ -4,6 +4,7 @@ import socket
 import tempfile
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 import yaml
@@ -13,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = ROOT / "configs" / "observation_sim.yaml"
 LOCAL = ROOT / "configs" / "observation_sim.local.yaml"
 FIELDS = {
+    "manual_m_s": (0, 4),
+    "manual_deg_s": (0, 180),
+    "travel_m_s": (0, 4),
     "travel_m": (0, 2.2),
     "spin_deg_s": (-180, 180),
     "noise_m": (0, 0.25),
@@ -61,7 +65,10 @@ class Observation:
     def settings(self):
         defaults = validate(yaml.safe_load(DEFAULTS.read_text(encoding="utf-8")))
         try:
-            values = validate(yaml.safe_load(self.config.read_text(encoding="utf-8")))
+            local = yaml.safe_load(self.config.read_text(encoding="utf-8"))
+            if isinstance(local, dict) and local.keys() == {"travel_m", "spin_deg_s", "noise_m", "dropout_s"}:
+                local = {**defaults, **local}
+            values = validate(local)
             saved = True
         except FileNotFoundError:
             values, saved = defaults, False
@@ -90,7 +97,11 @@ class Telemetry:
             self.socket.close()
             raise
         self.socket.settimeout(0.5)
-        self.latest = None
+        self.lock = threading.Lock()
+        self.history = deque(maxlen=4096)
+        self.epoch = time.time_ns() // 1_000_000
+        self.received = None
+        self.frame_id = 0
         threading.Thread(target=self.receive, daemon=True).start()
 
     def receive(self):
@@ -105,7 +116,19 @@ class Telemetry:
                 data = json.loads(packet)
                 if not isinstance(data, dict) or not finite_number(data.get("armor_num")):
                     continue
-                self.latest = time.monotonic(), self.observation(data)
+                frame = self.observation(data)
+                now = time.monotonic()
+                with self.lock:
+                    if self.received is None or now - self.received > 1:
+                        self.history.clear()
+                        self.epoch += 1
+                        self.start = now
+                    self.received = now
+                    self.frame_id += 1
+                    frame.update(id=self.frame_id, time=now - self.start)
+                    self.history.append(frame)
+                    while frame["time"] - self.history[0]["time"] > 30:
+                        self.history.popleft()
             except (ValueError, OverflowError):
                 continue
 
@@ -118,17 +141,22 @@ class Telemetry:
         model = values(("x", "y", "z", "a", "r", "l", "h"))
         if model and (model[4] <= 0 or model[4] + model[5] <= 0):
             model = None
+        predicted = data.get("prediction")
+        prediction = {key: predicted[key] for key in ("x_m", "y_m", "z_m")
+                      if isinstance(predicted, dict) and finite_number(predicted.get(key))}
         return {
             "armor_num": data["armor_num"],
             "state": data.get("state") if isinstance(data.get("state"), str) else None,
             "armor": values(("armor_x", "armor_y", "armor_z")) if data["armor_num"] > 0 else None,
             "spin_rpm": data.get("spin_rpm") if finite_number(data.get("spin_rpm")) else None,
             "model": model,
+            "prediction": prediction or None,
         }
 
-    def snapshot(self):
-        if self.latest is None:
-            return {"status": "waiting"}
-        received, observation = self.latest
-        age = time.monotonic() - received
-        return {"status": "stale" if age > 1 else "live", "age": age, **observation}
+    def snapshot(self, epoch, since):
+        with self.lock:
+            age = None if self.received is None else time.monotonic() - self.received
+            status = "waiting" if age is None else "stale" if age > 1 else "live"
+            frames = [frame for frame in self.history if epoch != self.epoch or frame["id"] > since]
+            latest = self.history[-1] if self.history else {}
+            return {**latest, "status": status, "age": age, "epoch": self.epoch, "frames": frames, "history_s": 30}

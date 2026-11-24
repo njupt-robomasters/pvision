@@ -57,7 +57,15 @@ int main()
       !(input >> measurement[0] >> measurement[1] >> measurement[2] >> measurement[3])) {
       return 1;
     }
-    if (initialized) filter.predict(transition, process_noise);
+    std::cout << "{\"prediction\":";
+    if (initialized) {
+      filter.predict(transition, process_noise);
+      std::cout << "{\"x_m\":" << filter.x[0] << ",\"y_m\":" << filter.x[2]
+                << ",\"z_m\":" << filter.x[4] << '}';
+    } else {
+      std::cout << "null";
+    }
+    std::cout << ",\"estimate\":";
     if (detected) {
       if (!initialized) {
         filter = tools::ExtendedKalmanFilter(
@@ -73,10 +81,11 @@ int main()
     }
     if (initialized) {
       const Eigen::Vector4d pose = observe * filter.x;
-      std::cout << '[' << pose[0] << ',' << pose[1] << ',' << pose[2] << ',' << pose[3] * DEG << ']'
-                << std::endl;
+      std::cout << '[' << pose[0] << ',' << pose[1] << ',' << pose[2] << ',' << pose[3] * DEG
+                << ']';
     } else {
-      std::cout << "null" << std::endl;
+      std::cout << "null";
     }
+    std::cout << '}' << std::endl;
   }
 }

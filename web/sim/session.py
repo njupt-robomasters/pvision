@@ -1,5 +1,4 @@
 import json
-import math
 import select
 import subprocess
 import threading
@@ -67,15 +66,14 @@ class Simulation:
 
     def record(self, sample):
         truth, detections, observation, speed, turn = sample
-        estimate = self.estimator.observe(observation, self.settings["noise_m"])
+        result = self.estimator.observe(observation, self.settings["noise_m"])
+        estimate = result["estimate"]
         model = [*estimate, *truth[4:]] if estimate is not None else None
         metrics = {"speed": speed, "spin": turn, "detections": len(detections)}
-        if model:
-            metrics["position_error"] = math.dist(model[:2], truth[:2])
-            metrics["heading_error"] = abs(math.remainder(model[3] - truth[3], 360))
         self.history.append({
             "id": self.frame, "time": self.frame * DT, "truth": truth, "model": model,
-            "detections": detections, "updated": observation is not None, "metrics": metrics,
+            "detections": detections, "armor_num": len(detections), "prediction": result["prediction"],
+            "updated": observation is not None, "metrics": metrics,
         })
 
     def loop(self):
@@ -137,7 +135,7 @@ class Simulation:
             return {"epoch": self.epoch, "running": self.running, "mode": self.mode,
                     "translate": self.translate, "rotate": self.rotate, "frames": frames,
                     "camera": self.world.camera, "arena": self.world.arena, "fps": FPS,
-                    "history_s": HISTORY_SECONDS, "error": self.error}
+                    "history_s": HISTORY_SECONDS, "settings": self.settings, "error": self.error}
 
     def close(self):
         with self.condition:

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { chromium } = require("playwright-core");
 
 async function run() {
-  const base = "http://127.0.0.1:8766";
+  const base = process.env.SIM_URL || "http://127.0.0.1:8766";
   const schema = await (await fetch(`${base}/api/parameters`)).json();
   const params = new URLSearchParams(Object.entries(schema).map(([name, spec]) => [name, spec[2]]));
   const result = async () => (await fetch(`${base}/api/response?${params}`)).json();

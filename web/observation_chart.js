@@ -1,63 +1,58 @@
-const WIDTH = 704;
-const HEIGHT = 200;
-const PLOT_LEFT = 66;
-const PLOT_RIGHT = 674;
+const LEFT = 54;
+const RIGHT = 19;
 
-export function chartIndex(canvas, index, count) {
-  const { left, width } = canvas.getBoundingClientRect();
-  const position = (index - left) * WIDTH / width;
-  const fraction = (position - PLOT_LEFT) / (PLOT_RIGHT - PLOT_LEFT);
-  return Math.round(Math.max(0, Math.min(1, fraction)) * (count - 1));
+export function chartSample(canvas, clientX, frames) {
+  const rect = canvas.getBoundingClientRect();
+  const fraction = Math.max(0, Math.min(1, (clientX - rect.left - LEFT) / (rect.width - LEFT - RIGHT)));
+  const time = frames[0].time + fraction * (frames.at(-1).time - frames[0].time);
+  return frames.reduce((nearest, frame) => Math.abs(frame.time - time) < Math.abs(nearest.time - time) ? frame : nearest);
 }
 
 export function drawChart(canvas, frames, selected, metric) {
-  const pixelWidth = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
-  const pixelHeight = Math.max(1, Math.round(pixelWidth * HEIGHT / WIDTH));
-  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
-    canvas.width = pixelWidth;
-    canvas.height = pixelHeight;
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height) return false;
+  const ratio = devicePixelRatio;
+  if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+    canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
   }
   const ctx = canvas.getContext("2d");
-  ctx.setTransform(pixelWidth / WIDTH, 0, 0, pixelHeight / HEIGHT, 0, 0);
-  ctx.fillStyle = "#f7f9f8";
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  if (!frames.length) return;
-
-  const values = frames.map((frame) => frame.metrics[metric]);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  const values = frames.map((frame) => frame.prediction?.[metric]);
   const numbers = values.filter(Number.isFinite);
-  const floor = metric === "spin" && numbers.some((value) => value < 0) ? -180 : 0;
-  const ceiling = Math.max(...numbers, { position_error: .1, heading_error: 10, speed: 2, spin: 180, detections: 4 }[metric]);
-  const start = frames[0].time;
-  const span = Math.max(0.04, frames.at(-1).time - start);
-  const horizontal = (time) => PLOT_LEFT + (PLOT_RIGHT - PLOT_LEFT) * (time - start) / span;
-  const vertical = (value) => 161 - 134 * (value - floor) / (ceiling - floor);
-  ctx.font = '14px Consolas, monospace';
+  const minimum = numbers.length ? Math.min(...numbers) : 0;
+  const maximum = numbers.length ? Math.max(...numbers) : 1;
+  const margin = Math.max(.01, (maximum - minimum) * .12);
+  const lower = minimum - margin, upper = maximum + margin;
+  const bottom = height - 25, right = width - RIGHT;
+  const start = frames[0]?.time ?? 0, end = frames.at(-1)?.time ?? 0;
+  const horizontal = (time) => LEFT + (right - LEFT) * (time - start) / (end - start || 1);
+  const vertical = (value) => bottom - (bottom - 10) * (value - lower) / (upper - lower);
   ctx.lineWidth = 1;
-  ctx.fillStyle = "#416469";
-  for (const value of [floor, (floor + ceiling) / 2, ceiling]) {
-    const row = vertical(value);
-    ctx.fillText(value.toFixed(metric === "position_error" ? 2 : 1), 8, row + 5);
-    ctx.strokeStyle = "#d1dfde";
-    ctx.beginPath(); ctx.moveTo(PLOT_LEFT, row); ctx.lineTo(PLOT_RIGHT, row); ctx.stroke();
+  ctx.font = '11px Consolas, monospace'; ctx.fillStyle = '#537365';
+  for (let row = 0; row < 4; row++) {
+    const value = lower + (upper - lower) * row / 3;
+    const y = vertical(value);
+    ctx.strokeStyle = '#e1e9e4'; ctx.beginPath(); ctx.moveTo(LEFT, y); ctx.lineTo(right, y); ctx.stroke();
+    if (numbers.length) ctx.fillText(value.toFixed(2), 9, y + 3);
   }
-  ctx.fillText(`${start.toFixed(1)} s`, PLOT_LEFT, 187);
-  ctx.textAlign = "right";
-  ctx.fillText(`${frames.at(-1).time.toFixed(1)} s`, PLOT_RIGHT, 187);
-  ctx.textAlign = "left";
-  ctx.strokeStyle = "#18816b";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  let connected = false;
+  if (!numbers.length) return false;
+  ctx.fillText(`${start.toFixed(1)} s`, LEFT, height - 6);
+  ctx.textAlign = 'right'; ctx.fillText(`${end.toFixed(1)} s`, right, height - 6); ctx.textAlign = 'left';
+  ctx.strokeStyle = '#197f63'; ctx.fillStyle = '#197f63'; ctx.lineWidth = 2; ctx.beginPath();
+  let previous = false;
   values.forEach((value, index) => {
-    if (!Number.isFinite(value)) { connected = false; return; }
-    const x = horizontal(frames[index].time);
-    if (connected) ctx.lineTo(x, vertical(value));
-    else ctx.moveTo(x, vertical(value));
-    connected = true;
+    if (!Number.isFinite(value)) { previous = false; return; }
+    const x = horizontal(frames[index].time), y = vertical(value);
+    if (previous) ctx.lineTo(x, y);
+    else { ctx.moveTo(x, y); ctx.fillRect(x - 1, y - 1, 2, 2); }
+    previous = true;
   });
   ctx.stroke();
-  const cursor = horizontal(selected.time);
-  ctx.strokeStyle = "#9d6554";
-  ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(cursor, 18); ctx.lineTo(cursor, 166); ctx.stroke();
+  if (selected) {
+    const cursor = horizontal(selected.time);
+    ctx.lineWidth = 1; ctx.strokeStyle = '#688077'; ctx.setLineDash([3, 4]);
+    ctx.beginPath(); ctx.moveTo(cursor, 6); ctx.lineTo(cursor, bottom); ctx.stroke(); ctx.setLineDash([]);
+  }
+  return true;
 }

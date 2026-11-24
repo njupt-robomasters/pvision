@@ -20,21 +20,34 @@ class FlatWorld:
     def reset(self):
         self.pose = START
         self.random = random.Random(2405)
-        self.automatic_time = 0.0
+        self.travel_origin = None
+        self.direction = 1
 
     def advance(self, time, drive, settings):
         pos_x, pos_y, height, yaw = self.pose
         forward = left = turn = 0.0
         if drive["mode"] == "manual":
+            self.travel_origin = None
             forward, left, turn = drive["axes"]
             norm = max(1, math.hypot(forward, left))
-            forward, left, turn = 1.8 * forward / norm, 1.8 * left / norm, 120 * turn
+            forward *= settings["manual_m_s"] / norm
+            left *= settings["manual_m_s"] / norm
+            turn *= settings["manual_deg_s"]
         else:
-            phase = math.tau * self.automatic_time / 8 + 0.4
-            if drive["translate"]:
-                forward = -0.75 * math.sin(phase)
-                left = math.tau / 8 * settings["travel_m"] * math.cos(phase)
-                self.automatic_time += DT
+            if not drive["translate"] or settings["travel_m"] == 0:
+                self.travel_origin = None
+            else:
+                if self.travel_origin is None:
+                    self.travel_origin = pos_y
+                    self.direction = 1
+                minimum = max(self.arena["bounds"][2] + .45, self.travel_origin - settings["travel_m"])
+                maximum = min(self.arena["bounds"][3] - .45, self.travel_origin + settings["travel_m"])
+                destination = maximum if self.direction == 1 else minimum
+                distance = destination - pos_y
+                step = settings["travel_m_s"] * DT
+                left = math.copysign(min(step, abs(distance)), distance) / DT
+                if abs(distance) <= step:
+                    self.direction *= -1
             turn = settings["spin_deg_s"] if drive["rotate"] else 0.0
         min_x, max_x, min_y, max_y = self.arena["bounds"]
         clearance = 0.45
