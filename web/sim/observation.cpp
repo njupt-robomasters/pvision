@@ -10,7 +10,6 @@
 namespace observation
 {
 constexpr double DT = 0.04;
-constexpr double DEG = 180.0 / M_PI;
 
 Eigen::VectorXd add_state(const Eigen::VectorXd & state, const Eigen::VectorXd & delta)
 {
@@ -61,7 +60,8 @@ int main()
     if (initialized) {
       filter.predict(transition, process_noise);
       std::cout << "{\"x_m\":" << filter.x[0] << ",\"y_m\":" << filter.x[2]
-                << ",\"z_m\":" << filter.x[4] << '}';
+                << ",\"z_m\":" << filter.x[4] << ",\"vx_m_s\":" << filter.x[1]
+                << ",\"vy_m_s\":" << filter.x[3] << ",\"spin_rad_s\":" << filter.x[7] << '}';
     } else {
       std::cout << "null";
     }
@@ -81,8 +81,7 @@ int main()
     }
     if (initialized) {
       const Eigen::Vector4d pose = observe * filter.x;
-      std::cout << '[' << pose[0] << ',' << pose[1] << ',' << pose[2] << ',' << pose[3] * DEG
-                << ']';
+      std::cout << '[' << pose[0] << ',' << pose[1] << ',' << pose[2] << ',' << pose[3] << ']';
     } else {
       std::cout << "null";
     }

@@ -1,5 +1,6 @@
 import { drawArena, drawCamera, drawModel } from './observation_scene.js';
-import { chartSample, drawChart } from './observation_chart.js';
+import { channels, channelValue, chartSample, drawChart } from './observation_chart.js';
+import { movablePanel } from './observation_panel.js';
 import { createDrive } from './observation_drive.js';
 
 const get = (id) => document.getElementById(id);
@@ -8,7 +9,7 @@ const HOME = { azimuth: -.85, elevation: .48, zoom: 1, follow: true };
 const view = { ...HOME };
 const stores = { sim: { frames: [] }, live: { frames: [] } };
 const sim = stores.sim, live = stores.live;
-const names = { manual_m_s: '手动平移 (m/s)', manual_deg_s: '手动自旋 (°/s)', travel_m_s: '往复速度 (m/s)', travel_m: '单侧行程 (m)', spin_deg_s: '自动自旋 (°/s)', noise_m: '位置噪声 (m)', dropout_s: '第 3 s 起丢失 (s)' };
+const names = { manual_m_s: '手动平移 (m/s)', manual_rad_s: '手动自旋 (rad/s)', travel_m_s: '往复速度 (m/s)', travel_m: '单侧行程 (m)', spin_rad_s: '自动自旋 (rad/s)', noise_m: '位置噪声 σ (m)', heading_noise_rad: '朝向噪声 σ (rad)', dropout_start_s: '开始丢失时刻 (s)', dropout_s: '丢失时长 (s)' };
 const liveStatus = { disabled: '服务未启用 UDP 接收', waiting: '正在等待 UDP 遥测', stale: '超过 1 s 未收到遥测', live: '正在接收 UDP 遥测' };
 let selected = null, ready = false, busy = false, defaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 const source = () => get('source').value;
@@ -17,6 +18,8 @@ const panelOpen = () => !get('simulator').hidden;
 const canDrive = () => panelOpen() && !document.hidden && sim.running && sim.mode === 'manual' && !busy && (source() !== 'sim' || selected === null);
 const turns = [...document.querySelectorAll('[data-turn]')];
 const drive = createDrive(get('pad'), get('knob'), turns, canDrive);
+const placePanel = movablePanel(get('simulator'), get('move-sim'), get('reset-panel'));
+for (const [key, channel] of Object.entries(channels)) get('metric').add(new Option(`${channel.label} (${channel.unit})`, key));
 
 async function request(path, options) {
   const response = await fetch(`/api/observation/${path}`, { ...options, signal: AbortSignal.timeout(3000) });
@@ -60,7 +63,7 @@ function showControls() {
   if (!panelOpen()) return;
   displayArena();
   const frame = source() === 'sim' ? sample() : sim.frames.at(-1);
-  get('motion').textContent = frame ? `${frame.metrics.speed.toFixed(2)} m/s · ${frame.metrics.spin.toFixed(1)} °/s` : '—';
+  get('motion').textContent = frame ? `${frame.metrics.speed_m_s.toFixed(2)} m/s · ${frame.metrics.spin_rad_s.toFixed(2)} rad/s` : '—';
   get('start').textContent = sim.running ? '暂停仿真' : '开始仿真';
   get('manual').hidden = sim.mode !== 'manual'; get('automatic').hidden = sim.mode !== 'auto';
   get('mode').value = sim.mode ?? 'manual';
@@ -80,7 +83,7 @@ function display() {
   get('signal').classList.toggle('active', isSim ? sim.running : live.status === 'live');
   get('telemetry').textContent = isSim ? `平地场景 / ${sim.fps ?? '—'} Hz · ${reviewing ? '历史帧' : '合成观测'}` : [frame?.state,
     frame?.armor && `装甲板 ${frame.armor.map((value) => value.toFixed(2)).join(' / ')} m`,
-    frame?.spin_rpm != null && `自旋 ${frame.spin_rpm.toFixed(1)} rpm`].filter(Boolean).join(' · ') || 'UDP / 只读接收';
+    frame?.spin_estimate_rad_s != null && `估计转速 ${frame.spin_estimate_rad_s.toFixed(2)} rad/s`].filter(Boolean).join(' · ') || 'UDP / 只读接收';
   get('detections').textContent = frame?.armor_num != null ? `${frame.armor_num} 块装甲板` : '无观测';
   get('camera').hidden = !isSim; get('camera-empty').hidden = isSim;
   if (isSim && frame) drawCamera(get('camera'), sim.camera, frame, sim.arena);
@@ -88,13 +91,16 @@ function display() {
   drawModel(get('model'), model);
   get('model-state').textContent = model ? (isSim ? frame.updated ? '观测已更新' : '仅预测' : '遥测估计') : '缺少状态';
   get('center').textContent = model ? model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ') : '—';
-  get('heading').textContent = model ? model[3].toFixed(1) : '—';
+  get('heading').textContent = model ? model[3].toFixed(3) : '—';
   get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)}` : '—';
   const metric = get('metric').value;
+  const { label, unit } = channels[metric];
+  get('metric-unit').textContent = unit;
+  get('chart').setAttribute('aria-label', `${label}预测历史曲线，单位 ${unit}`);
   get('chart-empty').hidden = drawChart(get('chart'), frames, frame, metric);
   get('chart-empty').textContent = !isSim && frames.length ? '遥测未提供该分量的预测值' : '等待预测样本';
-  const value = frame?.prediction?.[metric];
-  get('metric-value').textContent = Number.isFinite(value) ? `${value.toFixed(3)} m · ${frame.time.toFixed(2)} s` : '当前时刻无预测值';
+  const value = channelValue(frame, metric);
+  get('metric-value').textContent = Number.isFinite(value) ? `${value.toFixed(3)} ${unit} · ${frame.time.toFixed(2)} s` : '当前时刻无预测值';
   get('timeline').min = frames[0]?.id ?? 0; get('timeline').max = frames.at(-1)?.id ?? 0; get('timeline').value = frame?.id ?? get('timeline').max;
   get('time').textContent = frame ? `${frame.time.toFixed(2)} / ${frames.at(-1).time.toFixed(2)} s` : '—';
   get('timeline').disabled = busy || frames.length < 2; get('return-live').disabled = busy || !reviewing;
@@ -143,6 +149,7 @@ async function change(action, options = {}) {
 
 function togglePanel(open) {
   drive.clear(); get('simulator').hidden = !open;
+  if (open) placePanel();
   get('open-sim').setAttribute('aria-expanded', String(open));
   get('open-sim').textContent = open ? '收起仿真面板 ↓' : '打开仿真面板 ↗';
   get(open ? 'close-sim' : 'open-sim').focus({ preventScroll: true }); showControls();
@@ -207,7 +214,7 @@ try {
       const label = document.createElement('label'); label.textContent = names[name];
       const input = document.createElement('input');
       Object.assign(input, { name, type: 'number', min, max, value: sim.settings[name], step: 'any', required: true });
-      label.append(input); get(['noise_m', 'dropout_s'].includes(name) ? 'fields' : 'speeds').append(label);
+      label.append(input); get(['noise_m', 'heading_noise_rad', 'dropout_start_s', 'dropout_s'].includes(name) ? 'fields' : 'speeds').append(label);
     }
     const savedMatches = Object.entries(settings.values).every(([name, value]) => value === sim.settings[name]);
     get('saved').textContent = savedMatches ? (settings.saved ? '已读取保存配置' : '默认配置') : '已应用 · 未保存';

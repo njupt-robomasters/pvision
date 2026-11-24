@@ -22,15 +22,15 @@
       <aside class="rail"><section class="card stream"><div class="title"><h2>数据状态</h2><i class="signal" id="signal" aria-hidden="true"></i></div>
         <p id="status" role="status">正在连接后端</p><div id="telemetry">—</div></section>
         <section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
-          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>中心 XYZ <small>m</small></dt><dd id="center">—</dd></div><div><dt>朝向 <small>°</small></dt><dd id="heading">—</dd></div><div><dt>双半径 <small>m</small></dt><dd id="radius">—</dd></div></dl></section>
+          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>中心 XYZ <small>m</small></dt><dd id="center">—</dd></div><div><dt>朝向 <small>rad</small></dt><dd id="heading">—</dd></div><div><dt>双半径 <small>m</small></dt><dd id="radius">—</dd></div></dl></section>
       </aside>
-      <section class="card diagnostics" id="diagnostics"><div class="title"><h2>位置预测</h2><label>分量 <select id="metric"><option value="x_m">X · 前向</option><option value="y_m">Y · 左向</option><option value="z_m">Z · 高度</option></select></label></div>
-        <div class="plot"><canvas id="chart" aria-label="所选位置分量的预测值，单位米"></canvas><span id="chart-empty">等待预测样本</span></div>
-        <div class="plot-foot"><span><i></i>更新前预测 · m</span><output id="metric-value">—</output></div></section>
+      <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动预测</h2><label>通道 <select id="metric"></select></label></div>
+        <div class="plot"><canvas id="chart" aria-label="运动预测历史曲线"></canvas><span id="chart-empty">等待预测样本</span></div>
+        <div class="plot-foot"><span><i></i>更新前预测 · <span id="metric-unit">m</span></span><output id="metric-value">—</output></div></section>
     </div>
   </main>
   <section id="simulator" role="region" aria-labelledby="sim-title" hidden>
-    <div class="drawer-head"><h2 id="sim-title">目标车仿真</h2><button id="close-sim" aria-label="收起仿真面板">收起 ↓</button></div>
+    <div class="drawer-head"><h2 id="sim-title"><button id="move-sim" aria-label="移动仿真面板，支持拖动和方向键" title="拖动标题或按方向键移动">⠿ 目标车仿真</button></h2><div class="actions"><button id="reset-panel" title="恢复面板初始位置">归位</button><button id="close-sim" aria-label="收起仿真面板">收起 ↓</button></div></div>
     <div class="drawer-scroll">
       <div class="scene"><canvas id="arena" width="704" height="400" aria-label="拖动旋转，滚轮缩放的 3D 场地预览"></canvas>
         <div class="orbit-buttons"><button id="orbit-focus" aria-pressed="true">跟车</button><button id="orbit-left" aria-label="视角左转">←</button><button id="orbit-right" aria-label="视角右转">→</button><button id="orbit-reset">视角复位</button></div></div>

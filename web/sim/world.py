@@ -32,7 +32,7 @@ class FlatWorld:
             norm = max(1, math.hypot(forward, left))
             forward *= settings["manual_m_s"] / norm
             left *= settings["manual_m_s"] / norm
-            turn *= settings["manual_deg_s"]
+            turn *= settings["manual_rad_s"]
         else:
             if not drive["translate"] or settings["travel_m"] == 0:
                 self.travel_origin = None
@@ -48,24 +48,24 @@ class FlatWorld:
                 left = math.copysign(min(step, abs(distance)), distance) / DT
                 if abs(distance) <= step:
                     self.direction *= -1
-            turn = settings["spin_deg_s"] if drive["rotate"] else 0.0
+            turn = settings["spin_rad_s"] if drive["rotate"] else 0.0
         min_x, max_x, min_y, max_y = self.arena["bounds"]
         clearance = 0.45
         next_x = max(max(1.1, min_x + clearance), min(max_x - clearance, pos_x + forward * DT))
         next_y = max(min_y + clearance, min(max_y - clearance, pos_y + left * DT))
-        self.pose = (next_x, next_y, height, math.remainder(yaw + math.radians(turn) * DT, math.tau))
+        self.pose = (next_x, next_y, height, math.remainder(yaw + turn * DT, math.tau))
         return self.observe(time, settings, math.hypot(next_x - pos_x, next_y - pos_y) / DT, turn)
 
     def observe(self, time, settings, speed=0.0, turn=0.0):
         pos_x, pos_y, height, yaw = self.pose
-        dropout = 3 <= time < 3 + settings["dropout_s"]
+        dropout = settings["dropout_start_s"] <= time < settings["dropout_start_s"] + settings["dropout_s"]
         detections = plate_pixels(self.pose, self.camera) if not dropout else []
         noise = settings["noise_m"]
-        pose = [pos_x, pos_y, height, math.degrees(yaw), *SHAPE]
+        pose = [pos_x, pos_y, height, yaw, *SHAPE]
         observation = None
         if detections:
             observation = [coordinate + self.random.gauss(0, noise) for coordinate in self.pose[:3]]
-            observation.append(math.remainder(yaw + self.random.gauss(0, 0.05), math.tau))
+            observation.append(math.remainder(yaw + self.random.gauss(0, settings["heading_noise_rad"]), math.tau))
         return pose, detections, observation, speed, turn
 
 

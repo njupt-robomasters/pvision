@@ -1,6 +1,5 @@
 const WIDTH = 704;
 const HEIGHT = 400;
-const RAD = Math.PI / 180;
 
 function context(canvas, height = HEIGHT) {
   const width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
@@ -81,8 +80,7 @@ function wheel(faces, transform, x, y, z) {
 
 function robot(faces, model, colors, plateColor, cameraOnly = false) {
   if (!model) return;
-  const [posX, posY, plateZ, heading, radius, radiusDelta, heightDelta] = model;
-  const yaw = heading * RAD;
+  const [posX, posY, plateZ, yaw, radius, radiusDelta, heightDelta] = model;
   const transform = ([forward, left, up]) => [posX + forward * Math.cos(yaw) - left * Math.sin(yaw),
     posY + forward * Math.sin(yaw) + left * Math.cos(yaw), up];
   const deck = plateZ - .24;

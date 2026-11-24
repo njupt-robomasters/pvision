@@ -69,7 +69,7 @@ class Simulation:
         result = self.estimator.observe(observation, self.settings["noise_m"])
         estimate = result["estimate"]
         model = [*estimate, *truth[4:]] if estimate is not None else None
-        metrics = {"speed": speed, "spin": turn, "detections": len(detections)}
+        metrics = {"speed_m_s": speed, "spin_rad_s": turn, "detections": len(detections)}
         self.history.append({
             "id": self.frame, "time": self.frame * DT, "truth": truth, "model": model,
             "detections": detections, "armor_num": len(detections), "prediction": result["prediction"],

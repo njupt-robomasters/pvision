@@ -18,7 +18,7 @@ def main():
     subprocess.run([*compiler, SOURCE / "sim/observation.cpp", tools / "math_tools.cpp",
                     tools / "extended_kalman_filter.cpp", "-o", OUTPUT.parent / "observation_ekf"], check=True)
     for name in ("style.css", "rig.html", "rig.css", "rig.js", "observation.css", "observation.js",
-                 "observation_scene.js", "observation_chart.js", "observation_drive.js"):
+                 "observation_scene.js", "observation_chart.js", "observation_drive.js", "observation_panel.js"):
         copyfile(SOURCE / name, OUTPUT / name)
     for name in ("index.html", "observation.html"):
         copyfile(SOURCE / "index.html", OUTPUT / name)

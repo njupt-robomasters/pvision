@@ -1,6 +1,24 @@
 const LEFT = 54;
 const RIGHT = 19;
 
+export const channels = {
+  x_m: { label: 'X · 前向位置', unit: 'm' },
+  y_m: { label: 'Y · 左向位置', unit: 'm' },
+  z_m: { label: 'Z · 高度', unit: 'm' },
+  spin_rad_s: { label: 'ω · 转速', unit: 'rad/s' },
+  vx_m_s: { label: 'Vx · 前向速度', unit: 'm/s' },
+  vy_m_s: { label: 'Vy · 左向速度', unit: 'm/s' },
+  planar_m_s: { label: '|Vxy| · 平面速率', unit: 'm/s' },
+};
+
+export function channelValue(frame, metric) {
+  const prediction = frame?.prediction;
+  if (metric !== 'planar_m_s') return prediction?.[metric];
+  if (Number.isFinite(prediction?.vx_m_s) && Number.isFinite(prediction?.vy_m_s)) {
+    return Math.hypot(prediction.vx_m_s, prediction.vy_m_s);
+  }
+}
+
 export function chartSample(canvas, clientX, frames) {
   const rect = canvas.getBoundingClientRect();
   const fraction = Math.max(0, Math.min(1, (clientX - rect.left - LEFT) / (rect.width - LEFT - RIGHT)));
@@ -18,7 +36,7 @@ export function drawChart(canvas, frames, selected, metric) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  const values = frames.map((frame) => frame.prediction?.[metric]);
+  const values = frames.map((frame) => channelValue(frame, metric));
   const numbers = values.filter(Number.isFinite);
   const minimum = numbers.length ? Math.min(...numbers) : 0;
   const maximum = numbers.length ? Math.max(...numbers) : 1;

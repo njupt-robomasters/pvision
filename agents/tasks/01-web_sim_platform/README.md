@@ -69,6 +69,12 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 
 `observation_smoke.cjs` 已在 WSL 后端及 Windows Chrome 上通过，覆盖先验与后验数值区分、按键与摇杆、速度设置、往复换向、配置重载、收起后继续运行、跨源浮窗、视角复位、两个数据源的历史选时、缺字段和断流。实车数据用本机 UDP 测试包验证。桌面 1280 × 900 和手机 390 × 844 截图保存在 `agents/tmp/web_sim/workbench-*.png`。另以 `--telemetry-only` 验证只读模式的进程、页面和服务接口。
 
+## 可移动浮窗与 SI 运动诊断
+
+上一版观测台基线为 `c377fae`。本轮的速度和转速预测从 C++ 仿真 EKF 的 `predict` 后、`update` 前采样。平面速率由同帧 `vx_m_s`、`vy_m_s` 合成。实车原有 `spin_rpm` 是更新后的估计（`src/sentry_minipc.cpp:111`），接收层换算为 rad/s，在状态栏展示。Web 新参数只写仿真 YAML，历史四字段和七字段配置按旧单位读取，保存时迁移到 SI。
+
+复测命令：`python3 -B agents/tasks/01-web_sim_platform/observation_settings_test.py`、`node agents/tasks/01-web_sim_platform/observation_smoke.cjs` 和 `node agents/tasks/01-web_sim_platform/rig_smoke.cjs`。WSL C++ 构建、4 项配置与观测单测、桌面和手机尺寸 Chrome 检查通过。浮窗测试覆盖鼠标/触屏拖动、方向键、收起与重载、位置归位和窗口缩小；UDP 测试覆盖负转速、平面速率和缺失预测值。
+
 ## 后续选型
 
 - Phase 1 的范围，以及“先调整识别”具体指哪一项：识别页面（选项卡 4）先做，还是先改识别算法本身

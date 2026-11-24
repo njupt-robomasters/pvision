@@ -15,11 +15,13 @@ DEFAULTS = ROOT / "configs" / "observation_sim.yaml"
 LOCAL = ROOT / "configs" / "observation_sim.local.yaml"
 FIELDS = {
     "manual_m_s": (0, 4),
-    "manual_deg_s": (0, 180),
+    "manual_rad_s": (0, math.pi),
     "travel_m_s": (0, 4),
     "travel_m": (0, 2.2),
-    "spin_deg_s": (-180, 180),
+    "spin_rad_s": (-math.pi, math.pi),
     "noise_m": (0, 0.25),
+    "heading_noise_rad": (0, 0.5),
+    "dropout_start_s": (0, 60),
     "dropout_s": (0, 3),
 }
 
@@ -36,6 +38,22 @@ def validate(parameters):
         if not finite_number(value) or not minimum <= value <= maximum:
             raise ValueError(f"{name} 超出范围 [{minimum}, {maximum}]")
     return {name: float(parameters[name]) for name in FIELDS}
+
+
+def load_settings(local, defaults):
+    if not isinstance(local, dict):
+        raise ValueError("仿真配置需要键值对")
+    legacy_auto = {"travel_m", "spin_deg_s", "noise_m", "dropout_s"}
+    legacy_drive = {"manual_m_s", "manual_deg_s", "travel_m_s"}
+    if set(local) in (legacy_auto, legacy_auto | legacy_drive):
+        local = local.copy()
+        for old, new in (("spin_deg_s", "spin_rad_s"), ("manual_deg_s", "manual_rad_s")):
+            if old in local:
+                if not finite_number(local[old]):
+                    raise ValueError(f"{old} 需要有限数值")
+                local[new] = math.radians(local.pop(old))
+        local = {**defaults, **local}
+    return validate(local)
 
 
 def drive_command(command):
@@ -66,9 +84,7 @@ class Observation:
         defaults = validate(yaml.safe_load(DEFAULTS.read_text(encoding="utf-8")))
         try:
             local = yaml.safe_load(self.config.read_text(encoding="utf-8"))
-            if isinstance(local, dict) and local.keys() == {"travel_m", "spin_deg_s", "noise_m", "dropout_s"}:
-                local = {**defaults, **local}
-            values = validate(local)
+            values = load_settings(local, defaults)
             saved = True
         except FileNotFoundError:
             values, saved = defaults, False
@@ -141,14 +157,20 @@ class Telemetry:
         model = values(("x", "y", "z", "a", "r", "l", "h"))
         if model and (model[4] <= 0 or model[4] + model[5] <= 0):
             model = None
+        if model:
+            model[3] = math.radians(model[3])
         predicted = data.get("prediction")
-        prediction = {key: predicted[key] for key in ("x_m", "y_m", "z_m")
+        prediction = {key: predicted[key] for key in ("x_m", "y_m", "z_m", "vx_m_s", "vy_m_s", "spin_rad_s")
                       if isinstance(predicted, dict) and finite_number(predicted.get(key))}
+        spin_rpm = data.get("spin_rpm")
+        spin_rad_s = data.get("w")
+        if not finite_number(spin_rad_s):
+            spin_rad_s = spin_rpm * (math.tau / 60) if finite_number(spin_rpm) else None
         return {
             "armor_num": data["armor_num"],
             "state": data.get("state") if isinstance(data.get("state"), str) else None,
             "armor": values(("armor_x", "armor_y", "armor_z")) if data["armor_num"] > 0 else None,
-            "spin_rpm": data.get("spin_rpm") if finite_number(data.get("spin_rpm")) else None,
+            "spin_estimate_rad_s": spin_rad_s,
             "model": model,
             "prediction": prediction or None,
         }
