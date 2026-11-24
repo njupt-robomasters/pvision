@@ -1,0 +1,82 @@
+#include <algorithm>
+#include <iomanip>
+#include <iostream>
+#include <sstream>
+#include <string>
+
+#include "tools/extended_kalman_filter.hpp"
+#include "tools/math_tools.hpp"
+
+namespace observation
+{
+constexpr double DT = 0.04;
+constexpr double DEG = 180.0 / M_PI;
+
+Eigen::VectorXd add_state(const Eigen::VectorXd & state, const Eigen::VectorXd & delta)
+{
+  Eigen::VectorXd result = state + delta;
+  result[6] = tools::limit_rad(result[6]);
+  return result;
+}
+
+Eigen::VectorXd observation_delta(
+  const Eigen::VectorXd & observed, const Eigen::VectorXd & expected)
+{
+  Eigen::VectorXd delta = observed - expected;
+  delta[3] = tools::limit_rad(delta[3]);
+  return delta;
+}
+}  // namespace observation
+
+int main()
+{
+  using namespace observation;
+  Eigen::Matrix<double, 8, 8> transition = Eigen::Matrix<double, 8, 8>::Identity();
+  Eigen::Matrix<double, 4, 8> observe = Eigen::Matrix<double, 4, 8>::Zero();
+  for (int index = 0; index < 4; ++index) {
+    transition(2 * index, 2 * index + 1) = DT;
+    observe(index, 2 * index) = 1;
+  }
+  const Eigen::Matrix<double, 8, 8> process_noise = 0.001 * Eigen::Matrix<double, 8, 8>::Identity();
+  tools::ExtendedKalmanFilter filter;
+  bool initialized = false;
+  std::cout << std::setprecision(9);
+  for (std::string line; std::getline(std::cin, line);) {
+    if (line == "reset") {
+      initialized = false;
+      std::cout << "null" << std::endl;
+      continue;
+    }
+    std::istringstream input(line);
+    double noise;
+    int detected;
+    if (!(input >> noise >> detected)) return 1;
+    Eigen::Vector4d measurement;
+    if (
+      detected &&
+      !(input >> measurement[0] >> measurement[1] >> measurement[2] >> measurement[3])) {
+      return 1;
+    }
+    if (initialized) filter.predict(transition, process_noise);
+    if (detected) {
+      if (!initialized) {
+        filter = tools::ExtendedKalmanFilter(
+          observe.transpose() * measurement, Eigen::Matrix<double, 8, 8>::Identity() * 0.1,
+          add_state);
+        initialized = true;
+      } else {
+        const double variance = std::max(noise * noise, 1e-6);
+        const Eigen::Matrix4d measurement_noise =
+          Eigen::Vector4d{variance, variance, variance, 0.0025}.asDiagonal();
+        filter.update(measurement, observe, measurement_noise, observation_delta);
+      }
+    }
+    if (initialized) {
+      const Eigen::Vector4d pose = observe * filter.x;
+      std::cout << '[' << pose[0] << ',' << pose[1] << ',' << pose[2] << ',' << pose[3] * DEG << ']'
+                << std::endl;
+    } else {
+      std::cout << "null" << std::endl;
+    }
+  }
+}

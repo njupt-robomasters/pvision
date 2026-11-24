@@ -37,3 +37,6 @@ dd { margin: 0; font-size: 1.2rem; }
 .settings i { display: inline-block; width: 10px; height: 10px; background: #17866e; border-radius: 2px; }
 .settings label { display: block; padding-top: 12px; }
 @media (max-width: 720px) { main { padding-top: 22px; } .workspace { grid-template-columns: 1fr; } header { font-size: .9rem; } .brand { gap: 7px; } }
+nav { display: flex; gap: 1.4rem; margin-bottom: 20px; border-bottom: 1px solid #cbd5d7; }
+nav a { padding: 4px 0 10px; color: #506a71; font-size: .92rem; text-decoration: none; }
+nav a[aria-current] { color: #116e59; border-bottom: 2px solid; font-weight: 700; }

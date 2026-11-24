@@ -37,9 +37,31 @@
 
 平台线从 `main` 的 `3ebf837` 创建 `web-sim` 分支。运行 README 的 WSL 预览命令可复现。`web/build.py` 生成 25 Hz、16 s 的确定性场景，含起止时刻共 401 帧。每帧记录场地 X、Y（m）和底盘朝向（deg，从 +X 向 +Y 为正）。预览运行于本机回环地址，使用 Python 标准库和浏览器 Canvas。
 
-WSL Ubuntu 已完成构建并提供静态资源。Windows Chrome 在 1280 × 800 和 390 × 844 视口实测逐帧、倍速、暂停、拖动、轨迹与网格图层、结束重播、窄屏布局和坏数据反馈。回归脚本 `replay_smoke.cjs` 从 `NODE_PATH` 加载 `playwright-core`，`CHROME_PATH` 指向 Chrome 可执行文件。预览运行时执行 `node agents/tasks/01-web_sim_platform/replay_smoke.cjs`。
+当时在 WSL 构建静态资源，Windows Chrome 在 1280 × 800 和 390 × 844 视口实测时间轴、轨迹与网格图层、窄屏和坏数据反馈。该页面和对应回归已由实时仿真台取代。
 
-下一步建议让本地录像复用播放、暂停和时间轴，先核对实拍画面回放体验。
+## 双轴相机响应检查点（2026-11-25）
+
+用户认可 UI 后保存基线 `f872c91`，并将后端仿真排在场地渲染前面。新页面 `/rig.html` 使用 C++ 后端从零位计算手动阶跃，浏览器渲染支架和相机。每轴独立设角度、固有频率和阻尼比。内部以 rad、1 ms 步长积分，5 s 内每 20 ms 输出一次姿态。旋转矩阵直接调用 `tools::rotation_matrix`，以行序传给浏览器，pitch 正方向向下。
+
+按根 README 启动 WSL 服务。在首版测试相同的 Node 和 Chrome 环境中运行 `node agents/tasks/01-web_sim_platform/rig_smoke.cjs`。相同参数的逐帧结果一致。偏航 40°、固有频率 1.2 Hz 时，阻尼比 0.55 和 1.00 的采样峰值分别为 45.02° 和 40.00°。用例还覆盖参数校验、两轴独立性、网页改参重算、视角切换、姿态回放和窄屏显示。
+
+## 视觉观测工作台
+
+- `/observation.html` 用同一帧索引驱动 704 × 400 像素固定相机、10 × 8 m 示例平地和 EKF 三个视图，25 Hz 共 201 帧。可见装甲板角点由 C++ 几何投影生成。
+- 复用 `tools::ExtendedKalmanFilter` 和角度工具。仿真用简化的中心位置与朝向观测模型，`r/l/h` 使用合成固定尺寸。观测缺失时，示意图继续显示 EKF 预测。仿真参数只写本地 YAML。
+- 实车只读使用 Plotter UDP。`sentry_minipc` 可显示装甲板数量与坐标、自旋和追踪状态。带有 `x y z a r l h` 的四装甲板调试数据可显示模型。目前的 UDP 不含图像和像素框。
+- 当时回归使用 Node + `playwright-core` 环境，实时仿真沿用同一测试入口。
+- 2026-11-25：WSL 编译和 Windows Chrome 三页回归通过。默认场景第 75–99 帧（3.00–3.96 s）无标注，EKF 继续预测，第 100 帧（4.00 s）恢复观测更新。保存后重载、1280 与 390 像素宽视口、UDP 仿包接收和 1 s 超时均已测。实车尚未接入；当前开发机未持有 `configs/sentry.yaml` 中已有的 UDP 接收地址。
+
+## 持续仿真与接入边界
+
+`web/sim/world.py` 产生目标车真值、合成装甲板角点和带噪观测。`web/sim/observation.cpp` 独立维护 C++ EKF，只接收中心、朝向和观测状态。`web/sim/session.py` 按 25 Hz 推进，记录最近 30 s；回看使用采样时的真值、估计和诊断数据。控制接口只作用于仿真目标车。实车数据继续由只读 UDP 适配器接收，识别结果沿用源端现有输出。
+
+参考 `wheel_leg_lab` 的 MuJoCo 会话、Three.js 视角和 `terrain.py` 地图契约（本地提交 `3d0f77d`）。本轮的目标为平移、自旋和视觉观测，平地插件以运动学推进；地图与机器人采用相同的米制前、左、上坐标。后续接 3V3 / 7V7 时，场地插件读取 `arenas/` 的 `[material, color, points, faces?]` 数据，渲染与碰撞按同一份几何实现。届时可用 Three.js 渲染该网格，用 MuJoCo 增加碰撞或坡面运动。
+
+在 WSL 启动 `python3 -B web/serve.py --port 8767 --telemetry-port 19870 --observation-config agents/tmp/web_sim/observation_test.yaml` 后，运行 `node agents/tasks/01-web_sim_platform/observation_smoke.cjs`。临时配置目录需存在，`NODE_PATH` 指向 `playwright-core` 安装目录，`CHROME_PATH` 指向 Chrome。
+
+WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转、自动模式独立开关、松手与指令超时归零、复位、时间轴与曲线选时、配置重载、只读 UDP 断流。持续运行至 34.64 s 后，后端保留 4.64–34.64 s 共 751 帧。云台响应页回归通过。
 
 ## 后续选型
 

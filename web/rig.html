@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>云台响应 · Potential 仿真台</title>
+  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="rig.css">
+  <script type="module" src="rig.js"></script>
+</head>
+<body>
+  <header><div class="brand"><span class="mark" aria-hidden="true">P</span> POTENTIAL <span class="divider">/</span> <span>视觉实验室</span></div><span class="mode">离线仿真</span></header>
+  <main>
+    <nav aria-label="仿真工作区"><a href="./">视觉仿真</a><a href="rig.html" aria-current="page">云台响应</a></nav>
+    <div class="heading"><div><p class="kicker">CAMERA RIG</p><h1>云台响应</h1></div><p id="status" role="status">正在连接后端</p></div>
+    <div class="workspace"><div class="plots">
+      <section class="panel"><div class="panel-head"><h2>相机姿态</h2><label>观察角度 <select id="view"><option value="35">斜前</option><option value="90">侧面</option><option value="155">斜后</option></select></label></div>
+        <canvas id="rig" width="800" height="320" aria-label="双轴相机支架三维视图"></canvas>
+        <div class="transport"><div class="timeline-label"><label for="timeline">回放时间</label><output id="time">—</output></div>
+          <input id="timeline" type="range" min="0" max="0" value="0" disabled>
+          <div class="buttons"><button type="button" class="primary" id="play" disabled>播放</button><output id="pose">—</output></div>
+        </div></section>
+      <section class="panel"><div class="panel-head"><h2>角度响应</h2><span>虚线为输入，实线为响应</span></div>
+        <canvas id="chart" width="800" height="215" aria-label="偏航与俯仰随时间变化的角度曲线"></canvas>
+        <div class="legend"><span>偏航 yaw</span><span>俯仰 pitch</span></div></section>
+    </div><aside><section class="panel"><div class="panel-head"><h2>响应参数</h2><span>二阶近似</span></div>
+      <form id="settings" class="settings"><p class="hint">两轴从零位起步，在 0.50 s 同时施加阶跃。偏航向左为正，俯仰向下为正。</p>
+        <div id="controls"></div><button class="primary" id="run" disabled>运行仿真</button>
+      </form></section></aside></div>
+  </main>
+</body>
+</html>

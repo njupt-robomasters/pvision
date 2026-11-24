@@ -1,0 +1,134 @@
+import json
+import math
+import socket
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+import yaml
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULTS = ROOT / "configs" / "observation_sim.yaml"
+LOCAL = ROOT / "configs" / "observation_sim.local.yaml"
+FIELDS = {
+    "travel_m": (0, 2.2),
+    "spin_deg_s": (-180, 180),
+    "noise_m": (0, 0.25),
+    "dropout_s": (0, 3),
+}
+
+
+def finite_number(value):
+    return type(value) in (int, float) and math.isfinite(value)
+
+
+def validate(parameters):
+    if not isinstance(parameters, dict) or parameters.keys() != FIELDS.keys():
+        raise ValueError("仿真参数字段有误")
+    for name, (minimum, maximum) in FIELDS.items():
+        value = parameters[name]
+        if not finite_number(value) or not minimum <= value <= maximum:
+            raise ValueError(f"{name} 超出范围 [{minimum}, {maximum}]")
+    return {name: float(parameters[name]) for name in FIELDS}
+
+
+def drive_command(command):
+    if not isinstance(command, dict) or not isinstance(command.get("action"), str):
+        raise ValueError("操作格式有误")
+    action = command["action"]
+    if action in ("start", "pause", "reset") and command.keys() == {"action"}:
+        return command
+    if action == "drive" and command.keys() == {"action", "axes"}:
+        axes = command["axes"]
+        if (isinstance(axes, list) and len(axes) == 3
+                and all(finite_number(value) and -1 <= value <= 1 for value in axes)):
+            return command
+    if action == "mode" and command.keys() == {"action", "mode", "translate", "rotate"}:
+        if (command["mode"] in ("manual", "auto")
+                and all(type(command[name]) is bool for name in ("translate", "rotate"))):
+            return command
+    if action == "settings" and command.keys() == {"action", "values"}:
+        return {"action": action, "values": validate(command["values"])}
+    raise ValueError("操作或参数超出范围")
+
+
+class Observation:
+    def __init__(self, config):
+        self.config = config
+
+    def settings(self):
+        defaults = validate(yaml.safe_load(DEFAULTS.read_text(encoding="utf-8")))
+        try:
+            values = validate(yaml.safe_load(self.config.read_text(encoding="utf-8")))
+            saved = True
+        except FileNotFoundError:
+            values, saved = defaults, False
+        return dict(fields=FIELDS, values=values, defaults=defaults, saved=saved)
+
+    def save(self, parameters):
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=self.config.parent,
+            prefix=self.config.name + ".", suffix=".tmp", delete=False,
+        ) as output:
+            temporary = Path(output.name)
+            try:
+                yaml.safe_dump(parameters, output, sort_keys=False)
+                output.close()
+                temporary.replace(self.config)
+            finally:
+                temporary.unlink(missing_ok=True)
+
+
+class Telemetry:
+    def __init__(self, address):
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            self.socket.bind(address)
+        except OSError:
+            self.socket.close()
+            raise
+        self.socket.settimeout(0.5)
+        self.latest = None
+        threading.Thread(target=self.receive, daemon=True).start()
+
+    def receive(self):
+        while True:
+            try:
+                packet, _ = self.socket.recvfrom(65535)
+            except TimeoutError:
+                continue
+            except OSError:
+                return
+            try:
+                data = json.loads(packet)
+                if not isinstance(data, dict) or not finite_number(data.get("armor_num")):
+                    continue
+                self.latest = time.monotonic(), self.observation(data)
+            except (ValueError, OverflowError):
+                continue
+
+    @staticmethod
+    def observation(data):
+        def values(keys):
+            entries = [data.get(key) for key in keys]
+            return entries if all(finite_number(value) for value in entries) else None
+
+        model = values(("x", "y", "z", "a", "r", "l", "h"))
+        if model and (model[4] <= 0 or model[4] + model[5] <= 0):
+            model = None
+        return {
+            "armor_num": data["armor_num"],
+            "state": data.get("state") if isinstance(data.get("state"), str) else None,
+            "armor": values(("armor_x", "armor_y", "armor_z")) if data["armor_num"] > 0 else None,
+            "spin_rpm": data.get("spin_rpm") if finite_number(data.get("spin_rpm")) else None,
+            "model": model,
+        }
+
+    def snapshot(self):
+        if self.latest is None:
+            return {"status": "waiting"}
+        received, observation = self.latest
+        age = time.monotonic() - received
+        return {"status": "stale" if age > 1 else "live", "age": age, **observation}

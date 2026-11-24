@@ -1,0 +1,36 @@
+.observation-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.wide { grid-column: 1 / -1; }
+.observation-grid canvas { aspect-ratio: 704 / 400; }
+#model { aspect-ratio: 704 / 310; }
+#chart { aspect-ratio: 704 / 200; background: #f7f9f8; cursor: crosshair; }
+#arena { cursor: grab; touch-action: none; }
+#arena:active { cursor: grabbing; }
+.orbit-buttons { display: flex; gap: 5px; }
+.orbit-buttons button { min-height: 28px; padding: 2px 9px; font-size: .8rem; }
+.observation-grid .panel-head { min-height: 56px; }
+.observation-settings, .readout { padding: 14px 18px; }
+.readout { color: #416469; font: .86rem Consolas, "Microsoft YaHei", monospace; }
+.observation-settings p { color: #526c74; margin-bottom: 0; font-size: .83rem; }
+#fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+#fields label { display: grid; gap: 5px; color: #416469; font-size: .83rem; }
+#fields input { width: 100%; padding: 7px 9px; border: 1px solid #c2cfd0; border-radius: 5px; font: inherit; color: #193140; }
+.observation-transport { display: grid; grid-template-columns: auto minmax(80px, 1fr) auto; align-items: center; gap: 18px; }
+.observation-transport #timeline { min-width: 0; }
+.observation-transport output { min-width: 12em; text-align: right; }
+.driver-body { padding: 16px 18px; display: grid; gap: 10px; }
+.driver-body p { color: #526c74; font-size: .85rem; line-height: 1.6; }
+.driver-body label + label { margin-left: 15px; }
+.manual-drive { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+.drive-pad { --pad-color: #375d63; width: 112px; aspect-ratio: 1; touch-action: none; cursor: grab; position: relative;
+  border: 1px solid #c7d7d8; border-radius: 50%; background: radial-gradient(circle, #f5faf8 40%, #d8e8e4 41%, #f3f8f6 43%); }
+.drive-pad[aria-disabled="true"] { opacity: .55; cursor: default; }
+.drive-pad i { width: 30px; aspect-ratio: 1; border-radius: 50%; background: var(--pad-color); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+summary { cursor: pointer; padding: 16px 18px; font-weight: 650; }
+summary span { float: right; color: #526c74; font-size: .82rem; font-weight: 400; }
+.empty-view { min-height: 180px; padding: 24px; background: #183541; color: #a8c2ca; }
+[hidden] { display: none !important; }
+@media (max-width: 760px) {
+  .observation-grid { grid-template-columns: 1fr; }
+  .observation-transport { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 4px; }
+  .observation-transport .buttons { grid-column: 1 / -1; }
+}

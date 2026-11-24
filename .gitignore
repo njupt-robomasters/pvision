@@ -16,3 +16,6 @@ assets/*_frames/
 assets/he_try/
 assets/demo/
 agents/tmp/
+web/__pycache__/
+configs/observation_sim.local.yaml
+configs/observation_sim.local.yaml.*.tmp
