@@ -1,0 +1,39 @@
+:root { color-scheme: light; font-family: Inter, "Microsoft YaHei", sans-serif; color: #193140; background: #edf1f2; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { background: #122b39; color: #fff; padding: 16px max(5vw, 16px); display: flex; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 750; letter-spacing: .06em; }
+.mark { background: #8ce0c3; color: #122b39; padding: 4px 9px; font-style: italic; }
+.divider { color: #72aaae; }
+.mode { font-size: .82rem; color: #bfeadb; }
+main { max-width: 1300px; margin: auto; padding: 36px max(3vw, 16px); }
+.heading, .panel-head, .timeline-label, .buttons { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.heading { margin-bottom: 20px; }
+.kicker { color: #376a67; font: 700 .72rem "IBM Plex Mono", monospace; letter-spacing: .13em; margin: 0; }
+h1 { margin: 4px 0 0; font-size: clamp(1.75rem, 4vw, 2.6rem); }
+h2 { font-size: 1rem; margin: 0; }
+#status { font-size: .88rem; color: #346158; }
+.workspace { display: grid; grid-template-columns: minmax(0, 2.6fr) minmax(216px, 1fr); gap: 16px; align-items: start; }
+.panel { overflow: hidden; border: 1px solid #cbd5d7; border-radius: 10px; background: #fff; }
+.panel-head { padding: 16px 18px; border-bottom: 1px solid #dde4e4; }
+.panel-head span, .settings span { font-size: .8rem; color: #506a71; }
+canvas { display: block; width: 100%; height: auto; background: #183541; }
+.transport, .settings, dl { padding: 16px 18px; }
+.timeline-label, .buttons, .settings label { font-size: .88rem; }
+output, dd, #frame { font-family: "IBM Plex Mono", Consolas, monospace; font-variant-numeric: tabular-nums; }
+input, select, button { accent-color: #097961; }
+#timeline { width: 100%; margin: 12px 0; cursor: pointer; }
+.buttons { justify-content: flex-start; flex-wrap: wrap; }
+button, select { border: 1px solid #c2cfd0; border-radius: 5px; background: white; color: inherit; min-height: 36px; padding: 5px 10px; cursor: pointer; font: inherit; }
+button.primary { color: white; background: #116e59; border-color: #116e59; min-width: 62px; }
+button:disabled { opacity: .45; cursor: default; }
+.speed { margin-left: auto; }
+aside { display: grid; gap: 16px; }
+dl { margin: 0; }
+dl div { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0; }
+dt { color: #526c74; font-size: .9rem; }
+dd { margin: 0; font-size: 1.2rem; }
+.settings p { margin: 0 0 5px; font-weight: 650; }
+.settings i { display: inline-block; width: 10px; height: 10px; background: #17866e; border-radius: 2px; }
+.settings label { display: block; padding-top: 12px; }
+@media (max-width: 720px) { main { padding-top: 22px; } .workspace { grid-template-columns: 1fr; } header { font-size: .9rem; } .brand { gap: 7px; } }

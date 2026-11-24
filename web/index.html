@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#122b39">
+  <title>场地回放 · Potential 仿真台</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="viewer.js" type="module"></script>
+</head>
+<body>
+  <header><div class="brand"><span class="mark" aria-hidden="true">P</span> POTENTIAL <span class="divider">/</span> <span>视觉实验室</span></div><span class="mode">离线仿真</span></header>
+  <main>
+    <div class="heading"><div><p class="kicker">ROBOMASTER SIMULATOR</p><h1>场地回放</h1></div><p id="status" role="status">载入场景中</p></div>
+    <div class="workspace">
+      <section class="panel">
+        <div class="panel-head"><h2>场地俯视图</h2><span>示例平地 · 12 × 8 m</span></div>
+        <canvas id="field" width="900" height="540" aria-label="场地俯视图，当前底盘位置与朝向见帧数据">当前底盘位置与朝向见帧数据。</canvas>
+        <div class="transport"><label class="timeline-label" for="timeline">回放时间轴 <output id="time">—</output></label>
+          <input id="timeline" type="range" min="0" max="0" value="0" step="1" disabled>
+          <div class="buttons"><button id="play" class="primary" disabled>播放</button><button id="previous" disabled>上一帧</button><button id="next" disabled>下一帧</button><label class="speed">倍速 <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label></div>
+        </div>
+      </section>
+      <aside>
+        <section class="panel"><div class="panel-head"><h2>当前帧</h2><span id="frame">—</span></div>
+          <dl><div><dt>位置 X</dt><dd id="pos-x">—</dd></div><div><dt>位置 Y</dt><dd id="pos-y">—</dd></div><div><dt>底盘朝向</dt><dd id="heading">—</dd></div></dl>
+        </section>
+        <section class="panel"><div class="panel-head"><h2>场景设置</h2></div><div class="settings"><p><i></i> 单车环线巡游</p><span id="source">合成示例</span><label><input id="trail" type="checkbox" checked> 显示行驶轨迹</label><label><input id="grid" type="checkbox" checked> 显示 1 m 网格</label></div></section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

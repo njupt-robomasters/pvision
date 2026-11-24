@@ -33,7 +33,15 @@
 - 仿真图像分三级：S1 几何投影（不需要 GPU，先做）、S2 后端合成图像、S3 回放实拍；three.js 只做给人看的显示
 - 云台物理在 C++ 里按 1 kHz 固定步长运行；用实车扫频辨识参数，验收标准是复现 75 rpm 时约 −75° 的相位
 
-## 开工前要确认
+## 首个界面检查点（2026-11-25）
+
+平台线从 `main` 的 `3ebf837` 创建 `web-sim` 分支。运行 README 的 WSL 预览命令可复现。`web/build.py` 生成 25 Hz、16 s 的确定性场景，含起止时刻共 401 帧。每帧记录场地 X、Y（m）和底盘朝向（deg，从 +X 向 +Y 为正）。预览运行于本机回环地址，使用 Python 标准库和浏览器 Canvas。
+
+WSL Ubuntu 已完成构建并提供静态资源。Windows Chrome 在 1280 × 800 和 390 × 844 视口实测逐帧、倍速、暂停、拖动、轨迹与网格图层、结束重播、窄屏布局和坏数据反馈。回归脚本 `replay_smoke.cjs` 从 `NODE_PATH` 加载 `playwright-core`，`CHROME_PATH` 指向 Chrome 可执行文件。预览运行时执行 `node agents/tasks/01-web_sim_platform/replay_smoke.cjs`。
+
+下一步建议让本地录像复用播放、暂停和时间轴，先核对实拍画面回放体验。
+
+## 后续选型
 
 - Phase 1 的范围，以及“先调整识别”具体指哪一项：识别页面（选项卡 4）先做，还是先改识别算法本身
 - 前端框架选 Svelte 还是 Vue

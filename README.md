@@ -28,6 +28,17 @@
 
 ---
 
+## 在 WSL 预览 Web 仿真页面
+
+在仓库根目录运行以下命令，用 Windows 浏览器打开 <http://127.0.0.1:8765/>。按 `Ctrl+C` 停止预览。
+
+```bash
+python3 web/build.py
+python3 -m http.server 8765 --bind 127.0.0.1 --directory build/web-sim
+```
+
+首版使用合成的单车环线。图中虚线表示整圈路线，实线表示截至当前帧的行驶轨迹。拖动时间轴会暂停播放，可逐帧查看底盘位置和朝向。构建与预览只需要 Python 3。
+
 ## 环境安装
 
 目标平台：**Ubuntu 22.04**（x86_64），以下命令在 Ubuntu 上执行。
