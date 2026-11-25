@@ -50,6 +50,26 @@ cmd_install_deps() {
     sudo apt-get update -qq
     sudo apt-get install -y libopenvino-dev-2024.4.0
     echo "[install-deps] 完成"
+    echo ""
+    echo "── 相机 SDK 检测 ──────────────────────────────────────────────"
+    if [[ -f /opt/MVS/include/MvCameraControl.h ]]; then
+        echo "[ok] 海康 MVS SDK 已安装（/opt/MVS）"
+    elif [[ -f "$ROOT/io/hikrobot/include/MvCameraControl.h" ]]; then
+        echo "[ok] 海康 MVS SDK 使用仓库内备份（io/hikrobot/include/）"
+    else
+        echo "[!] 未检测到海康 MVS SDK"
+        echo "    请从海康官网下载 MVS Linux deb 包并安装："
+        echo "    https://www.hikrobotics.com/cn/machinevision/service/download"
+        echo "    安装后应出现 /opt/MVS/include/MvCameraControl.h"
+        echo "    （仅编译 C++ 主程序需要，Web 仿真不需要）"
+    fi
+    if [[ -f "$ROOT/io/mindvision/include/CameraApi.h" ]]; then
+        echo "[ok] 迈德威视 MVSDK 头文件已就位"
+    else
+        echo "[!] 未检测到迈德威视 MVSDK（io/mindvision/include/CameraApi.h）"
+        echo "    从上游 sp_vision_25 仓库复制 io/mindvision/{include,lib} 即可"
+    fi
+    echo "────────────────────────────────────────────────────────────"
 }
 
 cmd_build() {
