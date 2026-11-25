@@ -94,12 +94,12 @@ cmd_run() {
     AIM_PID=$!
     python3 "$WEB_SERVE" &
     WEB_PID=$!
-    trap "echo; echo '[aim] 停止...'; kill $AIM_PID $WEB_PID 2>/dev/null; wait" INT TERM
-    # 监控自瞄进程，崩溃时打印时间戳和退出码
-    (wait $AIM_PID; code=$?
-     if [[ $code -ne 0 && $code -ne 130 && $code -ne 143 ]]; then
-         echo "[$(date '+%Y-%m-%d %H:%M:%S')] [aim] 自瞄进程退出（code=$code），调试台继续运行"
-     fi) &
+    trap "echo; echo '[pvision] 停止...'; kill $AIM_PID $WEB_PID 2>/dev/null; wait" INT TERM
+    wait $AIM_PID
+    code=$?
+    if [[ $code -ne 0 && $code -ne 130 && $code -ne 143 ]]; then
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] [aim] 自瞄进程退出（code=$code），调试台继续运行"
+    fi
     wait $WEB_PID
 }
 

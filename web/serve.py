@@ -330,7 +330,11 @@ def main():
         with ThreadingHTTPServer(('0.0.0.0', options.port), handler) as server:
             ip = get_local_ip()
             ts = __import__('time').strftime('%Y-%m-%d %H:%M:%S')
-            print(f'[{ts}] [web] 调试台 http://{ip}:{server.server_port}/', flush=True)
+            if not sys.stdin.isatty():
+                # 被 pvision.sh 调用时，URL 已由 shell 脚本打印，只在直接运行时打印
+                pass
+            else:
+                print(f'[{ts}] [web] 调试台 http://{ip}:{server.server_port}/', flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass
