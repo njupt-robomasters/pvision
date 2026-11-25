@@ -253,3 +253,9 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 #gimbal-test-card select { min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
 #gimbal-test-card .actions { padding: 0 16px 4px; }
 #gt-status { display: block; min-height: 18px; padding: 2px 16px 6px; color: var(--muted); font-size: 11px; }
+
+/* ---- 数据源选择器醒目化 ---- */
+.source-label select { min-height: 34px; padding: 5px 12px; border: 2px solid var(--accent); border-radius: 8px; background: #f0f8f5; color: var(--pine); font: 600 14px/1.2 inherit; cursor: pointer; }
+.source-label select:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.source-label select option[value=live] { font-weight: 700; }
+.source-label { font-weight: 600; font-size: 13px; color: var(--pine); }

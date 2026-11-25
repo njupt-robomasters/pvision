@@ -40,7 +40,7 @@ export function setupAimProfile(form) {
       const group = schemaData.find(g => g.id === groupId);
       if (!group) continue;
       const details = document.createElement('details');
-      details.id = `aim-${groupId}`; details.open = groupId !== 'rig' && groupId !== 'mpc';
+      details.id = `aim-${groupId}`; details.open = false;
       const summary = document.createElement('summary');
       summary.innerHTML = `<span>${group.title}</span><small>${group.origin}</small>`;
       const box = document.createElement('div'); box.className = 'fields';

@@ -40,7 +40,7 @@ export function setupFrontendProfile(container) {
     inputs.clear();
     for (const group of schemaGroups) {
       const details = document.createElement('details');
-      details.open = true;
+      details.open = false;
       const summary = document.createElement('summary');
       summary.innerHTML = `<span>${group.title}</span><small>${group.origin}</small>`;
       const box = document.createElement('div'); box.className = 'fields';
