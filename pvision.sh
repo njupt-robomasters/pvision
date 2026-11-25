@@ -85,8 +85,19 @@ cmd_run() {
     mkdir -p "$LOG_DIR"
 
     # 清理残留进程，避免 DebugLink/Web 端口冲突
-    if pkill -x pvision 2>/dev/null; then sleep 0.5; fi
+    pkill -x pvision 2>/dev/null || true
     pkill -f "web/serve.py" 2>/dev/null || true
+    # 等端口真正释放（pvision 有多个线程 join，需要时间）
+    local wait_secs=0
+    while ss -tlnp 2>/dev/null | grep -q ':9871 ' && [[ $wait_secs -lt 8 ]]; do
+        sleep 0.5
+        (( wait_secs++ )) || true
+    done
+    if ss -tlnp 2>/dev/null | grep -q ':9871 '; then
+        # 强制杀死仍占用端口的进程
+        fuser -k 9871/tcp 2>/dev/null || true
+        sleep 0.3
+    fi
 
     local ts; ts="$(date '+%Y-%m-%d %H:%M:%S')"
     # 获取本机局域网 IP（取第一个非 127 的 IPv4）
