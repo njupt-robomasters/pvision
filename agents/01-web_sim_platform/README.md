@@ -43,7 +43,7 @@
 
 用户认可 UI 后保存基线 `f872c91`，并将后端仿真排在场地渲染前面。新页面 `/rig.html` 使用 C++ 后端从零位计算手动阶跃，浏览器渲染支架和相机。每轴独立设角度、固有频率和阻尼比。内部以 rad、1 ms 步长积分，5 s 内每 20 ms 输出一次姿态。旋转矩阵直接调用 `tools::rotation_matrix`，以行序传给浏览器，pitch 正方向向下。
 
-按根 README 启动 WSL 服务。在首版测试相同的 Node 和 Chrome 环境中运行 `node agents/tasks/01-web_sim_platform/rig_smoke.cjs`。相同参数的逐帧结果一致。偏航 40°、固有频率 1.2 Hz 时，阻尼比 0.55 和 1.00 的采样峰值分别为 45.02° 和 40.00°。用例还覆盖参数校验、两轴独立性、网页改参重算、视角切换、姿态回放和窄屏显示。
+按根 README 启动 WSL 服务。在首版测试相同的 Node 和 Chrome 环境中运行 `node agents/01-web_sim_platform/rig_smoke.cjs`。相同参数的逐帧结果一致。偏航 40°、固有频率 1.2 Hz 时，阻尼比 0.55 和 1.00 的采样峰值分别为 45.02° 和 40.00°。用例还覆盖参数校验、两轴独立性、网页改参重算、视角切换、姿态回放和窄屏显示。
 
 ## 视觉观测工作台
 
@@ -59,7 +59,7 @@
 
 参考 `wheel_leg_lab` 的 MuJoCo 会话、Three.js 视角和 `terrain.py` 地图契约（本地提交 `3d0f77d`）。本轮的目标为平移、自旋和视觉观测，平地插件以运动学推进；地图与机器人采用相同的米制前、左、上坐标。后续接 3V3 / 7V7 时，场地插件读取 `arenas/` 的 `[material, color, points, faces?]` 数据，渲染与碰撞按同一份几何实现。届时可用 Three.js 渲染该网格，用 MuJoCo 增加碰撞或坡面运动。
 
-在 WSL 启动 `python3 -B web/serve.py --port 8767 --telemetry-port 19870` 后，运行 `node agents/tasks/01-web_sim_platform/observation_smoke.cjs`。`NODE_PATH` 指向 `playwright-core` 安装目录，`CHROME_PATH` 指向 Chrome。
+在 WSL 启动 `python3 -B web/serve.py --port 8767 --telemetry-port 19870` 后，运行 `node agents/01-web_sim_platform/observation_smoke.cjs`。`NODE_PATH` 指向 `playwright-core` 安装目录，`CHROME_PATH` 指向 Chrome。
 
 WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转、自动模式独立开关、松手与指令超时归零、复位、时间轴与曲线选时、配置重载、只读 UDP 断流。持续运行至 34.64 s 后，后端保留 4.64–34.64 s 共 751 帧。云台响应页回归通过。
 
@@ -73,7 +73,7 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 
 上一版观测台基线为 `c377fae`。本轮的速度和转速预测从 C++ 仿真 EKF 的 `predict` 后、`update` 前采样。平面速率由同帧 `vx_m_s`、`vy_m_s` 合成。实车原有 `spin_rpm` 是更新后的估计（`src/sentry_minipc.cpp:111`），接收层换算为 rad/s，在状态栏展示。Web 新参数只写仿真 YAML，历史四字段和七字段配置按旧单位读取，保存时迁移到 SI。
 
-复测命令：`python3 -B agents/tasks/01-web_sim_platform/observation_settings_test.py`、`node agents/tasks/01-web_sim_platform/observation_smoke.cjs` 和 `node agents/tasks/01-web_sim_platform/rig_smoke.cjs`。WSL C++ 构建、4 项配置与观测单测、桌面和手机尺寸 Chrome 检查通过。浮窗测试覆盖鼠标/触屏拖动、方向键、收起与重载、位置归位和窗口缩小；UDP 测试覆盖负转速、平面速率和缺失预测值。
+复测命令：`python3 -B agents/01-web_sim_platform/observation_settings_test.py`、`node agents/01-web_sim_platform/observation_smoke.cjs` 和 `node agents/01-web_sim_platform/rig_smoke.cjs`。WSL C++ 构建、4 项配置与观测单测、桌面和手机尺寸 Chrome 检查通过。浮窗测试覆盖鼠标/触屏拖动、方向键、收起与重载、位置归位和窗口缩小；UDP 测试覆盖负转速、平面速率和缺失预测值。
 
 ## 数据源与安装预览
 
@@ -89,14 +89,14 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 - 参考 `rmpp/agents/docs/imu.md:65` 的 Q/R 语义以及 `rmpp/agents/docs/imu.md:117` 的主机验证：含零偏组合运动 RMS 为 1.026°，未找到硬件静置输出逐轴标准差。选择小角度演示扰动 σ=0.01 rad（约 0.57°），默认关闭；这个值不作为硬件测量结果。Web 四元数自描述为 `q_wxyz`，不使用 USB 字节顺序。反馈角优先从单位四元数计算。
 - 曲线交互参考 `wheel_leg_lab/web/chart.js:35`：通道按钮、分量独立开关和时间选样。首页、响应页和设置页通过 URL 保留来源，实车遥测模式没有控制入口。保存目的地由服务器固定；来源切换和浏览器请求不提供文件路径。
 - 同一 0.5 rad 偏航阶跃，指令延迟 0.10 s，在 0.15 s 采样：角加速度上限 10 / 1 rad/s² 时分别得到 0.01275 / 0.00127 rad；上限 10 rad/s²、延迟 0 s 得到 0.11325 rad（`rig_profile_test.py`）。
-- 构建后在 WSL 运行 `python3 -B agents/tasks/01-web_sim_platform/rig_profile_test.py`，覆盖无噪四元数、模型限幅、延迟起动、真实服务重启及只读模式。浏览器验收使用独立测试服务 `python3 -B agents/tasks/01-web_sim_platform/preview_fixture.py --port 8775 --telemetry-port 19875`；运行 `observation_smoke.cjs` 和 `rig_smoke.cjs` 时设置 `SIM_URL`、`TELEMETRY_PORT`、`NODE_PATH`、`CHROME_PATH`。只在临时配置服务上设置 `TEST_TEMP_PROFILE=1` 以启用保存按钮检查。
+- 构建后在 WSL 运行 `python3 -B agents/01-web_sim_platform/rig_profile_test.py`，覆盖无噪四元数、模型限幅、延迟起动、真实服务重启及只读模式。浏览器验收使用独立测试服务 `python3 -B agents/01-web_sim_platform/preview_fixture.py --port 8775 --telemetry-port 19875`；运行 `observation_smoke.cjs` 和 `rig_smoke.cjs` 时设置 `SIM_URL`、`TELEMETRY_PORT`、`NODE_PATH`、`CHROME_PATH`。只在临时配置服务上设置 `TEST_TEMP_PROFILE=1` 以启用保存按钮检查。
 
 ## 首版整改：根页、相机与跟踪曲线
 
 - 根地址 `/` 共用一次轮询和历史缓存，旧页面地址跳回根页。云台曲线读 `frames[].rig`，显示同帧期望、实际姿态、控制模式及误差；手动角度和键盘命令直接改变相机姿态，跟随复用 C++ 二阶模型。
 - `frames[].camera` 记录当帧宽高、焦距和相机基向量。角点投影、反算和浏览器绘制均使用这一相机模型；相机参数切换后历史帧按各自参数重绘。C++ 整车 EKF 源码保持不变。
 - 正式服务默认保存到 `configs/observation_workbench.local.yaml`。浏览器回归仍使用 `preview_fixture.py` 的临时 YAML。实车 UDP 缺少图像，方向键作用于浏览器模型预览；未连接实车。
-- 在 WSL 执行 `python3 -B web/build.py`、`python3 -B -m unittest discover -s agents/tasks/01-web_sim_platform -p '*_test.py'`，14 项通过。Windows Chrome 通过 `rig_smoke.cjs`、`observation_smoke.cjs`；覆盖 640 × 480 px 画布、水平视场角 90° / 25° 可见性变化、控制停止、跟随切换、曲线持续采集、保存重载、UDP 断流及 390 px 宽布局。
+- 在 WSL 执行 `python3 -B web/build.py`、`python3 -B -m unittest discover -s agents/01-web_sim_platform -p '*_test.py'`，14 项通过。Windows Chrome 通过 `rig_smoke.cjs`、`observation_smoke.cjs`；覆盖 640 × 480 px 画布、水平视场角 90° / 25° 可见性变化、控制停止、跟随切换、曲线持续采集、保存重载、UDP 断流及 390 px 宽布局。
 
 ## 第二版：回看、快捷台与会话设置
 
@@ -140,7 +140,7 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 
 - 基线 `27124b6`。时间轴旁共用 5 / 15 / 30 s 控件，浏览器按数据源记忆，旧实车 `window_s` 仅作初始值。UDP 发送配置入口限定于实车来源；服务按实车配置请求延迟读取，损坏的配置不影响仿真启动和会话应用。
 - `rig_delay_s`、`rig_accel_rad_s2` 由虚拟云台消费；`review_plate_order`、`review_marker_offset_px`、`review_visible_frames` 只影响合成回放记录。选板结果与参考标记不进入云台跟随，跟随仍使用 EKF 中心。未实现发射状态机、弹丸、轨迹或装甲板碰撞。
-- WSL 执行 `python3 -B web/build.py`、`python3 -B -m unittest discover -s agents/tasks/01-web_sim_platform -p '*_test.py'`，构建与 20 项回归通过。约 0.161 s 处，延迟 0 / 0.8 s 的虚拟俯仰为 0.02215 / 0 rad；延迟 0 s、角加速度上限从 12 降到 0.1 rad/s² 后为 0.00123 rad。
+- WSL 执行 `python3 -B web/build.py`、`python3 -B -m unittest discover -s agents/01-web_sim_platform -p '*_test.py'`，构建与 20 项回归通过。约 0.161 s 处，延迟 0 / 0.8 s 的虚拟俯仰为 0.02215 / 0 rad；延迟 0 s、角加速度上限从 12 降到 0.1 rad/s² 后为 0.00123 rad。
 - `review_profile_smoke.cjs` 对同一合成场景检查草稿隔离与三次独立应用：A1 → A4，偏差 −81.016 → −105.016 px，可见性等待 → 通过。设 `TEST_TEMP_PROFILE=1`、`TEST_RIG_PROFILE_DIR` 指向预览服务的临时 `--rig-profile-dir`。验证坏文件保留草稿、保存只写当前值，并重启服务确认 `rig-local.yaml` 的五个值以及首帧输出恢复。截图在 `agents/tmp/web_sim/review-desktop.png` 和 `agents/tmp/web_sim/review-mobile.png`。
 - 同一 WSL 构建通过 `observation_smoke.cjs` 与 `rig_smoke.cjs`：覆盖双源回看、UDP 断流、合成场景和虚拟云台原有操作。测试 UDP 只在本机回环使用。
 
@@ -155,6 +155,6 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 - 坐标：车端世界系原点在云台中心，仿真相机位于转轴中心、离地 0.85 m，`sim/session.py` 加回高度换到场地系。相机外参取理想光学系 → 云台系，内参由仿真画幅和视场角生成，零畸变。
 - 实测（`aim_backend_probe.py`，WSL，8 s，249.1 Hz，云台跟随）：sentry.yaml 原补偿（yaw −0.7°、pitch −1°）打 5.05 m 静止靶 1 / 58 发命中，补偿清零后 72 / 78；自旋 3 / 6 rad/s 命中 21 / 60、10 / 67，估计视在角速度 3.03 / 6.00 rad/s、半径 0.24 m。横移 1 m/s 时云台延迟 0 s、低速延迟 0.015 s 仅 4 / 61，低速延迟改 0.1 s 后 46 / 60；默认虚拟云台偏航 1.2 Hz、ζ 0.55 的斜坡滞后约 0.15 s，是延迟补偿需求的主因。
 - 车端 Solver 对合成角点：位置误差 < 1 cm；正视 50° 内板朝向误差 < 0.03 rad，斜视板偏 7–13°，侧视出现一次 158° 翻转（`observation_settings_test.py`）。
-- 回归：WSL `python3 -B web/build.py`、`python3 -B -m unittest discover -s agents/tasks/01-web_sim_platform -p '*_test.py'` 20 项通过。服务 `web/serve.py --port 8781 --telemetry-port 19881 --profile-dir <临时> --aim-profile-dir <临时>`，Windows Chrome 运行 `aim_profile_smoke.cjs`（`TEST_TEMP_PROFILE=1`、`TEST_AIM_PROFILE`）、`observation_smoke.cjs`、`rig_smoke.cjs` 均通过；`NODE_PATH` 为 `agents/tmp/web_sim/node_modules`。截图在 `agents/tmp/aim_sim/aim-desktop.png`、`aim-mobile.png`、`sidebar.png`。
+- 回归：WSL `python3 -B web/build.py`、`python3 -B -m unittest discover -s agents/01-web_sim_platform -p '*_test.py'` 20 项通过。服务 `web/serve.py --port 8781 --telemetry-port 19881 --profile-dir <临时> --aim-profile-dir <临时>`，Windows Chrome 运行 `aim_profile_smoke.cjs`（`TEST_TEMP_PROFILE=1`、`TEST_AIM_PROFILE`）、`observation_smoke.cjs`、`rig_smoke.cjs` 均通过；`NODE_PATH` 为 `agents/tmp/web_sim/node_modules`。截图在 `agents/tmp/aim_sim/aim-desktop.png`、`aim-mobile.png`、`sidebar.png`。
 - 未接入：MPC 规划（`use_mpc: false`）、左右枪偏航、全向感知；空气阻力；车端 `to_now=true` 的实时处理耗时。
 - 参数文件（2026-11-25 用户确认）：仿真单独维护 `configs/sim_aim.yaml`（入库，车端自瞄参数 + 6 项虚拟云台参数，虚拟云台参数从 `observation_sim.yaml` 移入，`load_defaults` 合并）。替换原 `configs/web_aim_profiles/aim-*.yaml` 多文件与启动默认索引；网页动作为应用 / 保存（逐行替换值，保留注释与键序）/ 重新加载 / 导入车端（sentry.yaml 自瞄参数作草稿）。仓库值与 sentry.yaml 相同，yaw / pitch 补偿清零。`serve.py --aim-profile` 指定文件；端口被占用时提示 `ss -ltnp`。回归：WSL 单测 20 项通过（`aim_profiles_test.py` 改为单文件），Windows Chrome `aim_profile_smoke.cjs`（`TEST_AIM_PROFILE` 指向临时副本）、`observation_smoke.cjs`、`rig_smoke.cjs` 各在新起服务上通过；同一服务连续跑 `observation_smoke.cjs` 会因会话状态残留失败，需每次重启服务。
