@@ -111,7 +111,7 @@ cmd_run() {
     AIM_PID=$!
     python3 "$WEB_SERVE" &
     WEB_PID=$!
-    trap "echo; echo '[pvision] 停止...'; kill -- -$$ 2>/dev/null; kill $AIM_PID $WEB_PID 2>/dev/null; wait $AIM_PID $WEB_PID 2>/dev/null; exit 0" INT TERM
+    trap "echo; echo '[pvision] 停止...'; kill $AIM_PID $WEB_PID 2>/dev/null; wait $AIM_PID $WEB_PID 2>/dev/null; exit 0" INT TERM
     wait $AIM_PID
     code=$?
     if [[ $code -ne 0 && $code -ne 130 && $code -ne 143 ]]; then
