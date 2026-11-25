@@ -26,42 +26,65 @@ def validate_live(values):
 class LiveProfile:
     def __init__(self, directory):
         self.lock = threading.Lock()
-        source = Path(__file__).resolve().parents[1] / 'configs' / 'sentry.yaml'
-        vehicle = yaml.safe_load(source.read_text(encoding='utf-8'))
+        self.source = Path(__file__).resolve().parents[1] / 'configs' / 'sentry.yaml'
+        vehicle = yaml.safe_load(self.source.read_text(encoding='utf-8'))
         self.defaults = validate_live({'window_s': 30, 'plotter_host': vehicle.get('plotter_host', '127.0.0.1'),
                                        'plotter_port': vehicle.get('plotter_port', 9870)})
         self.path = directory / 'observation_live.local.yaml'
-        self.origin = f'遥测地址取自 {source}；回看默认 30 s'
-        self.saved = self.defaults.copy()
-        if self.path.exists():
+        try:
+            self.saved, self.origin = self._read()
+        except FileNotFoundError:
+            self.saved = self.defaults.copy()
+            self.origin = f'默认值 · {self.source}'
+        self.current = self.saved.copy()
+
+    def _read(self):
+        try:
             values = yaml.safe_load(self.path.read_text(encoding='utf-8'))
-            if not isinstance(values, dict):
-                raise ValueError(f'{self.path} 须为 YAML 映射')
-            self.saved = validate_live({**self.defaults, **values})
-            self.origin = str(self.path) if 'plotter_host' in values else f'回看：{self.path}；遥测：{source}'
+        except yaml.YAMLError as error:
+            raise ValueError('观测配置文件的 YAML 格式有误') from error
+        if not isinstance(values, dict):
+            raise ValueError('观测配置文件须为 YAML 映射')
+        checked = validate_live({**self.defaults, **values})
+        origin = str(self.path) if values.keys() == checked.keys() else f'{self.path} · 缺项采用默认值'
+        return checked, origin
+
+    def _describe(self):
+        return dict(defaults=self.defaults, current=self.current, saved=self.saved, origin=self.origin, path=str(self.path))
 
     def describe(self):
         with self.lock:
-            return dict(defaults=self.defaults, saved=self.saved, origin=self.origin, path=str(self.path))
+            return self._describe()
 
-    def save(self, values):
+    def update(self, payload):
+        if not isinstance(payload, dict):
+            raise ValueError('观测配置操作格式有误')
+        action = payload.get('action')
         with self.lock:
-            if isinstance(values, dict) and values.keys() == {'window_s'}:
-                values = {**self.saved, **values}
-            checked = validate_live(values)
-            with tempfile.NamedTemporaryFile(dir=self.path.parent, prefix=self.path.name + '.', suffix='.tmp',
-                                             mode='w', encoding='utf-8', delete=False) as stream:
-                temporary = Path(stream.name)
-                try:
-                    yaml.safe_dump(checked, stream, allow_unicode=True, sort_keys=False)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                except BaseException:
-                    temporary.unlink(missing_ok=True)
-                    raise
+            if action == 'apply' and payload.keys() == {'action', 'values'}:
+                self.current = validate_live(payload['values'])
+            elif action == 'save' and payload.keys() == {'action'}:
+                self._write()
+                self.saved = self.current.copy()
+                self.origin = str(self.path)
+            elif action == 'reload' and payload.keys() == {'action'}:
+                self.saved, self.origin = self._read()
+            else:
+                raise ValueError('观测配置操作格式有误')
+            return self._describe()
+
+    def _write(self):
+        with tempfile.NamedTemporaryFile(dir=self.path.parent, prefix=self.path.name + '.', suffix='.tmp',
+                                         mode='w', encoding='utf-8', delete=False) as stream:
+            temporary = Path(stream.name)
             try:
-                os.replace(temporary, self.path)
-            finally:
+                yaml.safe_dump(self.current, stream, allow_unicode=True, sort_keys=False)
+                stream.flush()
+                os.fsync(stream.fileno())
+            except BaseException:
                 temporary.unlink(missing_ok=True)
-            self.saved = checked
-            self.origin = str(self.path)
+                raise
+        try:
+            os.replace(temporary, self.path)
+        finally:
+            temporary.unlink(missing_ok=True)

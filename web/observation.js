@@ -42,7 +42,6 @@ const panel = get('quick-console');
 const place = movablePanel(panel, get('move-sim'));
 function layoutConsole() {
   const available = ready && source() === 'sim';
-  get('live-profile').hidden = source() !== 'live';
   const parent = floating ? document.body : get('console-dock');
   if (panel.parentElement !== parent) parent.append(panel);
   panel.classList.toggle('floating', floating);
@@ -74,16 +73,13 @@ try {
 } catch {}
 function visibleFrames() {
   const frames = active().frames;
-  const start = (frames.at(-1)?.time ?? 0) - Number(get('view-window').value);
+  const start = (frames.at(-1)?.time ?? 0) - Number(source() === 'live' ? liveWindow : simWindow);
   const index = frames.findIndex(frame => frame.time >= start - 1e-8);
   return index > 0 ? frames.slice(index) : frames;
 }
 get('view-window').onchange = () => {
-  if (source() === 'live') get('live-window').value = liveWindow = get('view-window').value;
-  else {
-    simWindow = get('view-window').value;
-    try { localStorage.setItem(viewKey, JSON.stringify({window: simWindow})); } catch {}
-  }
+  simWindow = get('view-window').value;
+  try { localStorage.setItem(viewKey, JSON.stringify({window: simWindow})); } catch {}
   display();
 };
 
@@ -167,6 +163,9 @@ function display() {
   showControls();
   if (get('aim').hidden) return;
   const frames = visibleFrames(), isSim = source() === 'sim';
+  get('view-window-label').hidden = !isSim;
+  get('live-window-active').hidden = isSim;
+  get('live-window-active').textContent = `回看窗口 ${liveWindow} s`;
   if (selected !== null && frames.length) selected = Math.max(selected, frames[0].id);
   const frame = sample();
   const reviewing = selected !== null;
@@ -237,7 +236,6 @@ function setBusy(value) {
   const locked = value || !ready || source() !== 'sim';
   for (const id of ['start', 'reset', 'team-color', 'translate', 'rotate', 'defaults', 'rig-follow']) get(id).disabled = locked;
   for (const button of [...modeButtons, ...configForms.map(group => group.querySelector('[type=submit]'))]) button.disabled = locked;
-  get('live-save').disabled = value || source() !== 'live';
   for (const group of quickGroups) for (const input of group.querySelectorAll('input[name]')) input.disabled = locked;
   updateRigInputs();
   get('source').disabled = value || [...get('source').options].every(option => option.disabled || option.selected);
@@ -259,7 +257,7 @@ async function change(action, options = {}, status = get('rig-status')) {
 
 get('source').onchange = async () => {
   clearControls(); selected = null;
-  floating = false; clearHover(); get('view-window').value = source() === 'live' ? liveWindow : simWindow;
+  floating = false; clearHover();
   lastCommand = '0,0,0'; lastRig = '0,0';
   reflectSource(source()); setBusy(true);
   try { await Promise.all([flushQuick(), angleWrite, polling]); await sync(active()); }
@@ -330,11 +328,6 @@ get('orbit-reset').onclick = () => { Object.assign(view, HOME); get('orbit-focus
 const observer = new ResizeObserver(display);
 for (const id of ['arena', 'model', 'chart', 'rig-chart']) observer.observe(get(id));
 
-function showOrigin(id, profile) {
-  get(id).textContent = `配置来源：${profile.origin} · 保存位置：${profile.path}`;
-  get('plotter-host').value = profile.saved.plotter_host;
-  get('plotter-port').value = profile.saved.plotter_port;
-}
 let quickTimer, quickWrite = Promise.resolve(), pendingQuick = {};
 const validQuick = new Map();
 function flushQuick() {
@@ -393,20 +386,51 @@ get('defaults').onclick = async () => {
     get('settings-status').textContent = '已恢复默认值';
   }
 };
-get('live-window').onchange = event => {
-  get('view-window').value = liveWindow = event.target.value; display();
-};
-get('live-save').onclick = async () => {
-  if (busy || source() !== 'live') return;
-  if (![get('plotter-host'), get('plotter-port')].every(input => input.reportValidity())) return;
-  setBusy(true);
+const profileFields = {window_s: get('live-window'), plotter_host: get('plotter-host'), plotter_port: get('plotter-port')};
+const profileButtons = {apply: get('live-apply'), save: get('live-save'), reload: get('live-reload')};
+const profileStatus = get('live-save-status');
+const profileMessages = {apply: '已应用到观测会话', save: '已写入当前应用值', reload: '已重载草稿 · 待手动应用'};
+let profileBusy = true;
+function lockProfile(locked) {
+  profileBusy = locked;
+  for (const control of [...Object.values(profileFields), ...Object.values(profileButtons)]) control.disabled = locked;
+}
+function setProfileDraft(values) {
+  for (const [key, input] of Object.entries(profileFields)) input.value = values[key];
+}
+function updateProfile(profile) {
+  liveWindow = String(profile.current.window_s);
+  get('live-origin').textContent = `文件来源：${profile.origin} · 写入路径：${profile.path}`;
+}
+get('live-profile').oninput = () => { profileStatus.textContent = '草稿待应用'; };
+async function editProfile(action) {
+  if (profileBusy) return;
+  const payload = {action};
+  if (action === 'apply') {
+    for (const input of Object.values(profileFields)) {
+      if (!input.validity.valid) {
+        const details = input.closest('details');
+        if (details) details.open = true;
+        input.reportValidity(); return;
+      }
+    }
+    payload.values = {
+      window_s: Number(profileFields.window_s.value),
+      plotter_host: profileFields.plotter_host.value.trim(),
+      plotter_port: profileFields.plotter_port.valueAsNumber,
+    };
+  }
+  lockProfile(true);
   try {
-    const values = {window_s: Number(liveWindow), plotter_host: get('plotter-host').value.trim(), plotter_port: get('plotter-port').valueAsNumber};
-    showOrigin('live-origin', await post('profile/live', values));
-    get('live-save-status').textContent = '已保存观测配置';
-  } catch (error) { get('live-save-status').textContent = `保存失败：${error.message}`; }
-  finally { setBusy(false); }
-};
+    const profile = await post('profile/live', payload);
+    updateProfile(profile);
+    if (action === 'reload') setProfileDraft(profile.saved);
+    if (action === 'apply') { setProfileDraft(profile.current); clearHover(); display(); }
+    profileStatus.textContent = profileMessages[action];
+  } catch (error) { profileStatus.textContent = `操作失败：${error.message}`; }
+  finally { lockProfile(false); }
+}
+for (const [action, button] of Object.entries(profileButtons)) button.onclick = () => editProfile(action);
 
 async function prepareSim() {
   const settings = await request('settings');
@@ -424,10 +448,12 @@ try {
   get('sim-layout').hidden = !sources.simulation;
   get('sim-unavailable').hidden = sources.simulation;
   if (sources.simulation) await prepareSim();
-  if (sources.telemetry) {
+  try {
     const profile = await request('profile/live');
-    showOrigin('live-origin', profile); get('live-window').value = liveWindow = String(profile.saved.window_s);
-  }
-  get('view-window').value = source() === 'live' ? liveWindow : simWindow;
+    updateProfile(profile); setProfileDraft(profile.current);
+    profileStatus.textContent = '';
+    lockProfile(false);
+  } catch (error) { profileStatus.textContent = `读取配置失败：${error.message}`; }
+  get('view-window').value = simWindow;
   setBusy(false); display(); refresh();
 } catch (error) { showConnectionError(`无法启动：${error.message}`); }

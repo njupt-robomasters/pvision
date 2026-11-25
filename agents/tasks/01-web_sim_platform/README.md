@@ -131,6 +131,11 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 - `LiveProfile` 从 `configs/sentry.yaml` 读取 UDP 地址的初始值，以 `observation_live.local.yaml` 保存观测专用字段。发送端可用 `--plotter-config` 指定同格式文件，选板、发射、规划和相机配置均未接入网页写入接口。
 - WSL Web 构建、17 项 Python 单测及两组 Chrome 回归通过。单独编译 `plotter_probe.cpp` 与 `tools/plotter.cpp`，用临时观测配置发送 JSON 到回环 UDP 并收到原包。`sentry_minipc` 完整构建在 CMake 配置阶段缺少 `OpenVINOConfig.cmake`；本轮未连接硬件。
 
+## 第七版：后端参数侧栏与手动应用
+
+- 基线 `45353f6`。实车观测配置区分页面草稿、已应用值和磁盘值；「应用」只更新会话，「写入文件」保存已应用值，「从文件重载」只替换草稿。写入限 `window_s`、`plotter_host`、`plotter_port`。控制类参数保持只读索引，仿真参数继续在独立页管理。
+- WSL Web 构建、18 项 Python 单测及两组 Chrome 回归通过。覆盖重启恢复、外部修改文件后重载、坏文件保留当前值、写入时跳过未应用草稿、1280 px 左右布局与 390 px 上下布局。截图在 `agents/tmp/web_sim/parameter-layout-*.png`。
+
 ## 后续选型
 
 - Phase 1 的范围，以及“先调整识别”具体指哪一项：识别页面（选项卡 4）先做，还是先改识别算法本身

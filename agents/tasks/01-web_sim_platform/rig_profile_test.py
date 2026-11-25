@@ -131,6 +131,7 @@ class RigTest(unittest.TestCase):
         with service(*args) as query:
             self.assertEqual(query('settings')['current'], defaults)
             self.assertNotIn('path', query('settings'))
+            self.assertEqual(query('profile/live')['current'], query('profile/live')['defaults'])
             self.assertEqual(list(Path(directory).iterdir()), [])
             frame = query('session')['frames'][0]
             self.assertEqual(frame['camera']['width'], defaults['camera_width_px'])
@@ -152,13 +153,22 @@ class RigTest(unittest.TestCase):
             self.assertEqual(query('settings')['current'], {**defaults, 'source_hz': 120.5, 'team_color': 'blue'})
             defaults_live = query('profile/live')['defaults']
             profile = {**defaults_live, 'window_s': 5, 'plotter_host': '127.0.0.1', 'plotter_port': port}
-            self.assertEqual(query('profile/live', profile)['saved'], profile)
+            applied = query('profile/live', {'action': 'apply', 'values': profile})
+            self.assertEqual(applied['current'], profile)
+            self.assertEqual(applied['saved'], defaults_live)
+            path = Path(applied['path'])
+            self.assertFalse(path.exists())
+            with self.assertRaises(HTTPError) as missing:
+                query('profile/live', {'action': 'reload'})
+            self.assertEqual(missing.exception.code, 404)
+            self.assertEqual(query('profile/live', {'action': 'save'})['saved'], profile)
             with self.assertRaises(HTTPError) as invalid:
-                query('profile/live', values)
+                query('profile/live', {'action': 'apply', 'values': values})
             self.assertEqual(invalid.exception.code, 400)
+            self.assertEqual(query('profile/live')['current'], profile)
         with service(*combined) as query:
             self.assertEqual(query('settings')['current'], defaults)
-            self.assertEqual(query('profile/live')['saved'], profile)
+            self.assertEqual(query('profile/live')['current'], profile)
             for path in old_files:
                 self.assertEqual(path.read_text(encoding='utf-8'), old_contents)
         with service('--telemetry-only', *combined) as query:
@@ -178,10 +188,25 @@ class RigTest(unittest.TestCase):
         for fields in ({'plotter_host': 'localhost'}, {'plotter_host': 0}, {'plotter_port': 65536},
                        {'plotter_port': True}, {'mode': 0}, {'select_mode': 'spin'}):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
-                live.save({**expected, **fields})
+                live.update({'action': 'apply', 'values': {**expected, **fields}})
         self.assertEqual(live.saved, expected)
-        live.save({'window_s': 30})
+        live.update({'action': 'apply', 'values': live.defaults})
+        live.update({'action': 'save'})
         self.assertEqual(LiveProfile(directory).saved, live.defaults)
+
+    def test_live_profile_reload_reads_disk_without_applying(self):
+        from observation_profiles import LiveProfile
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        live = LiveProfile(directory)
+        live.path.write_text('window_s: 5\nplotter_host: 127.0.0.1\nplotter_port: 19883\n', encoding='utf-8')
+        loaded = live.update({'action': 'reload'})
+        self.assertEqual(loaded['saved'], {'window_s': 5, 'plotter_host': '127.0.0.1', 'plotter_port': 19883})
+        self.assertEqual(loaded['current'], live.defaults)
+        for invalid in ('window_s: [', 'window_s: 1\n', 'select_mode: spin\n'):
+            live.path.write_text(invalid, encoding='utf-8')
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                live.update({'action': 'reload'})
+            self.assertEqual(live.describe(), loaded)
 
 
 if __name__ == '__main__':

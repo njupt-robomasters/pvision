@@ -60,7 +60,19 @@ dd { color: var(--pine); font-weight: 600; }
 #rig-chart { height: clamp(200px, 33vh, 380px); cursor: crosshair; }
 .section-tabs { padding-inline: 0; }
 .curve-stack, .sim-left { display: grid; gap: 14px; align-content: start; }
-.curve-stack, .sim-layout, .profiles { padding-bottom: 24px; }
+.analysis-layout, .sim-layout, .profiles { padding-bottom: 24px; }
+.analysis-layout { display: grid; grid-template-columns: minmax(250px, .9fr) minmax(0, 2.2fr); gap: 16px; align-items: start; }
+#backend-parameters { min-width: 0; border-right: 1px solid var(--line); padding: 8px 14px 0 0; }
+#backend-parameters details { margin: 8px 0; }
+#backend-parameters details > :is(label, .config-path) { display: block; padding-bottom: 10px; }
+.profile-actions { margin-block: 8px; gap: 6px; }
+.profile-actions button { padding-inline: 8px; }
+#live-save-status { display: block; min-height: 1.5em; color: var(--muted); overflow-wrap: anywhere; }
+#live-window-active { margin-left: auto; color: var(--muted); }
+@media (max-width: 840px) {
+  .analysis-layout { grid-template-columns: minmax(0, 1fr); }
+  #backend-parameters { border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 10px; }
+}
 .curve-tools, .curve-detail { padding-inline: 16px; }
 .curve-tools .picker { padding-inline: 0; }
 .timeline-row.curve-tools { padding-block: 10px 14px; }
@@ -160,7 +172,6 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 .param-index dt { flex: none; }
 .param-index dd { text-align: right; font: inherit; }
 #live-profile input[type=text] { min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; }
-#live-profile .actions { padding-bottom: 10px; }
 .diagnostics .title, .axis-scales { flex-wrap: wrap; }
 .axis-scales { display: flex; gap: 6px 12px; }
 .axis-scales select { min-height: 28px; }

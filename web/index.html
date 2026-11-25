@@ -23,8 +23,37 @@
           <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>装甲板灯色</dt><dd id="model-color">未上报</dd></div><div><dt>中心 XYZ <small>m</small></dt><dd id="center">—</dd></div><div><dt>朝向 <small>rad</small></dt><dd id="heading">—</dd></div><div><dt>双半径 <small>m</small></dt><dd id="radius">—</dd></div></dl>
         </section></aside>
     </div>
-    <div class="curve-stack" id="curves">
-      <section id="transport" class="card"><div class="time-info"><h2><label for="timeline">回放时间轴</label></h2><output id="time">—</output><label>回看窗口 <select id="view-window"><option value="5">5 s</option><option value="15">15 s</option><option value="30" selected>30 s</option></select></label></div>
+    <div class="analysis-layout">
+      <aside id="backend-parameters" aria-labelledby="backend-title">
+        <h2 id="backend-title">后端参数</h2>
+        <div class="actions profile-actions">
+          <button id="live-apply" type="button" class="primary" disabled>应用</button>
+          <button id="live-save" type="button" title="写入当前已应用的配置" disabled>写入文件</button>
+          <button id="live-reload" type="button" title="从磁盘重新读取并覆盖表单草稿" disabled>从文件重载</button>
+        </div>
+        <output id="live-save-status" role="status">正在读取配置</output>
+        <div id="live-profile">
+          <details open><summary>回放显示</summary>
+            <label>实车回看窗口（默认 30 s） <select id="live-window"><option value="5">5 s</option><option value="15">15 s</option><option value="30">30 s</option></select></label>
+          </details>
+          <details id="plotter-settings"><summary>UDP 遥测发送</summary>
+            <div class="fields"><label>目的 IPv4 <input id="plotter-host" type="text" spellcheck="false" required></label><label>目的端口 <input id="plotter-port" type="number" min="1" max="65535" step="1" required></label></div>
+            <p class="field-note">发送端启动配置 · 接收端监听保持不变</p>
+          </details>
+        </div>
+        <details><summary>配置文件</summary><p id="live-origin" class="config-path"></p></details>
+        <details id="tracking-reference"><summary>跟踪与选板 · 只读</summary>
+          <dl class="param-index"><div><dt>跟踪状态</dt><dd>确认帧数、暂失保留帧数、前哨站暂失保留帧数</dd></div><div><dt>选板策略</dt><dd>当前帧：<output id="selection-mode">未上报</output></dd></div><div><dt>全向感知</dt><dd>决策模式</dd></div></dl>
+        </details>
+        <details><summary>瞄准补偿与发射 · 只读</summary>
+          <dl class="param-index"><div><dt>瞄准补偿</dt><dd>偏航与俯仰偏置、延迟补偿</dd></div><div><dt>发射判定</dt><dd>距离阈值、容差、自动发射与备用弹速</dd></div></dl>
+        </details>
+        <details><summary>运动规划 · 只读</summary>
+          <dl class="param-index"><div><dt>MPC</dt><dd>开关、轴限幅与权重</dd></div></dl>
+        </details>
+      </aside>
+      <div class="curve-stack" id="curves">
+      <section id="transport" class="card"><div class="time-info"><h2><label for="timeline">回放时间轴</label></h2><output id="time">—</output><label id="view-window-label">回看窗口 <select id="view-window"><option value="5">5 s</option><option value="15">15 s</option><option value="30" selected>30 s</option></select></label><output id="live-window-active" hidden></output></div>
         <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled><button id="return-live" disabled>回到实时</button></div></section>
       <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动预测</h2><div class="axis-scales"><label>左轴 · 位置 <select data-scale="m" aria-label="位置轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label><label>右轴 · 转速 <select data-scale="rad/s" aria-label="转速轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label></div></div><div id="metric" class="picker" role="group" aria-label="预测通道"></div>
         <div class="plot"><canvas id="chart" aria-label="运动预测历史曲线"></canvas><span id="chart-empty">等待预测样本</span></div>
@@ -33,14 +62,7 @@
         <div id="rig-traces" class="picker" role="group" aria-label="偏航与俯仰通道"></div>
         <div class="plot"><canvas id="rig-chart" aria-label="云台角度历史曲线"></canvas><span id="rig-chart-empty" class="plot-empty">等待样本</span></div>
         <div class="readout"><output id="rig-time"></output><div id="rig-readings" class="readings"></div></div></section>
-      <section class="card instrument" aria-labelledby="backend-title"><h2 id="backend-title">后端参数</h2>
-        <details><summary>运行参数 · 只读索引</summary>
-          <dl class="param-index"><div><dt>跟踪状态</dt><dd>检测确认帧数、暂失保留帧数、前哨站暂失保留帧数</dd></div><div><dt>选板策略</dt><dd>当前帧：<output id="selection-mode">未上报</output></dd></div><div><dt>瞄准补偿</dt><dd>偏航与俯仰偏置、延迟补偿</dd></div><div><dt>发射判定</dt><dd>距离阈值、容差、自动发射与备用弹速</dd></div><div><dt>运动规划</dt><dd>MPC 开关、轴限幅与权重</dd></div></dl>
-          <p class="field-note">参数来源：configs/sentry.yaml。选板状态取自实车 UDP 的 select_mode；配置中的 mode 属于全向感知决策。</p></details>
-        <details id="live-profile" hidden><summary>实车观测 · 遥测输出与回看</summary><p id="live-origin" class="config-path"></p>
-          <div class="fields"><label>UDP 目的 IPv4（plotter_host）<input id="plotter-host" type="text" inputmode="decimal" required></label><label>UDP 目的端口（plotter_port）<input id="plotter-port" type="number" min="1" max="65535" step="1" required></label></div>
-          <p class="field-note">发送端启动时通过 --plotter-config 读取保存的地址；Web 接收端的监听地址保持不变。</p>
-          <div class="actions"><label>回看窗口（s，默认 30） <select id="live-window"><option>5</option><option>15</option><option>30</option></select></label><button id="live-save">保存观测配置</button><output id="live-save-status" role="status"></output></div></details></section>
+      </div>
     </div>
     </section>
   <section id="simulator" role="tabpanel" aria-labelledby="tab-sim" tabindex="-1" hidden>
