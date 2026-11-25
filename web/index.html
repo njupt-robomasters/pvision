@@ -68,7 +68,7 @@
         </div>
       </aside>
       <div class="curve-stack" id="curves">
-      <section id="transport" class="card"><div class="time-info"><h2><label for="timeline">回放时间轴</label></h2><output id="time">—</output><label>回看窗口 <select id="view-window"><option value="5">5 s</option><option value="15">15 s</option><option value="30" selected>30 s</option></select></label></div>
+      <section id="transport" class="card"><div class="time-info"><h2><label for="timeline">回放时间轴</label></h2><output id="time">—</output><label>回看窗口 <select id="view-window"><option value="10">10 s</option><option value="30" selected>30 s</option><option value="60">60 s</option></select></label></div>
         <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled><button id="return-live" disabled>回到实时</button></div>
         <div id="fire-timeline" hidden><output id="fire-current"></output><div id="fire-events" class="actions" aria-label="火控事件"></div></div></section>
       <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动预测</h2><div class="axis-scales"><label>左轴 · 位置 <select data-scale="m" aria-label="位置轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label><label>右轴 · 转速 <select data-scale="rad/s" aria-label="转速轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label></div></div><div id="metric" class="picker" role="group" aria-label="预测通道"></div>

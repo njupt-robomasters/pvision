@@ -47,10 +47,9 @@
 - ☐ 所有参数分组默认收起
 - ☐ 诊断/后端不放仿真特有数据（命中、脱靶移到快捷台）
 - ☐ 回看时冻结时间轴；窗口 10/30/60 s，默认 30 s，服务端最多存 60 s
-- ☐ 运动预测默认勾选转速；新增平面距离通道
 - ☐ 拨弹频率、上报弹速移到快捷台；物理弹速 = 上报弹速 + 偏差 + 散布
 - ☑ 相机安装偏移（xyz + yaw/pitch/roll）进仿真设置；extrinsic_from_truth 开关
-- ☐ MPC 在仿真可配置
+- ☑ MPC 在仿真可配置（参数面板 mpc 分组已含 use_mpc，仿真与实车共用 Backend）
 
 ### 二、实车适配
 - ☑ 项目清理（C++）
@@ -72,7 +71,7 @@
   - ☑ 标定选项卡 UI（observation_calibration.js：棋盘格抓拍、内参标定、手眼标定、写入配置；提交 4ed03ef）
   - ☑ 参数选项卡 JS（observation_frontend_profile.js：config 文件选择 + 设为默认 + frontend 分组；旧 UDP 遥测面板移除；提交 03cc32d）
   - ☑ 实车画面轮询（observation.js fetchLiveImage：/api/live/image → createImageBitmap → camera canvas；提交 125f6e1）
-- ☐ 诊断选项卡 JS（云台测试已在 serve.py + sentry_minipc 实现，需 UI；画面-IMU 光流对齐曲线）
+- ☑ 诊断选项卡 JS（云台测试 UI 加到 #aim 曲线区底部，提交 b3550d1；光流对齐曲线暂不做）
 - ☑ system.py：systemd 状态、重启服务、重启小电脑；scripts/sp.sh：build/start/stop/install
 - ☐ 数据源切换醒目化，按钮放大
 - ☑ scripts/sp.sh + systemd（sp-aim + sp-web + sudoers）

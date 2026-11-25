@@ -45,7 +45,7 @@ const drive = createDrive(get('pad'), vehicleKeys, canDrive, turns);
 const cameraStick = createDrive(get('rig-pad'), cameraKeys, canRig);
 const palette = ['#1766a1', '#13755b', '#985113', '#8240a0', '#ae4051', '#586099', '#53651b'];
 const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek, scaleControls: [...get('diagnostics').querySelectorAll('[data-scale]')],
-  specs: Object.entries(channels).map(([key, spec], index) => ({...spec, key, color: palette[index], initial: index === 0, read: frame => channelValue(frame, key)}))});
+  specs: Object.entries(channels).map(([key, spec], index) => ({...spec, key, color: palette[index], initial: key === 'spin_rad_s', read: frame => channelValue(frame, key)}))});
 const rigPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels, visibleFrames, seek});
 const firePlot = historyPlot({canvas: get('fire-chart'), picker: get('fire-traces'), readings: get('fire-readings'), clock: get('fire-time'), empty: get('fire-empty'), visibleFrames, seek, specs: fireChannels});
 const clearHover = () => [prediction, rigPlot, firePlot].forEach(plot => plot.clearHover());
@@ -85,7 +85,7 @@ let legacyLiveWindow = '30';
 try {
   const saved = JSON.parse(localStorage.getItem(viewKey));
   for (const key of Object.values(windowKeys)) {
-    if (['5', '15', '30'].includes(saved?.[key])) viewPreferences[key] = saved[key];
+    if (['10', '30', '60'].includes(saved?.[key])) viewPreferences[key] = saved[key];
   }
 } catch {}
 const currentWindow = () => viewPreferences[windowKeys[source()]] ?? (source() === 'live' ? legacyLiveWindow : '30');
