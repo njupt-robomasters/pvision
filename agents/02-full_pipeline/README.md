@@ -76,7 +76,7 @@
 - ☑ system.py：systemd 状态、重启服务、重启小电脑；scripts/sp.sh：build/start/stop/install
 - ☑ 数据源切换醒目化，按钮放大（提交 68968e6）
 - ☑ scripts/sp.sh + systemd（sp-aim + sp-web + sudoers）
-- ☐ README、CHANGELOG、docs 更新；删除 calibration/（网页替代后）
+- ☑ README、CHANGELOG、docs 更新；删除 calibration/（提交 9c239d8）
 
 ## 已完成的清理（已提交）
 
