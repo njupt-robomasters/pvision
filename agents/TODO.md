@@ -27,6 +27,12 @@
 - 静止靶三个距离各打一组，确定 pitch `near/far`
 - 核对内参重投影误差：CHANGELOG 写 0.39 px，`configs/sentry.yaml:95` 注释写 0.1833 px
 
+## 技术债待办
+
+- **DebugLink → WebSocket**（已规划）：浏览器直连 pvision，去掉 serve.py 中转的 TCP 连接，减少一个端口。改动范围：`tools/debug_link.cpp`（换成 libwebsockets 或 uWebSockets）、`web/live.py`（废弃）、前端 JS（`LiveLink` 改 WebSocket）。先做完串口配置和 sim2real 再动。
+- **串口端口在系统设置页可配置**：`/dev/c_board` 目前写死在 yaml，需 Web UI 字段 + `/api/system/serial-port` POST 接口 + C++ 侧热重载（重开串口线程）。
+- **sim2real 对齐**：仿真和实车跑同一套识别 → EKF → 控制代码；目前仿真走 Python AimBackend，实车走 C++ pvision，需讨论架构方向。
+
 ## 平台线待办
 
 - 根页标签为自瞄后端、仿真设置；运动预测曲线沿用更新前的预测。后续地图优先复用 `wheel_leg_lab` 的米制场地数据。
