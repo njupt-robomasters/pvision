@@ -59,10 +59,10 @@ async function run() {
     const camera = page.locator('#sim-camera');
     const image = () => camera.evaluate(canvas => canvas.toDataURL());
     const imageBefore = await image();
+    await page.click('#rig-angles summary');
     await page.fill('#rig-yaw', '27'); await page.fill('#rig-pitch', '6');
     await page.click('#send-rig');
-    await page.locator('#rig-status').filter({hasText: '手动角度已应用'}).waitFor();
-    const manual = await latest();
+    const manual = await waitForRig(frame => Math.abs(frame.rig.pose_rad[0] - 27 * Math.PI / 180) < 1e-9);
     assert.equal(manual.rig.mode, 'manual');
     assert.deepEqual(manual.rig.pose_rad, manual.rig.reference_rad);
     assert.notEqual(await image(), imageBefore);
@@ -84,9 +84,9 @@ async function run() {
     assert.equal((await latest()).detections.length, 0);
     assert.notEqual(await image(), wide);
     await applyCamera(640, 480, 90);
-    await page.fill('[name="rig_manual_deg_s"]', '45'); await page.click('#apply');
-    await page.locator('#settings-status').filter({hasText: '已应用到当前会话'}).waitFor();
-    assert.match(await page.textContent('#rig-speed'), /45 °\/s/);
+    await page.fill('[name="rig_manual_rad_s"]', '0.8');
+    await page.waitForFunction(async () => (await (await fetch('/api/observation/settings')).json()).current.rig_manual_rad_s === .8);
+    await page.locator('#rig-angles summary').click();
     await page.keyboard.down('ArrowRight');
     await waitForRig(frame => frame.rig.pose_rad[0] < manual.rig.pose_rad[0] - .12);
     await page.keyboard.up('ArrowRight');
@@ -102,9 +102,10 @@ async function run() {
     await delay(180);
     assert.equal((await latest()).id, blurred.id);
     await page.keyboard.up('ArrowUp');
-    const left = page.locator('[data-rig-key="ArrowLeft"]');
-    await left.hover(); await page.mouse.down();
-    await waitForRig(frame => frame.rig.pose_rad[0] > blurred.rig.pose_rad[0] + .09);
+    const stick = page.locator('#rig-pad');
+    await stick.hover(); await page.mouse.down();
+    const bounds = await stick.boundingBox(); await page.mouse.move(bounds.x + bounds.width * .25, bounds.y + bounds.height * .25);
+    await waitForRig(frame => frame.rig.pose_rad[0] > blurred.rig.pose_rad[0] + .09 && frame.rig.pose_rad[1] < blurred.rig.pose_rad[1] - .09);
     await page.mouse.up(); await delay(160);
     const afterPress = await latest(); await delay(180);
     assert.equal((await latest()).id, afterPress.id);
@@ -136,6 +137,22 @@ async function run() {
     await page.click('#metric [data-key="vx_m_s"]');
     await page.click('#metric [data-key="spin_rad_s"]');
     assert.equal(await page.locator('#metric-value span').count(), 3);
+    const axisTest = await page.evaluate(async () => {
+      const {drawSeries} = await import('/observation_chart.js');
+      const canvas = document.createElement('canvas'); canvas.style.cssText = 'width:600px;height:300px'; document.body.append(canvas);
+      const context = canvas.getContext('2d'), frames = [{time: 0, pos: 10, spin: -15}, {time: 1, pos: 20, spin: 15}];
+      const traces = [['m','pos'], ['rad/s','spin']].map(([unit,key]) => ({unit, color:'#224466', read: frame => frame[key]}));
+      const compare = scales => {
+        const axes = {left: [], right: []};
+        context.fillText = (text, xpos) => { if (xpos < 54) axes.left.push(text); if (xpos > 546) axes.right.push(text); };
+        drawSeries(canvas, frames, null, traces, scales); return axes;
+      };
+      const result = [compare({}), compare({'rad/s': 4}), compare({m: 2})]; canvas.remove(); return result;
+    });
+    assert.equal(axisTest[0].left[0], 'm'); assert.equal(axisTest[0].right[0], 'rad/s');
+    assert.deepEqual(axisTest[0].left, axisTest[1].left); assert.notDeepEqual(axisTest[0].right, axisTest[1].right);
+    assert.deepEqual(axisTest[0].right, axisTest[2].right); assert.notDeepEqual(axisTest[0].left, axisTest[2].left);
+    await page.selectOption('[data-scale="rad/s"]', '4'); assert.equal(await page.inputValue('#timeline'), selected);
     assert.equal(await page.locator('.response-card canvas').count(), 1);
     assert.equal(await page.locator('#rig-traces button').count(), 4);
     for (const value of ['偏航设定 27.00°', '偏航反馈 27.00°', '俯仰设定 6.00°', '俯仰反馈 6.00°']) {

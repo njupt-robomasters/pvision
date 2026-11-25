@@ -95,7 +95,7 @@ class ObservationSettingsTest(unittest.TestCase):
                         {'edge_y_m': .401}, {'edge_y_m': .39, 'edge_x_m': .28}, {'radius_y_m': .3},
                         {'source_hz': 0}, {'imu_sigma_rad': -0.1}, {'team_color': 'green'},
                         {'body_width_m': .801}, {'mount_state': 'folded'}, {'camera_width_px': 640.5},
-                        {'camera_height_px': 100}, {'camera_hfov_deg': 180}, {'rig_manual_deg_s': 0}):
+                        {'camera_height_px': 100}, {'camera_hfov_deg': 180}, {'rig_manual_rad_s': math.pi + .1}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 validate({**self.defaults, **changes})
         validate({**self.defaults, 'offset_y_m': -.05, 'edge_x_m': .4, 'edge_y_m': .3})

@@ -90,8 +90,9 @@ dd { color: var(--pine); font-weight: 600; }
 .manual, #automatic { gap: 12px; padding-top: 12px; } .manual p { color: var(--muted); margin-top: 8px; font-size: 12px; }
 .control-card { flex: 1; min-width: 0; padding: 10px; border: 1px solid #d7e5dd; border-radius: 10px; background: #fff; } .control-card-title, .group-title { color: #31584b; font-size: 12px; font-weight: 700; } .control-card #pad { margin: 10px auto 0; } .turn-card { display: flex; flex-direction: column; justify-content: center; } .turn-card .actions { margin-top: 12px; }
 .auto-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 16px; border: 1px solid #d7e5dd; border-radius: 10px; margin: 0 14px 12px; padding: 10px 12px; background: #fff; } .auto-controls span { width: 100%; color: var(--muted); font-size: 11px; }
-#pad { width: 76px; flex-shrink: 0; aspect-ratio: 1; border: 1px solid #b2cbbf; border-radius: 50%; position: relative; touch-action: none; background: linear-gradient(transparent 49%, #b6cdc2 50%, transparent 51%), linear-gradient(90deg, transparent 49%, #b6cdc2 50%, transparent 51%), radial-gradient(circle, #e0ede5 44%, #eff5f0 45%); }
-#pad[aria-disabled=true] { opacity: .55; } #knob { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 24px; height: 24px; border-radius: 50%; background: #346956; box-shadow: 0 2px 4px #25483544; }
+.joystick { width: 78px; height: 78px; flex: 0 0 78px; border: 1px solid #b2cbbf; border-radius: 50%; position: relative; touch-action: none; user-select: none; cursor: grab; background: linear-gradient(transparent 49%, #b6cdc2 50%, transparent 51%), linear-gradient(90deg, transparent 49%, #b6cdc2 50%, transparent 51%), radial-gradient(circle, #e0ede5 44%, #eff5f0 45%); }
+.joystick:active { cursor: grabbing; }
+.joystick[aria-disabled=true] { opacity: .55; cursor: default; } .joystick i { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 24px; height: 24px; border-radius: 50%; background: #346956; box-shadow: 0 2px 4px #25483544; }
 #settings { border-top: 1px solid var(--line); background: #f8fbf9; } .settings-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; } .session-only { padding: 3px 7px; border-radius: 4px; background: #e7f3ec; color: #4d7664; font-size: 11px; }
 .fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; } .fields label { display: grid; gap: 3px; } .fields input { width: 100%; min-width: 0; } .settings-group { margin-top: 12px; padding: 10px 0; border-top: 1px solid var(--line); } .group-title { margin-bottom: 8px; }
 details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-radius: 10px; background: #fff; } summary { padding-block: 10px; font-size: 13px; font-weight: 650; } details .fields { padding-bottom: 10px; } details #mount-plan { margin-block: 4px 2px; } #settings-status { display: block; min-height: 18px; flex: 1; margin-left: 2px; color: var(--muted); font-size: 11px; } .settings-actions { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
@@ -146,9 +147,20 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 .console-form { padding: 8px 12px; }
 .console-form :is(.manual, #automatic) { padding: 2px 0 8px; }
 .console-form .settings-actions { padding-top: 7px; }
-.console .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%,145px), 1fr)); }
+.console .fields { max-width: 40rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 8px 12px; }
+.console .fields label { grid-template-rows: 1fr 34px; align-items: end; }
+.console .fields input { height: 34px; }
+.console .manual { flex-direction: row; align-items: center; gap: 14px; padding: 2px 0 10px; }
+.console .manual strong { font-size: 13px; }
+.console .manual p { margin: 4px 0; }
+#rig-angles { padding: 0 0 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; margin: 8px 0 0; }
+#rig-angles:not([open]) { padding-bottom: 0; }
+.diagnostics .title, .axis-scales { flex-wrap: wrap; }
+.axis-scales { display: flex; gap: 6px 12px; }
+.axis-scales select { min-height: 28px; }
+@container (min-width: 460px) { #auto-speeds { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .camera-controls small, #rig-pose { display: block; }
-[data-rig-key], [data-turn] { touch-action: none; user-select: none; }
+[data-turn] { touch-action: none; user-select: none; }
 #installation { margin: 10px 12px; }
 #mount-plan { max-width: 450px; }
 @media (max-width: 750px) { #sim-config-dock { grid-row: 1; } }

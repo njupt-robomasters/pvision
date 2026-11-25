@@ -41,6 +41,19 @@ def service(*extra):
 
 
 class RigTest(unittest.TestCase):
+    def test_manual_camera_partial_angles(self):
+        with service() as query:
+            query('session', {'action': 'rig', 'yaw_rad': .7, 'pitch_rad': -.2})
+            query('session', {'action': 'rig', 'pitch_rad': .3})
+            self.assertEqual(query('session')['frames'][-1]['rig']['pose_rad'], [.7, .3])
+            query('session', {'action': 'rig', 'yaw_rad': 0})
+            self.assertEqual(query('session')['frames'][-1]['rig']['pose_rad'], [0, .3])
+            for payload in ({'action': 'rig'}, {'action': 'rig-drive', 'axes': [True, 0]},
+                            {'action': 'rig-drive', 'axes': [-1.1, .2]}):
+                with self.assertRaises(HTTPError) as invalid:
+                    query('session', payload)
+                self.assertEqual(invalid.exception.code, 400)
+
     def test_rotation_replay_has_observation_prior_and_truth(self):
         with tempfile.TemporaryDirectory() as directory, service('--profile-dir', directory) as query:
             query('session', {'action': 'mode', 'mode': 'auto', 'translate': False, 'rotate': True})

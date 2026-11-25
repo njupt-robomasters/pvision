@@ -30,14 +30,14 @@ export function nearestSample(frames, time) {
   return time - before.time <= after.time - time ? before : after;
 }
 
-export function chartSample(canvas, clientX, frames) {
+export function chartSample(canvas, clientX, frames, rightMargin = RIGHT) {
   const rect = canvas.getBoundingClientRect();
-  const fraction = Math.max(0, Math.min(1, (clientX - rect.left - LEFT) / (rect.width - LEFT - RIGHT)));
+  const fraction = Math.max(0, Math.min(1, (clientX - rect.left - LEFT) / (rect.width - LEFT - rightMargin)));
   const time = frames[0].time + fraction * (frames.at(-1).time - frames[0].time);
   return nearestSample(frames, time);
 }
 
-export function drawSeries(canvas, frames, selected, series) {
+export function drawSeries(canvas, frames, selected, series, scales = null) {
   const width = canvas.clientWidth, height = canvas.clientHeight;
   if (!width || !height) return false;
   const ratio = devicePixelRatio;
@@ -47,32 +47,42 @@ export function drawSeries(canvas, frames, selected, series) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  const bottom = height - 25, right = width - RIGHT;
+  const bottom = height - 25, right = width - (scales ? LEFT : RIGHT);
   const start = frames[0]?.time ?? 0, end = frames.at(-1)?.time ?? 0;
   const horizontal = (time) => LEFT + (right - LEFT) * (time - start) / (end - start || 1);
   ctx.font = '11px Consolas, monospace'; ctx.fillStyle = '#537365';
   ctx.fillText(`${start.toFixed(1)} s`, LEFT, height - 6);
   ctx.textAlign = 'right'; ctx.fillText(`${end.toFixed(1)} s`, right, height - 6); ctx.textAlign = 'left';
   const units = [...new Set(series.map(line => line.unit ?? ''))];
+  const separateSpeed = scales && units.includes('m/s') && units.length > 1;
   let hasData = false;
   for (const [index, unit] of units.entries()) {
     const lines = series.filter(line => (line.unit ?? '') === unit).map(line => ({...line, values: frames.map(line.read)}));
-    const top = index * bottom / units.length + 16, base = (index + 1) * bottom / units.length - 5;
+    const bands = scales ? (separateSpeed ? 2 : 1) : units.length;
+    const band = scales ? Number(separateSpeed && unit === 'm/s') : index;
+    const top = band * bottom / bands + 20, base = (band + 1) * bottom / bands - 5;
+    const rightAxis = scales && unit === 'rad/s';
+    const textX = rightAxis ? right + 8 : LEFT - 8;
     let minimum = Infinity, maximum = -Infinity;
     for (const {values} of lines) for (const value of values) if (Number.isFinite(value)) {
       minimum = Math.min(minimum, value); maximum = Math.max(maximum, value);
     }
-    ctx.fillStyle = '#537365'; ctx.fillText(unit, 8, top - 4);
+    ctx.textAlign = rightAxis ? 'left' : 'right';
+    ctx.fillStyle = '#537365'; ctx.fillText(unit, textX, top - 6);
     if (!Number.isFinite(minimum)) continue;
     hasData = true;
     const margin = Math.max(.01, (maximum - minimum) * .12);
-    const low = minimum - margin, high = maximum + margin;
+    const center = (minimum + maximum) / 2, half = ((maximum - minimum) / 2 + margin) / (scales?.[unit] ?? 1);
+    const low = center - half, high = center + half;
     const vertical = value => base - (base - top) * (value - low) / (high - low);
     for (const fraction of [.1, .5, .9]) {
       const value = low + fraction * (high - low), row = vertical(value);
-      ctx.lineWidth = 1; ctx.strokeStyle = '#e1e9e4'; ctx.beginPath(); ctx.moveTo(LEFT, row); ctx.lineTo(right, row); ctx.stroke();
-      ctx.fillText(value.toFixed(2), 8, row + 3);
+      if (!rightAxis || !units.includes('m')) {
+        ctx.lineWidth = 1; ctx.strokeStyle = '#e1e9e4'; ctx.beginPath(); ctx.moveTo(LEFT, row); ctx.lineTo(right, row); ctx.stroke();
+      }
+      ctx.fillText(value.toFixed(2), textX, row + 3, LEFT - 12);
     }
+    ctx.save(); ctx.beginPath(); ctx.rect(LEFT, top, right - LEFT, base - top); ctx.clip();
     for (const {color, values, dash = []} of lines) {
       ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.setLineDash(dash);
       let previous = false;
@@ -85,6 +95,7 @@ export function drawSeries(canvas, frames, selected, series) {
       });
       ctx.stroke(); ctx.setLineDash([]);
     }
+    ctx.restore();
   }
   if (selected) {
     const cursor = horizontal(selected.time);
@@ -94,9 +105,12 @@ export function drawSeries(canvas, frames, selected, series) {
   return hasData;
 }
 
-export function historyPlot({canvas, picker, readings, clock, empty, specs, visibleFrames, seek}) {
+export function historyPlot({canvas, picker, readings, clock, empty, specs, visibleFrames, seek, scaleControls = []}) {
   let hoverX = null, state, active = [];
   const buttons = [], values = new Map();
+  const scales = scaleControls.length ? {} : null;
+  const pickFrame = (clientX, frames) => chartSample(canvas, clientX, frames, scales ? LEFT : RIGHT);
+  for (const control of scaleControls) control.onchange = () => { scales[control.dataset.scale] = Number(control.value); render(); };
   for (const spec of specs) {
     const button = document.createElement('button');
     button.dataset.key = spec.key; button.textContent = `${spec.label} (${spec.unit})`;
@@ -108,14 +122,16 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
   function rebuild() {
     active = specs.filter((spec, index) => buttons[index].getAttribute('aria-pressed') === 'true');
     readings.replaceChildren(...active.map(spec => values.get(spec.key)));
-    canvas.style.height = `${Math.max(150, new Set(active.map(spec => spec.unit)).size * 90 + 24)}px`;
+    const units = new Set(active.map(spec => spec.unit));
+    for (const control of scaleControls) control.disabled = !units.has(control.dataset.scale);
+    canvas.style.height = `${scales ? (units.has('m/s') && units.size > 1 ? 300 : 194) : Math.max(150, units.size * 90 + 24)}px`;
     render();
   }
   function render() {
     if (!state) return;
     const {frames, selected, emptyText, reviewing} = state;
-    const frame = hoverX !== null && frames.length ? chartSample(canvas, hoverX, frames) : selected;
-    empty.hidden = drawSeries(canvas, frames, frame, active);
+    const frame = hoverX !== null && frames.length ? pickFrame(hoverX, frames) : selected;
+    empty.hidden = drawSeries(canvas, frames, frame, active, scales);
     empty.textContent = active.length ? emptyText : '请选择通道';
     clock.textContent = frame ? `${hoverX !== null ? '悬停' : reviewing ? '回看' : '实时'} · ${frame.time.toFixed(3)} s` : '暂无样本';
     for (const spec of active) {
@@ -125,7 +141,7 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
   }
   canvas.onpointermove = event => { if (event.pointerType !== 'touch') { hoverX = event.clientX; render(); } };
   canvas.onpointerleave = canvas.onpointercancel = () => { hoverX = null; render(); };
-  canvas.onclick = event => { const frames = visibleFrames(); if (frames.length) seek(chartSample(canvas, event.clientX, frames).id); };
+  canvas.onclick = event => { const frames = visibleFrames(); if (frames.length) seek(pickFrame(event.clientX, frames).id); };
   rebuild();
   return {draw(next) { state = next; render(); }, clearHover() { hoverX = null; }};
 }

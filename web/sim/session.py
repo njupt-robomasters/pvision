@@ -139,7 +139,7 @@ class Simulation:
                 self.elapsed += dt
                 if any(rig_axes):
                     yaw, pitch = self.rig.state[:2]
-                    delta = math.radians(self.settings['rig_manual_deg_s']) * dt
+                    delta = self.settings['rig_manual_rad_s'] * dt
                     self.rig.position(math.remainder(yaw + rig_axes[0] * delta, math.tau),
                                       max(-math.pi / 2, min(math.pi / 2, pitch + rig_axes[1] * delta)))
                 try:
@@ -190,7 +190,7 @@ class Simulation:
                 self.expires = time.monotonic() + LEASE
             elif action == 'rig' and not self.rig_follow:
                 self.rig_axes = [0, 0]
-                self.rig.position(command['yaw_rad'], command['pitch_rad'])
+                self.rig.position(command.get('yaw_rad', self.rig.state[0]), command.get('pitch_rad', self.rig.state[1]))
                 self.capture_paused()
             elif action == 'rig-mode' and self.rig_follow != command['follow']:
                 self.rig_follow = command['follow']

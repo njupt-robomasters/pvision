@@ -1,6 +1,6 @@
 import { drawArena, drawCamera, drawModel } from './observation_scene.js';
 import { channels, channelValue, historyPlot, nearestSample } from './observation_chart.js';
-import { createDrive } from './observation_drive.js';
+import { cameraKeys, createDrive, vehicleKeys } from './observation_drive.js';
 import { rigChannels } from './observation_rig_chart.js';
 import { movablePanel } from './observation_panel.js';
 import { readSettings, setupSettings, setSettings } from './observation_settings.js';
@@ -13,12 +13,10 @@ const view = { ...HOME };
 const stores = { sim: { frames: [] }, live: { frames: [] } };
 const sim = stores.sim, live = stores.live;
 const painted = new WeakMap();
-const rigKeys = new Set();
-const heldRigButtons = new Map();
-const rigButtons = [...document.querySelectorAll('[data-rig-key]')];
 const modeButtons = [...document.querySelectorAll('[data-mode]')];
-const configForms = [form, get('manual'), get('auto'), get('mount')];
-const rigBindings = {ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
+const configForms = [form, get('mount')];
+const quickGroups = [get('manual'), get('auto'), get('rig-speed')];
+const angleInputs = [get('rig-yaw'), get('rig-pitch')];
 const radians = degrees => degrees * Math.PI / 180;
 const degrees = angle => angle * 180 / Math.PI;
 let lastRig = '0,0', rigSent = 0, floating = false;
@@ -31,9 +29,10 @@ const consoleOpen = () => source() === 'sim' && ready && (panelOpen() || floatin
 const canDrive = () => consoleOpen() && sim.running && sim.mode === 'manual' && !busy;
 const canRig = () => consoleOpen() && !sim.rig_follow && !busy;
 const turns = [...document.querySelectorAll('[data-turn]')];
-const drive = createDrive(get('pad'), get('knob'), turns, canDrive);
+const drive = createDrive(get('pad'), vehicleKeys, canDrive, turns);
+const cameraStick = createDrive(get('rig-pad'), cameraKeys, canRig);
 const palette = ['#1766a1', '#13755b', '#985113', '#8240a0', '#ae4051', '#586099', '#53651b'];
-const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek,
+const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek, scaleControls: [...get('diagnostics').querySelectorAll('[data-scale]')],
   specs: Object.entries(channels).map(([key, spec], index) => ({...spec, key, color: palette[index], initial: index === 0, read: frame => channelValue(frame, key)}))});
 const rigPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels, visibleFrames, seek});
 const clearHover = () => [prediction, rigPlot].forEach(plot => plot.clearHover());
@@ -62,23 +61,9 @@ tabs(get('workspace-tabs'), id => {
   clearHover(); layoutConsole(); display();
 });
 addEventListener('keydown', event => {
-  if (event.key === 'Escape' && floating) { toggleConsole(); return; }
-  if (event.defaultPrevented || !Object.hasOwn(rigBindings, event.key) || !canRig() ||
-      event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, select, textarea, [contenteditable], [role=tab]')) return;
-  event.preventDefault();
-  if (!event.repeat) rigKeys.add(event.key);
+  if (event.key === 'Escape' && floating) toggleConsole();
 });
-addEventListener('keyup', event => rigKeys.delete(event.key));
-function clearControls() { drive.clear(); rigKeys.clear(); heldRigButtons.clear(); }
-for (const button of rigButtons) {
-  button.onpointerdown = event => {
-    if (event.button !== 0 || !canRig()) return;
-    button.setPointerCapture(event.pointerId); heldRigButtons.set(event.pointerId, button.dataset.rigKey);
-  };
-  button.onpointerup = button.onpointercancel = button.onlostpointercapture = event => heldRigButtons.delete(event.pointerId);
-}
-addEventListener('blur', clearControls);
-document.addEventListener('visibilitychange', () => { if (document.hidden) clearControls(); });
+function clearControls() { drive.clear(); cameraStick.clear(); }
 const viewKey = 'potential.observation.view.v1';
 let simWindow = '30', liveWindow = '30';
 try {
@@ -140,12 +125,11 @@ function showControls() {
     const {width, height, hfov_deg} = frame.camera;
     get('sim-camera-details').textContent = `${width} × ${height} px · 水平 ${hfov_deg}°`;
     const [yaw, pitch] = frame.rig.pose_rad.map(degrees);
-    get('rig-pose').textContent = `实际姿态 · Yaw ${yaw.toFixed(2)}° / Pitch ${pitch.toFixed(2)}°`;
+    get('rig-pose').textContent = `偏航 ${yaw.toFixed(2)}° · 俯仰 ${pitch.toFixed(2)}°`;
   }
   get('rig-follow').checked = Boolean(sim.rig_follow);
   get('rig-mode').textContent = sim.rig_follow ? '跟随自瞄' : '手动';
-  get('rig-speed').textContent = `${sim.settings.rig_manual_deg_s} °/s`;
-  for (const item of [get('rig-yaw'), get('rig-pitch'), get('send-rig'), ...rigButtons]) item.disabled = !canRig();
+  updateRigInputs();
   get('motion').textContent = frame ? `${frame.metrics.speed_m_s.toFixed(2)} m/s · ${frame.metrics.spin_rad_s.toFixed(2)} rad/s` : '—';
   get('start').textContent = sim.running ? '暂停仿真' : '开始仿真';
   const simBar = document.querySelector('.sim-bar');
@@ -212,10 +196,10 @@ function display() {
   get('timeline').disabled = busy || frames.length < 2; get('return-live').disabled = busy || !reviewing;
 }
 
-function rigAxes() {
-  const values = [0, 0];
-  for (const key of new Set([...rigKeys, ...heldRigButtons.values()])) rigBindings[key].forEach((value, axis) => { values[axis] += value; });
-  return values;
+function updateRigInputs() {
+  for (const input of angleInputs) input.disabled = !canRig();
+  get('rig-pad').setAttribute('aria-disabled', String(!canRig()));
+  get('send-rig').disabled = !canRig() || !angleInputs.some(input => input.value !== '') || angleInputs.some(input => !input.validity.valid);
 }
 
 async function poll() {
@@ -228,7 +212,9 @@ async function poll() {
       if (key !== lastCommand || (key !== '0,0,0' && performance.now() - lastDrive >= 100)) {
         await post('session', { action: 'drive', axes }); lastCommand = key; lastDrive = performance.now();
       }
-      const rig = canRig() ? rigAxes() : [0, 0];
+      const [up, left] = canRig() ? cameraStick.axes() : [0, 0];
+      const magnitude = Math.max(1, Math.hypot(up, left));
+      const rig = [left / magnitude, -up / magnitude];
       const keyRig = rig.join(',');
       if (keyRig !== lastRig || (keyRig !== '0,0' && now - rigSent >= 100)) {
         await post('session', {action: 'rig-drive', axes: rig}); lastRig = keyRig; rigSent = now;
@@ -243,7 +229,7 @@ async function poll() {
 }
 async function refresh() {
   polling = poll(); await polling;
-  setTimeout(refresh, source() === 'sim' || panelOpen() || rigKeys.size ? 40 : 160);
+  setTimeout(refresh, source() === 'sim' || panelOpen() ? 40 : 160);
 }
 
 function setBusy(value) {
@@ -252,7 +238,8 @@ function setBusy(value) {
   for (const id of ['start', 'reset', 'team-color', 'translate', 'rotate', 'defaults', 'rig-follow']) get(id).disabled = locked;
   for (const button of [...modeButtons, ...configForms.map(group => group.querySelector('[type=submit]'))]) button.disabled = locked;
   get('live-save').disabled = value || source() !== 'live';
-  for (const item of [get('rig-yaw'), get('rig-pitch'), get('send-rig'), ...rigButtons]) item.disabled = !canRig();
+  for (const group of quickGroups) for (const input of group.querySelectorAll('input[name]')) input.disabled = locked;
+  updateRigInputs();
   get('source').disabled = value || [...get('source').options].every(option => option.disabled || option.selected);
   get('sim-layout').hidden = source() !== 'sim' || !ready;
   layoutConsole();
@@ -263,7 +250,7 @@ async function change(action, options = {}, status = get('rig-status')) {
   clearControls(); setBusy(true);
   let failure;
   try {
-    await polling;
+    await flushQuick(); await polling;
     await post('session', { action, ...options }); await sync(sim);
   } catch (error) { failure = error; }
   finally { setBusy(false); display(); if (failure) status.textContent = `操作失败：${failure.message}`; }
@@ -275,21 +262,24 @@ get('source').onchange = async () => {
   floating = false; clearHover(); get('view-window').value = source() === 'live' ? liveWindow : simWindow;
   lastCommand = '0,0,0'; lastRig = '0,0';
   reflectSource(source()); setBusy(true);
-  try { await polling; await sync(active()); }
+  try { await flushQuick(); await polling; await sync(active()); }
   catch (error) { showConnectionError(`数据源连接失败：${error.message}`); setBusy(false); return; }
   setBusy(false); display();
 };
 get('send-rig').onclick = async () => {
-  const yaw = get('rig-yaw'), pitch = get('rig-pitch');
-  if (!yaw.reportValidity() || !pitch.reportValidity()) return;
-  if (await change('rig', {yaw_rad: radians(yaw.valueAsNumber), pitch_rad: radians(pitch.valueAsNumber)})) {
-    get('rig-status').textContent = '手动角度已应用';
+  const values = {};
+  for (const [index, input] of angleInputs.entries()) {
+    if (!input.reportValidity()) return;
+    if (input.value !== '') values[index === 0 ? 'yaw_rad' : 'pitch_rad'] = radians(input.valueAsNumber);
+  }
+  if (Object.keys(values).length && await change('rig', values)) {
+    for (const input of angleInputs) input.value = '';
+    updateRigInputs();
   }
 };
 get('rig-follow').onchange = async event => {
   if (await change('rig-mode', {follow: event.target.checked})) {
-    const [yaw, pitch] = sim.frames.at(-1).rig.pose_rad.map(degrees);
-    get('rig-yaw').value = yaw.toFixed(2); get('rig-pitch').value = pitch.toFixed(2);
+    for (const input of angleInputs) input.value = '';
     get('rig-status').textContent = sim.rig_follow ? '跟随自瞄已启用' : '已恢复手动控制';
   }
 };
@@ -332,6 +322,35 @@ for (const id of ['arena', 'model', 'chart', 'rig-chart']) observer.observe(get(
 function showOrigin(id, profile) {
   get(id).textContent = `配置来源：${profile.origin} · 保存位置：${profile.path}`;
 }
+let quickTimer, quickWrite = Promise.resolve(), pendingQuick = {};
+const validQuick = new Map();
+function flushQuick() {
+  clearTimeout(quickTimer);
+  const values = pendingQuick;
+  pendingQuick = {};
+  if (Object.keys(values).length) {
+    quickWrite = quickWrite.then(() => post('session', {action: 'patch-settings', values})).catch(error => {
+      get('rig-status').textContent = `参数未生效：${error.message}`;
+    });
+  }
+  return quickWrite;
+}
+for (const group of quickGroups) {
+  group.oninput = ({target}) => {
+    if (source() !== 'sim' || busy || !target.name) return;
+    if (!target.validity.valid) return;
+    pendingQuick[target.name] = target.valueAsNumber;
+    validQuick.set(target.name, target.valueAsNumber);
+    clearTimeout(quickTimer); quickTimer = setTimeout(flushQuick, 100);
+  };
+  group.addEventListener('focusout', event => {
+    const input = event.target;
+    if (input.name && !input.validity.valid) {
+      input.value = validQuick.get(input.name) ?? sim.settings[input.name];
+    }
+    flushQuick();
+  });
+}
 for (const group of configForms) {
   const status = group.querySelector('output[role=status]');
   group.oninput = event => { if (event.target.name) status.textContent = '参数待应用'; };
@@ -356,6 +375,8 @@ get('defaults').onclick = async () => {
     for (const group of configForms) {
       setSettings(group, sim.settings); group.querySelector('output[role=status]').textContent = '';
     }
+    for (const group of quickGroups) setSettings(group, sim.settings);
+    validQuick.clear();
     get('settings-status').textContent = '已恢复默认值';
   }
 };
@@ -371,7 +392,8 @@ get('live-save').onclick = async () => {
   } catch (error) { get('live-save-status').textContent = `保存失败：${error.message}`; }
   finally { setBusy(false); }
 };
-for (const id of ['rig-yaw', 'rig-pitch']) get(id).onkeydown = event => {
+for (const input of angleInputs) input.oninput = updateRigInputs;
+for (const input of angleInputs) input.onkeydown = event => {
   if (event.key === 'Enter') { event.preventDefault(); get('send-rig').click(); }
 };
 

@@ -14,7 +14,6 @@ DEFAULTS = ROOT / "configs" / "observation_sim.yaml"
 FIELDS = {
     "manual_m_s": (0, None),
     "manual_rad_s": (0, None),
-    "manual_turn_rad_s": (0, None),
     "travel_m_s": (0, None),
     "travel_m": (0, 2.2),
     "spin_rad_s": (None, None),
@@ -25,7 +24,7 @@ FIELDS = {
     "edge_x_m": (0, .4), "edge_y_m": (0, .4),
     "corner_noise_px": (0, 20),
     "camera_width_px": (160, 3840), "camera_height_px": (120, 2160),
-    "camera_hfov_deg": (15, 150), "rig_manual_deg_s": (1, 180),
+    "camera_hfov_deg": (15, 150), "rig_manual_rad_s": (0, math.pi),
     "rig_accel_rad_s2": (0.01, 1000), "rig_delay_s": (0, 5), "imu_sigma_rad": (0, 0.5),
 }
 
@@ -81,15 +80,15 @@ def drive_command(command):
     if action == 'patch-settings' and command.keys() == {'action', 'values'}:
         if isinstance(command['values'], dict) and command['values']:
             return command
-    if action == 'rig' and command.keys() == {'action', 'yaw_rad', 'pitch_rad'}:
+    if action == 'rig' and {'action'} < command.keys() <= {'action', 'yaw_rad', 'pitch_rad'}:
         if all(finite_number(command[key]) and abs(command[key]) <= limit for key, limit in
-               [('yaw_rad', math.pi), ('pitch_rad', math.pi / 2)]):
+               [('yaw_rad', math.pi), ('pitch_rad', math.pi / 2)] if key in command):
             return command
     if action == 'rig-mode' and command.keys() == {'action', 'follow'} and type(command['follow']) is bool:
         return command
     if action == 'rig-drive' and command.keys() == {'action', 'axes'}:
         axes = command['axes']
-        if isinstance(axes, list) and len(axes) == 2 and all(type(value) is int and abs(value) <= 1 for value in axes):
+        if isinstance(axes, list) and len(axes) == 2 and all(finite_number(value) and abs(value) <= 1 for value in axes):
             return command
     raise ValueError("操作或参数超出范围")
 

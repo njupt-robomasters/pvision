@@ -1,6 +1,9 @@
-const BINDINGS = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [1, 1], KeyD: [1, -1], KeyQ: [2, 1], KeyE: [2, -1] };
+export const vehicleKeys = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [1, 1], KeyD: [1, -1], KeyQ: [2, 1], KeyE: [2, -1] };
+export const cameraKeys = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [1, 1], ArrowRight: [1, -1] };
 
-export function createDrive(pad, knob, turns, canDrive) {
+export function createDrive(pad, bindings, canDrive, turns = []) {
+  const knob = pad.querySelector('i');
+  pad.tabIndex = 0;
   const keys = new Set();
   const pressed = new Map();
   let pointer = null;
@@ -9,7 +12,7 @@ export function createDrive(pad, knob, turns, canDrive) {
   function axes() {
     const values = [...stick, 0];
     for (const key of keys) {
-      const [index, value] = BINDINGS[key];
+      const [index, value] = bindings[key];
       if (pointer === null || index === 2) values[index] += value;
     }
     for (const value of pressed.values()) values[2] += value;
@@ -43,6 +46,7 @@ export function createDrive(pad, knob, turns, canDrive) {
   pad.onpointerdown = (event) => {
     if (!canDrive() || event.button !== 0 || pointer !== null) return;
     event.preventDefault();
+    pad.focus({preventScroll: true});
     pointer = event.pointerId;
     pad.setPointerCapture(pointer);
     drag(event);
@@ -63,8 +67,8 @@ export function createDrive(pad, knob, turns, canDrive) {
     button.onpointerup = button.onpointercancel = button.onlostpointercapture = (event) => pressed.delete(event.pointerId);
   }
   addEventListener("keydown", (event) => {
-    if (!Object.hasOwn(BINDINGS, event.code) || !canDrive() || event.ctrlKey || event.metaKey || event.altKey ||
-        event.target.closest?.("input, select, textarea, [contenteditable]")) return;
+    if (event.defaultPrevented || !Object.hasOwn(bindings, event.code) || !canDrive() || event.ctrlKey || event.metaKey || event.altKey ||
+        event.target.closest?.("input, select, textarea, [contenteditable], [role=tab]")) return;
     event.preventDefault();
     if (!event.repeat) keys.add(event.code);
     paint();
