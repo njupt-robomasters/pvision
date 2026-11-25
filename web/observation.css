@@ -265,3 +265,11 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 #shots-canvas { border: 1px solid var(--line); border-radius: 6px; background: #101e1a; width: 120px; height: 80px; flex-shrink: 0; }
 .shots-stats { font: 12px/1.5 Consolas, monospace; color: var(--pine); min-width: 0; overflow-wrap: anywhere; }
 .console-foot { gap: 8px; }
+
+/* ---- 快捷台按钮状态美化 ---- */
+#approve-fire[aria-pressed=true] { color: #fff; border-color: #b93940; background: #b93940; font-weight: 650; }
+#approve-fire[aria-pressed=true]:not(:disabled):hover { background: #a23036; }
+#approve-fire[aria-pressed=false]:not(:disabled):hover { border-color: #d67b82; background: #fdf2f4; }
+#rig-follow { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+#rig-follow:checked + span, .drive-head label:has(#rig-follow:checked) { color: var(--pine); font-weight: 650; }
+.sim-actions button { min-width: 76px; }
