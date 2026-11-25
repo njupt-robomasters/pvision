@@ -247,3 +247,9 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 #calibration .field-note { padding: 0 16px; }
 #cal-status { display: block; min-height: 18px; padding: 4px 16px 6px; color: var(--muted); font-size: 11px; }
 #cal-directory { font: 12px/1.5 Consolas, monospace; padding: 0 16px 2px; }
+
+/* ---- 云台测试卡片 ---- */
+#gimbal-test-card .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 12px; padding: 10px 16px 4px; }
+#gimbal-test-card select { min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+#gimbal-test-card .actions { padding: 0 16px 4px; }
+#gt-status { display: block; min-height: 18px; padding: 2px 16px 6px; color: var(--muted); font-size: 11px; }

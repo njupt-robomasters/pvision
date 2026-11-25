@@ -82,6 +82,32 @@
         <div id="fire-traces" class="picker" role="group" aria-label="开火诊断通道"></div>
         <div class="plot"><canvas id="fire-chart" aria-label="瞄准误差、容差与开火历史曲线"></canvas><span id="fire-empty" class="plot-empty">等待跟踪目标</span></div>
         <div class="readout"><output id="fire-time"></output><div id="fire-readings" class="readings"></div></div></section>
+      <section class="card" id="gimbal-test-card">
+        <div class="title"><h2>云台测试</h2><span id="gimbal-test-badge" class="badge">待机</span></div>
+        <form id="gimbal-test-form" class="fields" novalidate>
+          <label>轴
+            <select id="gt-axis" name="axis">
+              <option value="yaw">偏航</option>
+              <option value="pitch">俯仰</option>
+            </select>
+          </label>
+          <label>模式
+            <select id="gt-mode" name="mode">
+              <option value="step">阶跃</option>
+              <option value="sine">正弦</option>
+            </select>
+          </label>
+          <label>幅度 (°) <input id="gt-amplitude" name="amplitude_deg" type="number" value="5" min="-30" max="30" step="any" required></label>
+          <label>频率 (Hz) <input id="gt-frequency" name="frequency_hz" type="number" value="1" min="0.05" max="20" step="any" required></label>
+          <label>持续 (s) <input id="gt-duration" name="duration_s" type="number" value="5" min="0.5" max="30" step="any" required></label>
+        </form>
+        <div class="actions profile-actions">
+          <button id="gt-start" class="primary" disabled>开始测试</button>
+          <button id="gt-stop" disabled>停止</button>
+        </div>
+        <output id="gt-status" role="status"></output>
+        <p class="field-note">阶跃：0.5 s 时跳变；正弦：从 0 s 开始。云台追踪曲线同步显示响应。实车需已连接 DebugLink。</p>
+      </section>
       </div>
     </div>
     </section>

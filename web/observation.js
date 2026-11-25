@@ -328,6 +328,7 @@ function setBusy(value) {
   get('live-profile')?.remove?.();  // 旧 UDP 遥测面板已移除
   showAimProfile(source() === 'sim' && ready);
   showFrontendProfile(ready ? source() : null);
+  updateGtButtons();
   get('sim-layout').hidden = source() !== 'sim' || !ready;
   layoutConsole();
   get('sim-source-note').hidden = source() === 'sim' || !ready;
@@ -396,6 +397,65 @@ if (approveFireBtn) approveFireBtn.onclick = async () => {
 };
 const clearShotsBtn = get('clear-shots');
 if (clearShotsBtn) clearShotsBtn.onclick = () => change('clear-shots');
+
+// ---- 云台测试 ----
+const gtForm = get('gimbal-test-form');
+const gtStart = get('gt-start');
+const gtStop = get('gt-stop');
+const gtStatus = get('gt-status');
+const gtBadge = get('gimbal-test-badge');
+let gtRunning = false;
+
+function updateGtButtons() {
+  const avail = ready && !busy;
+  if (gtStart) gtStart.disabled = !avail || gtRunning;
+  if (gtStop) gtStop.disabled = !avail || !gtRunning;
+}
+function readGtForm() {
+  if (!gtForm) return null;
+  const f = gtForm.elements;
+  return { mode: f.mode.value, axis: f.axis.value,
+           amplitude_deg: parseFloat(f.amplitude_deg.value),
+           frequency_hz: parseFloat(f.frequency_hz.value),
+           duration_s: parseFloat(f.duration_s.value) };
+}
+async function startGimbalTest() {
+  if (!ready || busy || gtRunning) return;
+  const params = readGtForm();
+  if (!params) return;
+  gtRunning = true; updateGtButtons();
+  if (gtStatus) gtStatus.textContent = `${params.axis === 'yaw' ? '偏航' : '俯仰'} ${params.mode === 'step' ? '阶跃' : '正弦'} ±${params.amplitude_deg}° @ ${params.frequency_hz} Hz，持续 ${params.duration_s} s`;
+  if (gtBadge) gtBadge.textContent = '测试中';
+  try {
+    if (source() === 'sim') {
+      await post('sim/session', { action: 'gimbal-test', ...params });
+    } else {
+      await post('live/cmd', { cmd: 'gimbal_test', ...params });
+    }
+    // 自动在持续时间后停止标记
+    setTimeout(() => {
+      if (gtRunning) { gtRunning = false; updateGtButtons(); if (gtBadge) gtBadge.textContent = '待机'; }
+    }, (params.duration_s + 0.5) * 1000);
+  } catch (error) {
+    gtRunning = false; updateGtButtons();
+    if (gtStatus) gtStatus.textContent = `启动失败：${error.message}`;
+    if (gtBadge) gtBadge.textContent = '待机';
+  }
+}
+async function stopGimbalTest() {
+  gtRunning = false; updateGtButtons();
+  if (gtBadge) gtBadge.textContent = '待机';
+  if (gtStatus) gtStatus.textContent = '已停止';
+  try {
+    if (source() === 'sim') {
+      await post('sim/session', { action: 'gimbal-test', mode: 'off' });
+    } else {
+      await post('live/cmd', { cmd: 'gimbal_test', mode: 'off' });
+    }
+  } catch {}
+}
+if (gtStart) gtStart.onclick = startGimbalTest;
+if (gtStop) gtStop.onclick = stopGimbalTest;
 get('return-live').onclick = () => { selected = null; clearHover(); display(); };
 function seek(id) { if (!busy) { selected = id; clearHover(); display(); } }
 get('timeline').oninput = (event) => {
