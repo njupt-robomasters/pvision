@@ -4,6 +4,7 @@ import { cameraKeys, createDrive, vehicleKeys } from './observation_drive.js';
 import { rigChannels } from './observation_rig_chart.js';
 import { movablePanel } from './observation_panel.js';
 import { setupAimProfile } from './observation_aim_profile.js';
+import { setupSystem } from './observation_system.js';
 import { fireChannels } from './observation_fire_chart.js';
 import { readSettings, setupSettings, setSettings } from './observation_settings.js';
 import { request, post, selectSource, reflectSource, tabs } from './workbench.js';
@@ -24,10 +25,12 @@ const selectionModes = {none: '无选板', straight: '直瞄', spin: '旋转', m
 const radians = degrees => degrees * Math.PI / 180;
 const degrees = angle => angle * 180 / Math.PI;
 let lastRig = '0,0', rigSent = 0, floating = false;
+let liveImageBitmap = null, liveImageFetching = false, liveImageEpoch = -1;
 const liveStatus = { connecting: '正在连接车端', waiting: '已连接，等待数据', stale: '超过 1 s 未收到', live: '实车数据中', offline: '车端未启动' };
 let selected = null, ready = false, busy = false, defaults, environmentDefaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 const source = () => get('source').value;
 const showAimProfile = setupAimProfile(get('aim-profile'));
+const showSystem = setupSystem(get('system'));
 const active = () => stores[source()];
 const panelOpen = () => !get('simulator').hidden;
 const consoleOpen = () => source() === 'sim' && ready && (panelOpen() || floating) && !document.hidden;
@@ -62,8 +65,9 @@ function toggleConsole() {
 }
 get('open-console').onclick = get('dock-sim').onclick = toggleConsole;
 tabs(get('workspace-tabs'), id => {
-  get('page-title').textContent = get(id).textContent; clearControls();
-  clearHover(); layoutConsole(); display();
+  get('page-title').textContent = get(id)?.textContent ?? id;
+  clearControls(); clearHover(); layoutConsole(); display();
+  showSystem(id === 'tab-sys');
 });
 addEventListener('keydown', event => {
   if (event.key === 'Escape' && floating) toggleConsole();
@@ -229,8 +233,22 @@ function display() {
   get('selection-mode').textContent = selectionModes[frame?.select_mode] ?? '未上报';
   get('tracker-state').textContent = trackerStates[frame?.state] ?? frame?.state ?? '未上报';
   get('fire-flag').textContent = isSim ? (frame?.aim ? `${frame.aim.shoot ? '开火' : '不开火'}${frame.aim.control ? '' : ' · 无控制'}` : '—') : {true: '开火', false: '不开火'}[frame?.fire] ?? '未上报';
-  get('camera').hidden = !isSim; get('camera-empty').hidden = isSim;
+  get('camera').hidden = false; get('camera-empty').hidden = true;
   if (isSim && frame) paintCamera('camera', frame);
+  if (!isSim) {
+    const canvas = get('camera'), ctx = canvas.getContext('2d');
+    if (liveImageBitmap) {
+      if (canvas.width !== liveImageBitmap.width || canvas.height !== liveImageBitmap.height) {
+        canvas.width = liveImageBitmap.width; canvas.height = liveImageBitmap.height;
+      }
+      ctx.drawImage(liveImageBitmap, 0, 0);
+    } else {
+      ctx.fillStyle = '#101418'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#8b949e'; ctx.font = '14px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('等待实车画面（连接后自动显示）', canvas.width / 2, canvas.height / 2);
+      ctx.textAlign = 'left';
+    }
+  }
   const model = frame?.model;
   drawModel(get('model'), model, frame?.team_color);
   get('model-color').textContent = { red: '红方', blue: '蓝方' }[frame?.team_color] ?? '未上报';
@@ -249,7 +267,21 @@ function updateRigInputs() {
   get('rig-pad').setAttribute('aria-disabled', String(!canRig()));
 }
 
-async function poll() {
+async function fetchLiveImage() {
+  if (liveImageFetching || source() !== 'live') return;
+  liveImageFetching = true;
+  try {
+    const response = await fetch('api/live/image');
+    if (response.ok) {
+      const blob = await response.blob();
+      liveImageBitmap = await createImageBitmap(blob);
+      liveImageEpoch = live.epoch ?? liveImageEpoch;
+    }
+  } catch {}
+  liveImageFetching = false;
+}
+
+
   try {
     if (busy) return;
     const now = performance.now();
@@ -268,7 +300,7 @@ async function poll() {
       }
     }
     const reads = [];
-    if (source() === 'live') reads.push(sync(live));
+    if (source() === 'live') { reads.push(sync(live)); fetchLiveImage(); }
     if (ready && source() === 'sim') reads.push(sync(sim));
     await Promise.all(reads);
     if (!busy) display();

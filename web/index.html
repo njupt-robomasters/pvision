@@ -7,7 +7,7 @@
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
-    <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真设置</button></nav></div></header>
+    <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真设置</button><button id="tab-sys" role="tab" aria-selected="false" aria-controls="system" tabindex="-1">系统设置</button></nav></div></header>
   <main>
     <div class="page-head"><h1 id="page-title">自瞄后端</h1>
       <div class="actions"><label class="source-label">数据源 <select id="source" disabled><option value="sim">仿真观测流</option><option value="live">实车遥测 · UDP</option></select></label><button id="open-console" aria-controls="quick-console" aria-expanded="false" hidden>快捷控制台</button></div>
@@ -92,6 +92,48 @@
         <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用</button><button type="button" id="defaults" title="恢复仿真设置页及快捷台的默认参数" disabled>恢复默认值</button></div>
         <output id="settings-status" role="status"></output>
       </form></div>
+    </div>
+  </section>
+  <section id="system" role="tabpanel" aria-labelledby="tab-sys" tabindex="-1" hidden>
+    <div class="settings-page">
+      <!-- 系统状态 -->
+      <section class="card sys-status-card">
+        <div class="title"><h2>系统状态</h2></div>
+        <dl class="sys-info">
+          <div><dt>主机名</dt><dd id="sys-hostname">—</dd></div>
+          <div><dt>自瞄服务</dt><dd id="sys-aim-state">—</dd></div>
+          <div><dt>调试台服务</dt><dd id="sys-web-state">—</dd></div>
+          <div><dt>内存使用</dt><dd id="sys-memory">—</dd></div>
+          <div><dt>运行时长</dt><dd id="sys-uptime">—</dd></div>
+          <div><dt>系统负载</dt><dd id="sys-load">—</dd></div>
+          <div><dt>系统时间</dt><dd id="sys-time">—</dd></div>
+        </dl>
+      </section>
+      <!-- 识别与串口参数 -->
+      <section class="card">
+        <div class="title"><h2>识别与串口</h2><span class="badge">车端配置文件</span></div>
+        <form id="sys-params-form" novalidate>
+          <div id="sys-params-groups"></div>
+          <div class="actions settings-actions">
+            <button id="sys-apply" type="submit" class="primary" disabled>应用到内存</button>
+            <button id="sys-save" type="button" title="把已应用参数写回配置文件" disabled>保存到文件</button>
+            <button id="sys-reload" type="button" title="从配置文件重新读取，覆盖当前草稿" disabled>从文件重载</button>
+          </div>
+          <output id="sys-params-status" role="status">正在读取</output>
+        </form>
+        <p class="field-note">串口设备和模型路径修改后需重启自瞄服务生效。</p>
+      </section>
+      <!-- 维护操作 -->
+      <section class="card sys-actions-card">
+        <div class="title"><h2>维护操作</h2></div>
+        <div class="sys-buttons">
+          <button id="sys-restart-aim" class="primary">重启自瞄服务</button>
+          <button id="sys-restart-web">重启调试台</button>
+          <button id="sys-reboot" class="danger">重启小电脑</button>
+        </div>
+        <output id="sys-action-status" role="status"></output>
+        <p class="field-note">需通过 scripts/sp.sh install 安装 sudoers 规则后才能从网页触发重启。</p>
+      </section>
     </div>
   </section>
   </main>
