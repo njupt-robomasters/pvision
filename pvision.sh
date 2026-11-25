@@ -48,7 +48,10 @@ cmd_install_deps() {
     echo 'deb [signed-by=/usr/share/keyrings/intel-openvino.gpg] https://apt.repos.intel.com/openvino/2024 ubuntu22 main' \
         | sudo tee /etc/apt/sources.list.d/intel-openvino-2024.list > /dev/null
     sudo apt-get update -qq
-    sudo apt-get install -y libopenvino-dev-2024.4.0
+    sudo apt-get install -y libopenvino-dev-2024.4.0 \
+        libopenvino-intel-cpu-plugin-2024.4.0 \
+        libopenvino-auto-plugin-2024.4.0 \
+        libopenvino-hetero-plugin-2024.4.0
     echo "[install-deps] 完成"
     echo ""
     echo "── 相机 SDK 检测 ──────────────────────────────────────────────"
