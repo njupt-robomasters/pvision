@@ -216,6 +216,7 @@ function displayFire(frames, frame, reviewing, isSim) {
 
 function display() {
   showControls();
+  updateShotsSummary();
   if (get('aim').hidden) return;
   const frames = visibleFrames(), isSim = source() === 'sim';
   get('view-window').value = currentWindow();
@@ -270,6 +271,46 @@ function display() {
 function updateRigInputs() {
   for (const input of angleInputs) input.disabled = !canRig();
   get('rig-pad').setAttribute('aria-disabled', String(!canRig()));
+}
+
+function drawShots(canvas, impacts, totals) {
+  if (!canvas.clientWidth) return;
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  const ratio = devicePixelRatio;
+  if (canvas.width !== Math.round(W * ratio) || canvas.height !== Math.round(H * ratio)) {
+    canvas.width = Math.round(W * ratio); canvas.height = Math.round(H * ratio);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  // ���甲板尺寸（哨兵大板）约 135 × 55 mm → 显示范围 ±0.09 × ±0.04 m
+  const rW = 0.09, rH = 0.04;
+  const pad = 10;
+  const toX = x => pad + (x + rW) / (2 * rW) * (W - 2 * pad);
+  const toY = y => H - pad - (y + rH) / (2 * rH) * (H - 2 * pad);
+  ctx.strokeStyle = '#3a5a4e'; ctx.lineWidth = 1;
+  ctx.strokeRect(toX(-rW), toY(-rH), toX(rW) - toX(-rW), toY(rH) - toY(-rH));
+  ctx.strokeStyle = '#3a5a4e44';
+  ctx.beginPath(); ctx.moveTo(toX(0), toY(-rH)); ctx.lineTo(toX(0), toY(rH)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(toX(-rW), toY(0)); ctx.lineTo(toX(rW), toY(0)); ctx.stroke();
+  for (const [, lat, vert] of impacts) {
+    ctx.beginPath(); ctx.arc(toX(lat), toY(vert), 3, 0, Math.PI * 2);
+    ctx.fillStyle = '#50c878cc'; ctx.fill();
+  }
+  ctx.font = '10px Consolas, monospace'; ctx.fillStyle = '#537365'; ctx.textAlign = 'left';
+  ctx.fillText('板面散点', pad + 2, 12);
+}
+
+function updateShotsSummary() {
+  const box = get('shots-summary');
+  if (!box) return;
+  const totals = sim.shots?.totals, impacts = sim.shots?.impacts ?? [];
+  const show = source() === 'sim' && (totals?.fired > 0 || impacts.length > 0);
+  box.hidden = !show;
+  if (!show) return;
+  drawShots(get('shots-canvas'), impacts, totals);
+  const rate = totals?.hits + totals?.misses > 0 ? ` · ${Math.round(100 * totals.hits / (totals.hits + totals.misses))}%` : '';
+  get('shots-totals').textContent = `累计 ${totals.fired} 发 · 命中 ${totals.hits}${rate}`;
 }
 
 async function fetchLiveImage() {

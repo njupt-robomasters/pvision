@@ -259,3 +259,9 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 .source-label select:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .source-label select option[value=live] { font-weight: 700; }
 .source-label { font-weight: 600; font-size: 13px; color: var(--pine); }
+
+/* ---- 命中散点面板 ---- */
+.shots-summary { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+#shots-canvas { border: 1px solid var(--line); border-radius: 6px; background: #101e1a; width: 120px; height: 80px; flex-shrink: 0; }
+.shots-stats { font: 12px/1.5 Consolas, monospace; color: var(--pine); min-width: 0; overflow-wrap: anywhere; }
+.console-foot { gap: 8px; }
