@@ -21,7 +21,7 @@ HikRobot::HikRobot(double exposure_ms, double gain, const std::string & vid_pid)
     capture_start();
 
     while (!daemon_quit_) {
-      std::this_thread::sleep_for(100ms);
+      std::this_thread::sleep_for(1000ms);
 
       if (capturing_) continue;
 
@@ -62,12 +62,12 @@ void HikRobot::capture_start()
   MV_CC_DEVICE_INFO_LIST device_list;
   ret = MV_CC_EnumDevices(MV_USB_DEVICE, &device_list);
   if (ret != MV_OK) {
-    tools::logger()->warn("MV_CC_EnumDevices failed: {:#x}", ret);
+    tools::logger()->debug("MV_CC_EnumDevices failed: {:#x}", ret);
     return;
   }
 
   if (device_list.nDeviceNum == 0) {
-    tools::logger()->warn("Not found camera!");
+    tools::logger()->debug("Not found camera!");
     return;
   }
 
@@ -165,7 +165,7 @@ void HikRobot::capture_stop()
 
   ret = MV_CC_StopGrabbing(handle_);
   if (ret != MV_OK) {
-    tools::logger()->warn("MV_CC_StopGrabbing failed: {:#x}", ret);
+    tools::logger()->debug("MV_CC_StopGrabbing failed: {:#x}", ret);
     return;
   }
 
@@ -232,7 +232,7 @@ void HikRobot::reset_usb() const
   // https://github.com/ralight/usb-reset/blob/master/usb-reset.c
   auto handle = libusb_open_device_with_vid_pid(NULL, vid_, pid_);
   if (!handle) {
-    tools::logger()->warn("Unable to open usb!");
+    tools::logger()->debug("Unable to open usb!");
     return;
   }
 

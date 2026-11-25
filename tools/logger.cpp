@@ -19,7 +19,7 @@ void set_logger()
   file_sink->set_level(spdlog::level::debug);
 
   auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
-  console_sink->set_level(spdlog::level::debug);
+  console_sink->set_level(spdlog::level::info);
 
   logger_ = std::make_shared<spdlog::logger>("", spdlog::sinks_init_list{file_sink, console_sink});
   logger_->set_level(spdlog::level::debug);
