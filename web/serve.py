@@ -2,220 +2,313 @@ import argparse
 import errno
 import json
 import math
-import subprocess
 from functools import partial
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from aim_params import SENTRY
-from observation import DEFAULTS, FIELDS as SOURCE_FIELDS, RIG_FIELDS, SIM_PROFILE, Telemetry, drive_command, load_defaults
-from observation_profiles import LiveProfile, SimAimProfile
+import yaml
+
+from calibration import Calibration
+from configs import Profile, list_configs, model_choices, read_default, resolve
+from live import LiveLink
 from sim.aim import AimBackend
-from sim.session import Simulation
+from sim.session import Simulation, needs_tracker_rebuild
+from sim.settings import drive_command, load_defaults
 from sim.world import FlatWorld
+from system import describe as sys_describe, run as sys_run
 
-
-BUILD = Path(__file__).resolve().parents[1] / "build"
-FIELDS = {
-    "yaw_deg": (-90, 90, 40), "yaw_hz": (0.2, 4, 1.2), "yaw_damping": (0.1, 2, 0.55),
-    "pitch_deg": (-45, 45, -18), "pitch_hz": (0.2, 4, 0.8), "pitch_damping": (0.1, 2, 0.8),
-}
+BUILD = Path(__file__).resolve().parents[1] / 'build'
 
 
 class Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, defaults, live_profile, aim_profiles, simulation, telemetry, **kwargs):
-        self.defaults = defaults
-        self.live_profile = live_profile
-        self.aim_profiles = aim_profiles
+    def __init__(self, *args, simulation=None, live=None, sim_profile=None,
+                 car_profile=None, calibration=None, **kwargs):
         self.simulation = simulation
-        self.telemetry = telemetry
-        super().__init__(*args, directory=BUILD / "web-sim", **kwargs)
+        self.live = live
+        self.sim_profile = sim_profile
+        self.car_profile = car_profile
+        self.calibration = calibration
+        super().__init__(*args, directory=BUILD / 'web-sim', **kwargs)
 
-    def log_request(self, code="-", size="-"):
+    def log_request(self, code='-', size='-'):
         path = urlsplit(self.path).path
-        if code in (HTTPStatus.OK, HTTPStatus.NO_CONTENT) and path in (
-            "/api/observation/session", "/api/observation/telemetry",
-        ):
+        quiet = {'/api/sim/session', '/api/live/telemetry', '/api/live/image'}
+        if code in (HTTPStatus.OK, HTTPStatus.NO_CONTENT) and path in quiet:
             return
         super().log_request(code, size)
 
-    def send_json(self, status, data):
+    def send_json(self, status, data, headers=None):
+        if isinstance(data, (dict, list, type(None))):
+            data = json.dumps(data, ensure_ascii=False).encode()
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store')
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.send_header('Content-Length', len(data))
         self.end_headers()
         self.wfile.write(data)
 
+    def send_binary(self, content_type, data):
+        self.send_response(200)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', len(data))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def error(self, status, message):
+        self.send_json(status, {'error': message})
+
+    def read_body(self, max_size=65536):
+        size = int(self.headers.get('Content-Length', '0'))
+        if not 0 < size <= max_size:
+            raise ValueError('请求体长度超出范围')
+        if self.headers.get_content_type() != 'application/json':
+            raise ValueError('请求须为 JSON')
+        return json.loads(self.rfile.read(size))
+
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path in ('/index.html', '/observation.html', '/rig.html', '/response.html', '/settings.html'):
+        path = url.path
+        if path in ('/index.html', '/observation.html', '/rig.html', '/response.html', '/settings.html'):
             self.send_response(302)
             self.send_header('Location', '/')
             self.end_headers()
             return
-        if url.path in ("/api/observation/session", "/api/observation/telemetry"):
-            try:
-                query = parse_qs(url.query, max_num_fields=2)
-                epoch = int(query.get("epoch", [-1])[0])
-                since = int(query.get("since", [-1])[0])
-            except ValueError:
-                return self.observation_error(400, "历史索引有误")
-            if url.path.endswith("/telemetry"):
-                result = self.telemetry.snapshot(epoch, since) if self.telemetry else {"status": "disabled", "frames": []}
-            else:
-                if self.simulation is None:
-                    return self.observation_error(503, "当前服务仅接收遥测")
-                result = self.simulation.snapshot(epoch, since)
-            return self.send_json(200, json.dumps(result).encode())
-        if url.path == "/api/observation/settings":
-            if self.simulation is None:
-                return self.observation_error(503, "当前服务仅接收遥测")
-            return self.send_json(200, json.dumps(dict(fields=SOURCE_FIELDS, defaults=self.defaults,
-                                                       origin=str(DEFAULTS), current=self.simulation.settings,
-                                                       rig_fields=list(RIG_FIELDS))).encode())
-        if url.path == '/api/observation/profile/live':
-            return self.handle_live_profile()
-        if url.path == '/api/observation/profile/aim':
-            return self.handle_aim_profiles()
-        if url.path == "/api/observation/sources":
-            return self.send_json(200, json.dumps({"simulation": self.simulation is not None,
-                                                   "telemetry": self.telemetry is not None}).encode())
-        if self.simulation is None and url.path in ('/api/response', '/api/parameters'):
-            return self.observation_error(503, '当前服务仅接收遥测')
-        if url.path == "/api/parameters":
-            return self.send_json(200, json.dumps(FIELDS).encode())
-        if url.path != "/api/response":
+        try:
+            if path == '/api/sources':
+                return self.send_json(200, {'sim': self.simulation is not None, 'live': self.live is not None})
+            if path.startswith('/api/sim/'):
+                return self.handle_sim_get(path[9:], url)
+            if path.startswith('/api/live/'):
+                return self.handle_live_get(path[10:], url)
+            if path.startswith('/api/params/'):
+                return self.handle_params_get(path[12:])
+            if path == '/api/calibration':
+                return self.send_json(200, self.calibration.describe())
+            if path == '/api/system':
+                return self.send_json(200, sys_describe())
             return super().do_GET()
-        try:
-            fields = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, max_num_fields=6)
-            if fields.keys() != FIELDS.keys():
-                raise ValueError
-            args = []
-            for name, (minimum, maximum, _) in FIELDS.items():
-                value = float(fields[name][0])
-                if not math.isfinite(value) or not minimum <= value <= maximum:
-                    raise ValueError
-                args.append(str(value))
-        except ValueError:
-            return self.send_json(400, b'{"error":"invalid parameters"}')
-        try:
-            result = subprocess.run([BUILD / "camera_rig", *args], capture_output=True, check=True, timeout=5)
-        except (OSError, subprocess.SubprocessError) as error:
-            self.log_error("camera_rig: %s", error)
-            return self.send_json(503, b'{"error":"simulation unavailable"}')
-        self.send_json(200, result.stdout)
-
-    def observation_error(self, status, message):
-        self.send_json(status, json.dumps({"error": message}).encode())
-
-    def handle_live_profile(self, operation=None):
-        if self.live_profile is None:
-            return self.observation_error(503, '当前服务未启用 UDP 接收')
-        try:
-            profile = self.live_profile.describe() if operation is None else self.live_profile.update(operation)
-        except (ValueError, OverflowError) as error:
-            return self.observation_error(400, str(error))
-        except FileNotFoundError:
-            return self.observation_error(404, '尚无观测配置文件')
-        except OSError as error:
-            return self.observation_error(503, f'配置文件读写失败：{error}')
-        return self.send_json(200, json.dumps(profile).encode())
-
-    def handle_aim_profiles(self, operation=None):
-        if self.simulation is None:
-            return self.observation_error(503, '当前服务仅接收遥测')
-        try:
-            profile = (self.aim_profiles.describe(self.simulation) if operation is None
-                       else self.aim_profiles.update(operation, self.simulation))
-        except (ValueError, OverflowError) as error:
-            return self.observation_error(400, str(error))
-        except FileNotFoundError as error:
-            return self.observation_error(404, f'后端参数文件不存在：{Path(error.filename).name}')
-        except (OSError, RuntimeError) as error:
-            return self.observation_error(503, f'后端参数操作失败：{error}')
-        return self.send_json(200, json.dumps(profile).encode())
+        except Exception as error:
+            self.error(500, str(error))
 
     def do_POST(self):
-        path = urlsplit(self.path).path
-        if path == "/api/observation/settings":
-            return self.observation_error(405, "仿真选项仅在会话内应用")
-        edit_live = path == '/api/observation/profile/live'
-        edit_aim = path == '/api/observation/profile/aim'
-        if path != "/api/observation/session" and not (edit_live or edit_aim):
-            return self.send_error(404)
-        if not edit_live and self.simulation is None:
-            return self.observation_error(503, "当前服务仅接收遥测")
-        if self.headers.get_content_type() != "application/json":
-            return self.observation_error(415, "请求需要 JSON 参数")
+        url = urlsplit(self.path)
+        path = url.path
         try:
-            size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 4096:
-                raise ValueError("请求长度超出范围")
-            payload = json.loads(self.rfile.read(size))
-            if edit_live:
-                if not isinstance(payload, dict):
-                    raise ValueError('观测配置操作格式有误')
-                return self.handle_live_profile(payload)
-            if edit_aim:
-                if not isinstance(payload, dict):
-                    raise ValueError('后端参数操作格式有误')
-                return self.handle_aim_profiles(payload)
-            data = drive_command(payload)
+            if path.startswith('/api/sim/'):
+                return self.handle_sim_post(path[9:])
+            if path.startswith('/api/live/'):
+                return self.handle_live_post(path[10:])
+            if path.startswith('/api/params/'):
+                return self.handle_params_post(path[12:])
+            if path == '/api/calibration/add':
+                return self.handle_calibration_add()
+            if path == '/api/calibration/calibrate':
+                result = self.calibration.calibrate()
+                return self.send_json(200, result)
+            if path == '/api/calibration/handeye':
+                payload = self.read_body()
+                return self.send_json(200, self.calibration.solve_handeye(
+                    payload['camera_matrix'], payload['distort_coeffs'], payload['R_gimbal2imubody']))
+            if path == '/api/calibration/write':
+                payload = self.read_body()
+                profile = self._profile_for(payload.get('source', 'car'))
+                profile.write_keys(payload['values'])
+                return self.send_json(200, {})
+            if path == '/api/system/action':
+                payload = self.read_body()
+                sys_run(payload.get('action'))
+                return self.send_json(200, {})
+            return self.error(404, '不存在的接口')
         except (ValueError, OverflowError) as error:
-            return self.observation_error(400, str(error))
+            self.error(400, str(error))
+        except FileNotFoundError as error:
+            self.error(404, f'文件不存在：{Path(error.filename).name}')
+        except RuntimeError as error:
+            self.error(503, str(error))
+        except Exception as error:
+            self.error(500, str(error))
+
+    # ---- 仿真 ----
+    def handle_sim_get(self, endpoint, url):
+        if self.simulation is None:
+            return self.error(503, '仿真服务未启动')
+        if endpoint == 'session':
+            query = parse_qs(url.query, max_num_fields=2)
+            epoch = int(query.get('epoch', [-1])[0])
+            since = int(query.get('since', [-1])[0])
+            return self.send_json(200, self.simulation.snapshot(epoch, since))
+        if endpoint == 'settings':
+            return self.send_json(200, {'fields': list(load_defaults().keys()),
+                                        'defaults': load_defaults(), 'current': self.simulation.settings})
+        return self.error(404, '不存在的仿真接口')
+
+    def handle_sim_post(self, endpoint):
+        if self.simulation is None:
+            return self.error(503, '仿真服务未启动')
+        if endpoint == 'session':
+            payload = self.read_body()
+            epoch = self.simulation.update(drive_command(payload))
+            return self.send_json(200, {'epoch': epoch})
+        return self.error(404, '不存在的仿真接口')
+
+    # ---- 实车 ----
+    def handle_live_get(self, endpoint, url):
+        if self.live is None:
+            return self.error(503, '实车链路未启动')
+        if endpoint == 'telemetry':
+            query = parse_qs(url.query, max_num_fields=2)
+            epoch = int(query.get('epoch', [-1])[0])
+            since = int(query.get('since', [-1])[0])
+            return self.send_json(200, self.live.snapshot(epoch, since))
+        if endpoint == 'image':
+            result = self.live.latest_image()
+            if result is None:
+                return self.error(404, '暂无画面')
+            t, jpeg, scale = result
+            return self.send_binary('image/jpeg', jpeg)
+        return self.error(404, '不存在的实车接口')
+
+    def handle_live_post(self, endpoint):
+        if self.live is None:
+            return self.error(503, '实车链路未启动')
+        if endpoint == 'cmd':
+            payload = self.read_body()
+            ack = self.live.send(payload)
+            return self.send_json(200, ack or {})
+        if endpoint == 'capture':
+            result = self.live.capture()
+            return self.send_binary('image/png', result['png'])
+        if endpoint == 'enemy-color':
+            payload = self.read_body()
+            self.live.remember('enemy_color', {'cmd': 'enemy_color', **payload})
+            return self.send_json(200, {})
+        if endpoint == 'config':
+            payload = self.read_body()
+            before = self.car_profile.current('backend').copy()
+            self.car_profile.select(payload['path'])
+            after = self.car_profile.current('backend')
+            rebuild = needs_tracker_rebuild(before, after)
+            self.live.remember('config', {'cmd': 'config', 'path': str(resolve(payload['path'])), 'rebuild': rebuild})
+            return self.send_json(200, {'rebuild': rebuild})
+        return self.error(404, '不存在的实车接口')
+
+    # ---- 参数 ----
+    def _profile_for(self, source):
+        if source == 'sim':
+            return self.sim_profile
+        return self.car_profile
+
+    def handle_params_get(self, endpoint):
+        parts = endpoint.split('/', 1)
+        source, section = parts[0], (parts[1] if len(parts) > 1 else None)
+        profile = self._profile_for(source)
+        if section is None:
+            return self.send_json(200, {'configs': list_configs(), 'default': read_default(),
+                                        'path': str(profile.path), 'models': model_choices()})
+        return self.send_json(200, profile.describe(section))
+
+    def handle_params_post(self, endpoint):
+        parts = endpoint.split('/', 1)
+        source, section = parts[0], (parts[1] if len(parts) > 1 else None)
+        profile = self._profile_for(source)
+        payload = self.read_body()
+        action = payload.get('action')
+        if section is None:
+            if action == 'select':
+                profile.select(payload['path'])
+                if source == 'sim' and self.simulation:
+                    self.simulation.profile = profile
+                    self.simulation.reconfigure(True)
+                return self.send_json(200, {})
+            if action == 'set-default':
+                profile.set_default()
+                return self.send_json(200, {})
+            return self.error(400, '未知操作')
+        if action == 'apply':
+            before = profile.current(section)
+            new_values, _ = profile.apply(section, payload['values'])
+            after = new_values
+            if source == 'sim' and self.simulation:
+                rebuild = needs_tracker_rebuild(before, after)
+                self.simulation.reconfigure(rebuild)
+            elif source == 'car' and self.live:
+                rebuild = needs_tracker_rebuild(before, after)
+                self.live.remember('config', {'cmd': 'config', 'path': str(profile.write_merged()),
+                                              'rebuild': rebuild})
+            return self.send_json(200, profile.describe(section))
+        if action == 'save':
+            profile.save(section)
+            return self.send_json(200, profile.describe(section))
+        if action == 'reload':
+            profile.apply(section, profile.file_values(section))
+            return self.send_json(200, profile.describe(section))
+        return self.error(400, '未知操作')
+
+    # ---- 标定 ----
+    def handle_calibration_add(self):
+        length = int(self.headers.get('Content-Length', '0'))
+        if not 0 < length <= 50 * 1024 * 1024:
+            raise ValueError('图像大小超出范围（最大 50 MB）')
+        q_header = self.headers.get('X-Quaternion', '')
         try:
-            epoch = self.simulation.update(data)
-            self.send_json(200, json.dumps({"epoch": epoch}).encode())
-        except ValueError as error:
-            return self.observation_error(400, str(error))
-        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
-            self.log_error("observation: %s", error)
-            self.observation_error(503, "仿真后端当前不可用")
+            q_wxyz = [float(value) for value in q_header.split(',')]
+            if len(q_wxyz) != 4:
+                raise ValueError
+        except ValueError:
+            raise ValueError('X-Quaternion 须为 w,x,y,z 四个浮点数') from None
+        png = self.rfile.read(length)
+        result, preview = self.calibration.add(png, q_wxyz)
+        self.send_response(200)
+        self.send_header('Content-Type', 'image/jpeg')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Result', json.dumps(result, ensure_ascii=False))
+        self.send_header('Content-Length', len(preview))
+        self.end_headers()
+        self.wfile.write(preview)
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=8766)
-    parser.add_argument('--profile-dir', type=Path, default=DEFAULTS.parent, help='实车观测配置目录')
-    parser.add_argument('--aim-profile', type=Path, default=SIM_PROFILE,
-                        help='仿真火控参数文件（车端自瞄参数 + 虚拟云台）')
-    parser.add_argument("--telemetry-port", type=int)
+    parser = argparse.ArgumentParser(description='sp_cdc 网页调试台')
+    parser.add_argument('--port', type=int, default=8766)
+    parser.add_argument('--sim-config', default='configs/sim.yaml', help='仿真用车端配置文件')
+    parser.add_argument('--car-config', default=None, help='实车参数初始配置文件（默认取 configs/default_config）')
+    parser.add_argument('--sim-settings', default='configs/sim_settings.yaml', help='仿真环境参数文件')
+    parser.add_argument('--car-port', type=int, default=9871, help='车端 DebugLink 端口（127.0.0.1）')
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--telemetry-only", action="store_true", help="只读接收遥测，不加载仿真或 EKF 进程")
-    parser.add_argument("--telemetry-bind", default="127.0.0.1")
+    modes.add_argument('--sim-only', action='store_true', help='只启仿真，不连车端')
+    modes.add_argument('--car-only', action='store_true', help='只连车端，不启仿真')
     options = parser.parse_args()
-    if options.telemetry_only and not options.telemetry_port:
-        parser.error("--telemetry-only 需要 --telemetry-port")
-    defaults = None
-    telemetry = simulation = backend = live_profile = aim_profiles = None
+
+    simulation = live_link = backend = sim_profile = car_profile = None
+    calibration = Calibration()
+
     try:
-        if not options.telemetry_only:
-            aim_profiles = SimAimProfile(options.aim_profile.absolute())
-            defaults = load_defaults(aim_profiles.path)
-            backend = AimBackend(BUILD / "aim_backend", SENTRY)
-            initial = aim_profiles.initial
-            simulation = Simulation(FlatWorld(), defaults, {key: value for key, value in initial.items() if key not in RIG_FIELDS}, backend)
-        if options.telemetry_port:
-            live_profile = LiveProfile(options.profile_dir.absolute())
-            telemetry = Telemetry((options.telemetry_bind, options.telemetry_port))
-        handler = partial(Handler, defaults=defaults, live_profile=live_profile, aim_profiles=aim_profiles,
-                          simulation=simulation, telemetry=telemetry)
-        with ThreadingHTTPServer(("127.0.0.1", options.port), handler) as server:
-            print(f'自瞄后端 http://127.0.0.1:{server.server_port}/', flush=True)
+        car_config = options.car_config or read_default()
+        car_profile = Profile(car_config)
+        if not options.car_only:
+            sim_profile = Profile(options.sim_config)
+            settings = load_defaults(options.sim_settings)
+            backend = AimBackend(BUILD / 'aim_backend')
+            simulation = Simulation(FlatWorld(), settings, sim_profile, backend)
+        if not options.sim_only:
+            live_link = LiveLink(options.car_port)
+        handler = partial(Handler, simulation=simulation, live=live_link,
+                          sim_profile=sim_profile, car_profile=car_profile, calibration=calibration)
+        with ThreadingHTTPServer(('127.0.0.1', options.port), handler) as server:
+            print(f'调试台 http://127.0.0.1:{server.server_port}/', flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass
     except OSError as error:
         if error.errno != errno.EADDRINUSE:
             raise
-        raise SystemExit(f'端口 {options.port} 已被占用：用 `ss -ltnp | grep :{options.port}` 查看占用进程，'
-                         f'停止旧服务或用 --port 换端口') from None
+        raise SystemExit(f'端口 {options.port} 已被占用：用 `ss -ltnp | grep :{options.port}` 查看') from None
     finally:
-        if telemetry:
-            telemetry.socket.close()
         if simulation:
             simulation.close()
         elif backend:

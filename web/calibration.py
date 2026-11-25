@@ -1,0 +1,145 @@
+"""网页标定：棋盘格内参标定与相机—云台手眼标定（替代原 calibration/ 目录下的命令行工具）。
+
+抓拍的原图和四元数存到 records/calibration/<时刻>/，便于复核；标定结果由网页一键写入所选配置文件。
+手眼标定沿用原 calibrate_handeye.cpp 的做法：云台在世界系的姿态来自 IMU 四元数，
+标定板相对相机来自 PnP，cv2.calibrateHandEye 解出 R/t_camera2gimbal。
+"""
+import math
+import threading
+import time
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+RECORDS = ROOT / 'records' / 'calibration'
+CRITERIA = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01)
+
+
+def quaternion_matrix(w, x, y, z):
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+                     [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+                     [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
+
+
+def euler_yxz_deg(matrix):
+    """R = Ry(yaw)·Rx(pitch)·Rz(roll)，光学系 x 右 y 下 z 前（与 calibrate_handeye.cpp 的 eulers(R, 1, 0, 2) 同轴序）。"""
+    pitch = math.asin(max(-1.0, min(1.0, -matrix[1, 2])))
+    yaw = math.atan2(matrix[0, 2], matrix[2, 2])
+    roll = math.atan2(matrix[1, 0], matrix[1, 1])
+    return [math.degrees(value) for value in (yaw, pitch, roll)]
+
+
+class Calibration:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pattern = {'cols': 8, 'rows': 11, 'square_mm': 30.0}
+        self.reset()
+
+    def reset(self):
+        self.directory = None
+        self.views = []  # {index, ok, corners, q_wxyz, size}
+        self.intrinsics = None
+        self.handeye = None
+
+    def describe(self):
+        with self.lock:
+            return {'pattern': self.pattern, 'directory': self.directory and str(self.directory.relative_to(ROOT)),
+                    'views': [{'index': view['index'], 'ok': view['ok'], 'error_px': view.get('error_px')}
+                              for view in self.views],
+                    'intrinsics': self.intrinsics, 'handeye': self.handeye}
+
+    def set_pattern(self, values):
+        if (not isinstance(values, dict) or values.keys() != {'cols', 'rows', 'square_mm'}
+                or not all(type(values[key]) is int and 2 <= values[key] <= 40 for key in ('cols', 'rows'))
+                or type(values['square_mm']) not in (int, float) or not 1 <= values['square_mm'] <= 500):
+            raise ValueError('棋盘格须为 2~40 的内角点列数、行数和 1~500 mm 的方格边长')
+        with self.lock:
+            if values != self.pattern:
+                self.pattern = dict(values)
+                self.reset()
+
+    def object_points(self):
+        cols, rows, square = self.pattern['cols'], self.pattern['rows'], self.pattern['square_mm'] / 1000
+        grid = np.zeros((rows * cols, 3), np.float32)
+        grid[:, :2] = np.mgrid[0:cols, 0:rows].T.reshape(-1, 2) * square
+        return grid
+
+    def add(self, png, q_wxyz):
+        """加入一张抓拍；返回带角点标注的 JPEG 预览。"""
+        image = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+        if image is None:
+            raise ValueError('抓拍图像无法解码')
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        with self.lock:
+            size = (self.pattern['cols'], self.pattern['rows'])
+            ok, corners = cv2.findChessboardCorners(
+                gray, size, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE | cv2.CALIB_CB_FAST_CHECK)
+            if ok:
+                corners = cv2.cornerSubPix(gray, corners, (5, 5), (-1, -1), CRITERIA)
+            if self.directory is None:
+                self.directory = RECORDS / time.strftime('%Y%m%d_%H%M%S')
+                self.directory.mkdir(parents=True, exist_ok=True)
+            index = len(self.views) + 1
+            (self.directory / f'{index}.png').write_bytes(png)
+            (self.directory / f'{index}.txt').write_text(' '.join(map(str, q_wxyz)) + '\n', encoding='utf-8')
+            self.views.append({'index': index, 'ok': bool(ok), 'corners': corners if ok else None,
+                               'q_wxyz': q_wxyz, 'size': (image.shape[1], image.shape[0])})
+            preview = image.copy()
+            cv2.drawChessboardCorners(preview, size, corners if ok else np.empty((0, 1, 2), np.float32), ok)
+            preview = cv2.resize(preview, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+            return {'index': index, 'ok': bool(ok)}, cv2.imencode('.jpg', preview, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+
+    def remove(self, index):
+        with self.lock:
+            self.views = [view for view in self.views if view['index'] != index]
+
+    def calibrate(self):
+        with self.lock:
+            views = [view for view in self.views if view['ok']]
+            if len(views) < 6:
+                raise ValueError(f'有效抓拍 {len(views)} 张，至少需要 6 张（建议 15 张以上，覆盖画面四角和不同倾角）')
+            sizes = {view['size'] for view in views}
+            if len(sizes) != 1:
+                raise ValueError('抓拍分辨率不一致，请清空后重新抓拍')
+            size = sizes.pop()
+            objects = [self.object_points()] * len(views)
+            rms, matrix, distortion, rvecs, tvecs = cv2.calibrateCamera(
+                objects, [view['corners'] for view in views], size, None, None)
+            for view, rvec, tvec in zip(views, rvecs, tvecs):
+                projected, _ = cv2.projectPoints(self.object_points(), rvec, tvec, matrix, distortion)
+                view['error_px'] = float(np.sqrt(np.mean(np.sum((projected - view['corners']) ** 2, axis=2))))
+            self.intrinsics = {'rms_px': float(rms), 'views': len(views), 'image_size': list(size),
+                               'camera_matrix': matrix.flatten().tolist(),
+                               'distort_coeffs': distortion.flatten()[:5].tolist()}
+            return self.intrinsics
+
+    def solve_handeye(self, camera_matrix, distort_coeffs, r_gimbal2imubody):
+        """用给定内参解手眼外参；camera_matrix 等为车端 yaml 格式（行优先列表）。"""
+        with self.lock:
+            views = [view for view in self.views if view['ok']]
+            if len(views) < 3:
+                raise ValueError('手眼标定至少需要 3 张有效抓拍，且云台姿态要有明显的偏航和俯仰变化')
+            matrix = np.array(camera_matrix, float).reshape(3, 3)
+            distortion = np.array(distort_coeffs, float)
+            r_g2i = np.array(r_gimbal2imubody, float).reshape(3, 3)
+            rotations, translations, rvecs, tvecs = [], [], [], []
+            for view in views:
+                r_imu = quaternion_matrix(*view['q_wxyz'])
+                rotations.append(r_g2i.T @ r_imu @ r_g2i)  # 云台→世界（与 Solver::set_R_gimbal2world 相同）
+                translations.append(np.zeros((3, 1)))
+                ok, rvec, tvec = cv2.solvePnP(self.object_points(), view['corners'], matrix, distortion,
+                                              flags=cv2.SOLVEPNP_IPPE)
+                if not ok:
+                    raise ValueError(f'第 {view["index"]} 张 PnP 失败')
+                rvecs.append(rvec)
+                tvecs.append(tvec)
+            rotation, translation = cv2.calibrateHandEye(rotations, translations, rvecs, tvecs)
+            # 相机相对理想安装（光轴沿云台前向）的偏角，便于人工核对
+            ideal = np.array([[0, -1, 0], [0, 0, -1], [1, 0, 0]], float)
+            yaw, pitch, roll = euler_yxz_deg(ideal @ rotation)
+            self.handeye = {'views': len(views), 'R_camera2gimbal': rotation.flatten().tolist(),
+                            't_camera2gimbal': translation.flatten().tolist(),
+                            'offset_deg': {'yaw': yaw, 'pitch': pitch, 'roll': roll}}
+            return self.handeye

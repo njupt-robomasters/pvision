@@ -1,0 +1,61 @@
+# Web 仿真环境参数：服务启动时读取，网页修改只在当前会话生效，「保存到文件」写回本文件
+# 坐标：场地系 x 前 y 左 z 上；云台系同向，原点在云台转轴中心；角度 pitch 向下为正
+
+# ---- 快捷台：目标车辆 ----
+manual_m_s: 2.0  # 手动满杆平移速度，m/s，沿场地 X/Y 轴
+manual_rad_s: 3.0  # Q/E 或旋转按钮的车体转速，rad/s，左旋为正
+travel_m_s: 2.0  # 自动往复平移速度，m/s，沿场地 Y 轴
+travel_m: 1.4  # 自动往复的单侧行程，m
+spin_rad_s: 3.0  # 自动自旋角速度，rad/s，逆时针为正
+team_color: red  # 目标车阵营灯色，red 或 blue
+
+# ---- 快捷台：云台与下位机 ----
+rig_manual_rad_s: 0.52  # 手动摇杆满幅或按住方向键的云台转速，rad/s
+bullet_speed_m_s: 23.0  # 下位机上报给视觉的弹速，m/s；车端按 bullet_speed_min/max 判定是否有效
+fire_rate_hz: 10.0  # 开火指令有效且已批准时的拨弹频率，发/s
+
+# ---- 相机 ----
+source_hz: 249.1  # 相机采样帧率，fps；MV-CS016-10UC 在 1440×1080、Bayer RG 8 下的标称最高值
+camera_width_px: 1440  # 输出宽度，px
+camera_height_px: 1080  # 输出高度，px
+camera_hfov_deg: 43.23  # 水平视场角，deg；按全幅宽度和 sentry.yaml 中 fx=1817.31 px 换算
+corner_noise_px: 0.0  # 装甲角点在图像横、纵方向的噪声标准差，px；0 表示无扰动
+
+# ---- 相机安装（真值，相对云台转轴中心）----
+camera_x_m: 0.0  # 光心沿云台前向的偏移，m；车端外参 t_camera2gimbal[0]
+camera_y_m: 0.0  # 光心沿云台左向的偏移，m
+camera_z_m: 0.0  # 光心沿云台上向的偏移，m
+camera_yaw_deg: 0.0  # 光轴相对云台前向的偏航，deg，左正
+camera_pitch_deg: 0.0  # 光轴相对云台前向的俯仰，deg，下正
+camera_roll_deg: 0.0  # 相机绕光轴的滚转，deg
+extrinsic_from_truth: true  # true：后端外参取上面的真值；false：取所选配置文件的 R/t_camera2gimbal（练习手眼标定误差）
+
+# ---- 虚拟云台（web/sim/rig_step.cpp）----
+imu_sigma_rad: 0.0  # 姿态各轴噪声标准差，rad；0 表示无扰动
+rig_delay_s: 0.08  # 自瞄指令进入云台模型前的纯延迟，s
+rig_accel_rad_s2: 12.0  # 两轴最大角加速度，rad/s²
+rig_yaw_hz: 1.2  # 偏航二阶响应固有频率，Hz；演示值，待实车阶跃辨识
+rig_yaw_damping: 0.55  # 偏航阻尼比
+rig_pitch_hz: 0.8  # 俯仰二阶响应固有频率，Hz；演示值
+rig_pitch_damping: 0.8  # 俯仰阻尼比
+
+# ---- 弹丸与发射（2027 规则：17 mm 弹丸直径 16.8 mm、质量 3.2 g，初速上限 25 m/s）----
+muzzle_speed_m_s: 0.0  # 实际出膛速度均值，m/s；0 表示等于上报弹速
+bullet_speed_sigma_m_s: 0.0  # 出膛速度标准差，m/s；0 表示无散布
+shot_spread_deg: 0.0  # 出膛方向在偏航、俯仰上各自的标准差，deg
+muzzle_yaw_bias_deg: 0.0  # 枪管相对云台的固定偏航偏差，deg，左正；用于练习标定 yaw_offset
+muzzle_pitch_bias_deg: 0.0  # 枪管相对云台的固定俯仰偏差，deg，下正；用于练习标定 pitch_offset
+bullet_mass_g: 3.2  # 弹丸质量，g
+bullet_diameter_mm: 16.8  # 弹丸直径，mm
+drag_coefficient: 0.47  # 阻力系数（光滑球体约 0.47）；0 表示不计空气阻力
+air_density_kg_m3: 1.18  # 空气密度，kg/m³（约 25 °C、1 个大气压）
+
+# ---- 车体与装甲安装（制作规范 V1.0.0 表 2-7、2-8，§3.6.1）----
+body_length_m: 0.60  # 含保险杠的整车长度，m
+body_width_m: 0.58  # 含保险杠的整车宽度，m
+radius_x_m: 0.26  # 前后模块中心至车体中心的纵向距离，m
+radius_y_m: 0.24  # 左右模块中心至车体中心的横向距离，m
+offset_y_m: 0.0  # 前后模块共同向左偏移，m
+offset_x_m: 0.0  # 左右模块共同向前偏移，m
+edge_x_m: 0.23  # 前后模块下边缘离地高度，m
+edge_y_m: 0.25  # 左右模块下边缘离地高度，m

@@ -16,15 +16,44 @@ PLATE_HALF_HEIGHT = 0.0625
 # 合成检测的兵种：3 号步兵（YOLOv5 数字 id 3），小装甲
 ROBOT_NUMBER = 3
 
+def rotation(yaw, pitch, roll=0.0):
+    """Rz(yaw)·Ry(pitch)·Rx(roll)，x 前 y 左 z 上；pitch 向下为正（与云台一致）。按行返回 3×3。"""
+    cy, sy, cp, sp, cr, sr = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch), math.cos(roll), math.sin(roll)
+    return ((cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr),
+            (sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr),
+            (-sp, cp * sr, cp * cr))
+
+
+def multiply(first, second):
+    return tuple(tuple(sum(first[row][k] * second[k][column] for k in range(3)) for column in range(3)) for row in range(3))
+
+
+def mount_rotation(settings):
+    """相机相对云台的安装旋转（相机前/左/上轴在云台系中的方向，按列）。"""
+    return rotation(*(math.radians(settings[key]) for key in ('camera_yaw_deg', 'camera_pitch_deg', 'camera_roll_deg')))
+
+
 def camera_model(settings, pose=(0.0, 0.0)):
-    yaw, pitch = pose
-    cy, sy = math.cos(yaw), math.sin(yaw)
-    cp, sp = math.cos(pitch), math.sin(pitch)
+    """相机位姿：云台转轴中心离地 CAMERA_HEIGHT，相机光心按安装偏移 t（云台系，m）和安装旋转放置。"""
+    gimbal = rotation(*pose)
+    axes = multiply(gimbal, mount_rotation(settings))
+    offset = [settings['camera_x_m'], settings['camera_y_m'], settings['camera_z_m']]
+    position = [sum(gimbal[row][k] * offset[k] for k in range(3)) for row in range(3)]
+    position[2] += CAMERA_HEIGHT
     width, height = settings['camera_width_px'], settings['camera_height_px']
     hfov = settings['camera_hfov_deg']
     focal = width / (2 * math.tan(math.radians(hfov) / 2))
-    return {'width': width, 'height': height, 'focal': focal, 'z': CAMERA_HEIGHT, 'hfov_deg': hfov,
-            'basis': ((cy * cp, sy * cp, -sp), (-sy, cy, 0), (cy * sp, sy * sp, cp))}
+    # basis：相机前、左、上轴在场地系中的方向（axes 的三列）
+    basis = tuple(tuple(axes[row][column] for row in range(3)) for column in range(3))
+    return {'width': width, 'height': height, 'focal': focal, 'z': CAMERA_HEIGHT, 'position': position,
+            'hfov_deg': hfov, 'basis': basis}
+
+
+def camera2gimbal(settings):
+    """车端外参格式：R_camera2gimbal（光学系 x 右 y 下 z 前 → 云台系，行优先）与 t_camera2gimbal（m）。"""
+    ideal = ((0, 0, 1), (-1, 0, 0), (0, -1, 0))
+    rotated = multiply(mount_rotation(settings), ideal)
+    return [value for row in rotated for value in row], [settings['camera_x_m'], settings['camera_y_m'], settings['camera_z_m']]
 
 
 def dot(first, second):
@@ -133,7 +162,7 @@ def plate_pixels(pose, camera, settings):
     Corners follow the detector order: top-left, top-right, bottom-right, bottom-left in the image.
     """
     detected = []
-    origin = (0.0, 0.0, camera['z'])
+    origin = camera['position']
     for plate in plate_frames(pose, settings):
         center, tangent, up, normal = plate['center'], plate['tangent'], plate['up'], plate['normal']
         if dot(normal, [center[axis] - origin[axis] for axis in range(3)]) >= 0:
@@ -156,7 +185,7 @@ def plate_pixels(pose, camera, settings):
 
 
 def plate_hit(start, end, plates):
-    """Return the id of the first plate whose strike face the segment crosses from the front."""
+    """返回线段从正面穿过的第一块板：(板号, 板面横向 m 左正, 板面纵向 m 上正)；未命中返回 None。"""
     best = None
     for plate in plates:
         center, normal = plate['center'], plate['normal']
@@ -168,5 +197,5 @@ def plate_hit(start, end, plates):
         point = [start[axis] + fraction * (end[axis] - start[axis]) - center[axis] for axis in range(3)]
         if (abs(dot(point, plate['tangent'])) <= PLATE_HALF_WIDTH
                 and abs(dot(point, plate['up'])) <= PLATE_HALF_HEIGHT and (best is None or fraction < best[0])):
-            best = (fraction, plate['id'])
-    return None if best is None else best[1]
+            best = (fraction, plate['id'], dot(point, plate['tangent']), dot(point, plate['up']))
+    return None if best is None else best[1:]
