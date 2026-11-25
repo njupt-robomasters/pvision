@@ -37,7 +37,7 @@ cmd_install_deps() {
     echo "[install-deps] 安装系统依赖..."
     sudo apt-get update -qq
     sudo apt-get install -y \
-        build-essential cmake git ccache mold \
+        build-essential cmake git ccache mold ninja-build \
         libopencv-dev libfmt-dev libeigen3-dev \
         libspdlog-dev libyaml-cpp-dev nlohmann-json3-dev \
         libceres-dev libusb-1.0-0-dev screen \
@@ -72,8 +72,16 @@ cmd_install_deps() {
 cmd_build() {
     echo "[build] 编译 C++ 目标..."
     mkdir -p "$BUILD"
+    # 切换到 Ninja 时旧的 Makefile build 目录需要清理
+    if [[ -f "$BUILD/Makefile" && ! -f "$BUILD/build.ninja" ]]; then
+        echo "[build] 检测到旧 Makefile 构建目录，清理后切换到 Ninja..."
+        rm -rf "$BUILD"
+        mkdir -p "$BUILD"
+    fi
     cmake -S "$ROOT" -B "$BUILD" \
-        ${OpenVINO_DIR:+-DOpenVINO_DIR="$OpenVINO_DIR"} -DCMAKE_BUILD_TYPE=Release
+        ${OpenVINO_DIR:+-DOpenVINO_DIR="$OpenVINO_DIR"} \
+        -DCMAKE_BUILD_TYPE=Release \
+        -G Ninja
     cmake --build "$BUILD" -j"$(nproc)" --target pvision
     echo "[build] 构建 Web 仿真..."
     python3 "$ROOT/web/build.py"
