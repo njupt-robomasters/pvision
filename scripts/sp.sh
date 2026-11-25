@@ -40,7 +40,7 @@ cmd_build() {
     echo "[build] 编译 C++ 目标..."
     mkdir -p "$BUILD"
     cmake -S "$ROOT" -B "$BUILD" \
-        ${OpenVINO_DIR:+-DOpenVINO_DIR="$OpenVINO_DIR"} -DCMAKE_BUILD_TYPE=Release -q
+        ${OpenVINO_DIR:+-DOpenVINO_DIR="$OpenVINO_DIR"} -DCMAKE_BUILD_TYPE=Release
     cmake --build "$BUILD" -j"$(nproc)" --target sentry_minipc
     echo "[build] 构建 Web 仿真..."
     python3 "$ROOT/web/build.py"
