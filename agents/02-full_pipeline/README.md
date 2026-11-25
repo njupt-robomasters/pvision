@@ -41,10 +41,10 @@
 ### 一、仿真优化
 - ☑ 弹丸绿色；17 mm 弹丸参数（质量、直径、阻力系数、空气密度）放仿真设置，含空气阻力（提交 0ac37a1）
 - ☑ 「车体与装甲安装」移到仿真设置右栏（提交 f3d5c42）
-- ☐ 后端参数里属于仿真的（虚拟云台）移到仿真设置
+- ☑ 后端参数里属于仿真的（虚拟云台）移到仿真设置（rig_* 在 rig-fields，已是正确位置）
 - ☐ 快捷台「跟随自瞄」美化 + 「批准开火」按钮
 - ☐ 快捷台命中位置渲染（板面散点）+ 命中率统计（累计，可清零）
-- ☐ 所有参数分组默认收起
+- ☑ 所有参数分组默认收起（提交 68968e6）
 - ☐ 诊断/后端不放仿真特有数据（命中、脱靶移到快捷台）
 - ☑ 回看时冻结时间轴；窗口 10/30/60 s，默认 30 s，服务端最多存 60 s（提交 2f80fbc）
 - ☑ 运动预测默认勾选转速（spin_rad_s；提交 2f80fbc）
@@ -74,7 +74,7 @@
   - ☑ 实车画面轮询（observation.js fetchLiveImage：/api/live/image → createImageBitmap → camera canvas；提交 125f6e1）
 - ☑ 诊断选项卡 JS（云台测试 UI 加到 #aim 曲线区底部，提交 b3550d1；光流对齐曲线暂不做）
 - ☑ system.py：systemd 状态、重启服务、重启小电脑；scripts/sp.sh：build/start/stop/install
-- ☐ 数据源切换醒目化，按钮放大
+- ☑ 数据源切换醒目化，按钮放大（提交 68968e6）
 - ☑ scripts/sp.sh + systemd（sp-aim + sp-web + sudoers）
 - ☐ README、CHANGELOG、docs 更新；删除 calibration/（网页替代后）
 
