@@ -6,6 +6,8 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
@@ -39,6 +41,22 @@ def service(*extra):
 
 
 class RigTest(unittest.TestCase):
+    def test_rotation_replay_has_observation_prior_and_truth(self):
+        with tempfile.TemporaryDirectory() as directory, service('--profile-dir', directory) as query:
+            query('session', {'action': 'mode', 'mode': 'auto', 'translate': False, 'rotate': True})
+            query('session', {'action': 'start'})
+            time.sleep(.8)
+            query('session', {'action': 'pause'})
+            replay = query('session')
+            self.assertFalse(replay['rig_follow'])
+            samples = replay['frames']
+            self.assertGreater(samples[-1]['time'], .4)
+            self.assertNotEqual(samples[-1]['truth'][3], samples[0]['truth'][3])
+            valid = [frame for frame in samples if frame['detections'] and frame['prediction'] is not None
+                     and math.isfinite(frame['prediction']['spin_rad_s'])]
+            self.assertTrue(valid)
+            print(f'关闭跟随的旋转回放：{len(samples)} 帧，{len(valid)} 帧同时含观测、转速预测和场景真值。')
+
     def test_physical_response(self):
         def at(limit, delay, time):
             rig = VirtualRig(); rig.command(.5, -.3, delay)
@@ -76,12 +94,17 @@ class RigTest(unittest.TestCase):
         valid = {'timestamp_s': 2, 'q_wxyz': [1, 0, 0, 0]}
         self.assertEqual(Telemetry.observation({'imu': valid})['rig']['imu'], valid)
         self.assertIsNone(Telemetry.observation({'imu': {**valid, 'q_wxyz': [2, 0, 0, 0]}})['rig'])
+        command = {'cmd_yaw_deg': 13, 'cmd_pitch_deg': None, 'is_detect': True}
+        self.assertEqual(Telemetry.observation(command)['rig'], {'setpoint_rad': [math.radians(13), None]})
+        self.assertIsNone(Telemetry.observation({**command, 'is_detect': False})['rig'])
 
     def test_restart_and_read_only(self):
         vehicle = ROOT / 'configs' / 'sentry.yaml'
         before = vehicle.read_bytes()
         defaults = load_defaults()
-        with service() as query:
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        args = ['--profile-dir', directory]
+        with service(*args) as query:
             values = {**defaults, 'camera_width_px': 960, 'camera_height_px': 540, 'team_color': 'blue'}
             query('session', {'action': 'settings', 'values': values})
             self.assertEqual(query('settings')['current'], values)
@@ -91,14 +114,30 @@ class RigTest(unittest.TestCase):
                 with self.assertRaises(HTTPError) as error:
                     query(endpoint, payload)
                 self.assertEqual(error.exception.code, expected)
-        with service() as query:
+        with service(*args) as query:
             self.assertEqual(query('settings')['current'], defaults)
-            self.assertNotIn('path', query('settings'))
+            self.assertEqual(Path(query('settings')['path']).parent, Path(directory))
             frame = query('session')['frames'][0]
             self.assertEqual(frame['camera']['width'], defaults['camera_width_px'])
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
             udp.bind(('127.0.0.1', 0)); port = udp.getsockname()[1]
-        with service('--telemetry-only', '--telemetry-port', str(port)) as query:
+        combined = [*args, '--telemetry-port', str(port)]
+        legacy = Path(directory) / 'observation_sim.local.yaml'
+        legacy.write_text('camera_width_px: 640\nmanual_rad_s: 4.0\n', encoding='utf-8')
+        with service(*combined) as query:
+            self.assertEqual(query('settings')['current']['camera_width_px'], 640)
+            self.assertEqual(query('settings')['current']['manual_turn_rad_s'], 4)
+            self.assertEqual(query('settings')['origin'], str(legacy))
+            self.assertEqual(query('profile/sim', values)['saved'], values)
+            self.assertEqual(query('profile/live', {'window_s': 5})['saved'], {'window_s': 5})
+            with self.assertRaises(HTTPError) as invalid:
+                query('profile/live', values)
+            self.assertEqual(invalid.exception.code, 400)
+        with service(*combined) as query:
+            self.assertEqual(query('settings')['current'], values)
+            self.assertEqual(query('profile/live')['saved'], {'window_s': 5})
+            self.assertNotEqual(query('settings')['path'], query('profile/live')['path'])
+        with service('--telemetry-only', *combined) as query:
             self.assertFalse(query('sources')['simulation'])
             with self.assertRaises(HTTPError) as error:
                 query('session', {'action': 'start'})

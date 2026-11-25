@@ -120,7 +120,7 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
     clock.textContent = frame ? `${hoverX !== null ? '悬停' : reviewing ? '回看' : '实时'} · ${frame.time.toFixed(3)} s` : '暂无样本';
     for (const spec of active) {
       const value = spec.read(frame);
-      values.get(spec.key).textContent = `${spec.label} ${Number.isFinite(value) ? value.toFixed(spec.digits ?? 3) + (spec.unit === '°' ? '' : ' ') + spec.unit : '—'}`;
+      values.get(spec.key).textContent = `${spec.label} ${Number.isFinite(value) ? value.toFixed(spec.digits ?? 3) + (spec.unit === '°' ? '' : ' ') + spec.unit : spec.missing ?? '—'}`;
     }
   }
   canvas.onpointermove = event => { if (event.pointerType !== 'touch') { hoverX = event.clientX; render(); } };

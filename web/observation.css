@@ -138,3 +138,8 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
   .console #motion { grid-column: 1 / -1; text-align: left; }
 }
 @media (max-width: 750px) { .sim-layout #settings { grid-row: 1; } }
+.axis-title { margin: 6px 16px 3px; }
+.console.floating { --console-width: min(490px, calc(100vw - 16px)); width: var(--console-width); }
+.config-path { font: 12px/1.5 Consolas, monospace; overflow-wrap: anywhere; color: var(--muted); }
+#quick-speeds { margin: 6px 12px; padding-bottom: 4px; }
+@media (max-width: 750px) { #sim-config-dock { grid-row: 1; } }

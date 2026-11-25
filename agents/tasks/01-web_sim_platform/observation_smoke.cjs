@@ -84,7 +84,7 @@ async function run() {
       await page.goto(base);
       await page.waitForFunction(() => !document.querySelector('#source').disabled);
       assert.equal(await page.inputValue('#source'), 'live');
-      assert.equal(await page.inputValue('#view-window'), '15');
+      assert.equal(await page.inputValue('#view-window'), String((await (await api('profile/live')).json()).saved.window_s));
       assert.equal(await page.locator('#show-labels').count(), 0);
       assert.equal(await page.locator('#observer-noise, .model-parameters').count(), 0);
       await page.evaluate(() => {
@@ -97,6 +97,7 @@ async function run() {
         };
       });
       await page.selectOption('#source', 'sim');
+      assert.equal(await page.inputValue('#view-window'), '15');
       await page.getByText("仿真已暂停").waitFor();
       assert.equal(await page.textContent('#model-state'), '装甲角点 · C++ EKF');
       const expectedLabels = paused.frames.at(-1).detections.map(({id}) => `A${id + 1}`).sort();
@@ -132,18 +133,26 @@ async function run() {
       await page.locator("#motion").filter({ hasText: /0\.00 m\/s · 0\.0/ }).waitFor();
       const speed = page.locator('[name="manual_m_s"]');
       await page.click('#speed-settings summary');
+      await page.click('#quick-speeds summary');
+      await page.fill('[data-mirror="manual_rad_s"]', '4');
+      assert.equal(await page.inputValue('[name="manual_rad_s"]'), '4');
+      await page.click('#quick-apply');
+      await page.getByText('已应用手动参数').waitFor();
+      assert.equal((await session()).settings.manual_rad_s, 4);
       await speed.press('ArrowUp'); assert.equal(await speed.inputValue(), '2.1');
       await speed.press('ArrowDown'); assert.equal(await speed.inputValue(), '2');
       await speed.hover(); await page.mouse.wheel(0, -100);
       await page.waitForFunction(() => document.querySelector('[name="manual_m_s"]').value === '2.1');
       assert.equal(await speed.getAttribute('max'), null);
       await speed.fill('0.75');
+      assert.equal(await page.inputValue('[data-mirror="manual_m_s"]'), '0.75');
       await page.click('#apply');
       await page.getByText('已应用到当前会话', {exact: true}).waitFor();
       await page.keyboard.down('KeyW');
       await page.locator('#motion').filter({ hasText: /0\.75 m\/s/ }).waitFor();
       await page.keyboard.up('KeyW');
-      await page.locator("#mode").selectOption("auto");
+      await page.click('#auto-settings summary');
+      await page.locator('#mode').check();
       await page.locator("#motion").filter({ hasText: /3\.00 rad\/s/ }).waitFor();
       await page.locator("#translate").uncheck();
       await page.locator("#motion").filter({ hasText: /0\.00 m\/s · 3\.00/ }).waitFor();
@@ -181,7 +190,10 @@ async function run() {
       await page.click('#orbit-focus');
       assert.notEqual(await image('#arena'), arenaBefore);
       await page.click('#orbit-reset');
-      await page.getByRole("button", { name: "视角右转" }).click();
+      assert.equal(await page.locator('#orbit-left, #orbit-right').count(), 0);
+      const arena = await page.locator('#arena').boundingBox();
+      await page.mouse.move(arena.x + 100, arena.y + 70);
+      await page.mouse.down(); await page.mouse.move(arena.x + 125, arena.y + 70); await page.mouse.up();
       assert.notEqual(await image("#arena"), arenaBefore);
       assert.equal(await image("#camera"), cameraBefore, '旋转场地视角后，相机的回看画面保持不变');
       await page.click("#orbit-reset");
@@ -273,8 +285,11 @@ async function run() {
       await page.getByText('遥测未提供所选预测值').waitFor();
       await page.click('#metric [data-key="spin_rad_s"]');
       assert.match(await page.locator('#metric-value').textContent(), /转速 —/);
-      sendTelemetry({armor_num: 2, prediction: {y_m: -0.375, vx_m_s: -3, vy_m_s: 4, spin_rad_s: -1.2}, x: 1, y: 0, z: .3, a: 90, r: .25, l: .04, h: .03});
+      sendTelemetry({armor_num: 2, is_detect: true, cmd_yaw_deg: 10, cmd_pitch_deg: -3, imu_yaw: 7,
+        prediction: {y_m: -0.375, vx_m_s: -3, vy_m_s: 4, spin_rad_s: -1.2}, x: 1, y: 0, z: .3, a: 90, r: .25, l: .04, h: .03});
       await page.locator('#metric-value').filter({hasText: /-1\.200 rad\/s/}).waitFor();
+      assert.match(await page.textContent('#rig-readings'), /设定值 10\.00°实际反馈 7\.00°/);
+      assert.match(await page.textContent('#pitch-readings'), /设定值 -3\.00°实际反馈 无数据/);
       await showOverview();
       assert.equal(await page.locator('#heading').textContent(), '1.571');
       await page.click('#metric [data-key="planar_m_s"]');

@@ -31,11 +31,17 @@ const drive = createDrive(get('pad'), get('knob'), turns, canDrive);
 const palette = ['#1766a1', '#13755b', '#985113', '#8240a0', '#ae4051', '#586099', '#53651b'];
 const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek,
   specs: Object.entries(channels).map(([key, spec], index) => ({...spec, key, color: palette[index], initial: index === 0, read: frame => channelValue(frame, key)}))});
-const tracking = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels, visibleFrames, seek});
+const yawPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels(0), visibleFrames, seek});
+const pitchPlot = historyPlot({canvas: get('pitch-chart'), picker: get('pitch-traces'), readings: get('pitch-readings'), clock: get('pitch-time'), empty: get('pitch-empty'), specs: rigChannels(1), visibleFrames, seek});
+const clearHover = () => [prediction, yawPlot, pitchPlot].forEach(plot => plot.clearHover());
 const panel = get('quick-console');
 const place = movablePanel(panel, get('move-sim'));
 function layoutConsole() {
   const available = ready && source() === 'sim';
+  const configParent = get(panelOpen() ? 'sim-config-dock' : 'aim-config-dock');
+  if (form.parentElement !== configParent) configParent.append(form);
+  form.hidden = !available;
+  get('live-profile').hidden = source() !== 'live';
   const parent = floating ? document.body : get('console-dock');
   if (panel.parentElement !== parent) parent.append(panel);
   panel.classList.toggle('floating', floating);
@@ -53,7 +59,7 @@ function toggleConsole() {
 get('open-console').onclick = get('dock-sim').onclick = toggleConsole;
 tabs(get('workspace-tabs'), id => {
   get('page-title').textContent = get(id).textContent; drive.clear(); rigKeys.clear();
-  prediction.clearHover(); tracking.clearHover(); layoutConsole(); display();
+  clearHover(); layoutConsole(); display();
 });
 addEventListener('keydown', event => {
   if (event.key === 'Escape' && floating) { toggleConsole(); return; }
@@ -66,9 +72,10 @@ addEventListener('keyup', event => rigKeys.delete(event.key));
 addEventListener('blur', () => rigKeys.clear());
 document.addEventListener('visibilitychange', () => { if (document.hidden) rigKeys.clear(); });
 const viewKey = 'potential.observation.view.v1';
+let simWindow = '30', liveWindow = '30';
 try {
   const saved = JSON.parse(localStorage.getItem(viewKey));
-  if (['5', '15', '30'].includes(saved?.window)) get('view-window').value = saved.window;
+  if (['5', '15', '30'].includes(saved?.window)) simWindow = saved.window;
 } catch {}
 function visibleFrames() {
   const frames = active().frames;
@@ -77,7 +84,11 @@ function visibleFrames() {
   return index > 0 ? frames.slice(index) : frames;
 }
 get('view-window').onchange = () => {
-  try { localStorage.setItem(viewKey, JSON.stringify({ window: get('view-window').value })); } catch {}
+  if (source() === 'live') get('live-window').value = liveWindow = get('view-window').value;
+  else {
+    simWindow = get('view-window').value;
+    try { localStorage.setItem(viewKey, JSON.stringify({window: simWindow})); } catch {}
+  }
   display();
 };
 
@@ -113,7 +124,7 @@ function displayArena() {
 }
 
 function showControls() {
-  if (!consoleOpen()) return;
+  if (source() !== 'sim' || !ready) return;
   displayArena();
   const frame = sim.frames.at(-1);
   if (frame) {
@@ -133,8 +144,8 @@ function showControls() {
   get('start').dataset.running = String(sim.running);
   get('start').setAttribute('aria-pressed', String(sim.running));
   get('run-label').textContent = sim.running ? '运行中' : '已暂停';
-  get('manual').hidden = sim.mode !== 'manual'; get('automatic').hidden = sim.mode !== 'auto';
-  get('mode').value = sim.mode ?? 'manual';
+  get('manual').hidden = sim.mode !== 'manual';
+  get('mode').checked = sim.mode === 'auto';
   get('translate').checked = sim.translate; get('rotate').checked = sim.rotate;
   get('pad').setAttribute('aria-disabled', String(!canDrive()));
   for (const button of turns) button.disabled = !canDrive();
@@ -163,8 +174,8 @@ function display() {
   const reviewing = selected !== null;
   const plotState = {frames, selected: frame, reviewing};
   prediction.draw({...plotState, emptyText: isSim ? '等待观测器输出预测' : '遥测未提供所选预测值'});
-  tracking.draw({...plotState, emptyText: '所选角度暂无上报值'});
-  get('curve-source').textContent = isSim ? `仿真 · ${frame?.rig.mode === 'follow' ? '跟随自瞄' : '手动'}` : '实车 UDP · 只读';
+  for (const plot of [yawPlot, pitchPlot]) plot.draw({...plotState, emptyText: '所选角度暂无上报值'});
+  get('curve-source').textContent = isSim ? `仿真 · ${frame?.rig.mode === 'follow' ? '跟随' : '手动'}设定 / 虚拟姿态` : '实车 UDP · 有效指令 / IMU 反馈';
   const status = isSim ? sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停') : `${reviewing ? '回看中 · ' : ''}${liveStatus[live.status] ?? '正在连接遥测'}`;
   if (get('status').textContent !== status) get('status').textContent = status;
   get('signal').classList.toggle('active', isSim ? sim.running : live.status === 'live');
@@ -223,7 +234,8 @@ async function refresh() {
 
 function setBusy(value) {
   busy = value;
-  for (const id of ['start', 'reset', 'mode', 'translate', 'rotate', 'apply', 'defaults', 'rig-follow']) get(id).disabled = value || !ready || source() !== 'sim';
+  for (const id of ['start', 'reset', 'mode', 'translate', 'rotate', 'apply', 'quick-apply', 'save-profile', 'defaults', 'rig-follow']) get(id).disabled = value || !ready || source() !== 'sim';
+  get('live-save').disabled = value || source() !== 'live';
   for (const id of ['rig-yaw', 'rig-pitch', 'send-rig']) get(id).disabled = !canRig();
   get('source').disabled = value || [...get('source').options].every(option => option.disabled || option.selected);
   get('sim-layout').hidden = source() !== 'sim' || !ready;
@@ -244,7 +256,7 @@ async function change(action, options = {}) {
 
 get('source').onchange = async () => {
   drive.clear(); rigKeys.clear(); selected = null;
-  floating = false; prediction.clearHover(); tracking.clearHover();
+  floating = false; clearHover(); get('view-window').value = source() === 'live' ? liveWindow : simWindow;
   lastCommand = '0,0,0'; lastRig = '0,0';
   reflectSource(source()); setBusy(true);
   try { await polling; await sync(active()); }
@@ -266,8 +278,8 @@ get('rig-follow').onchange = async event => {
   }
 };
 get('start').onclick = () => change(sim.running ? 'pause' : 'start'); get('reset').onclick = () => change('reset');
-get('return-live').onclick = () => { selected = null; prediction.clearHover(); tracking.clearHover(); display(); };
-function seek(id) { if (!busy) { selected = id; prediction.clearHover(); tracking.clearHover(); display(); } }
+get('return-live').onclick = () => { selected = null; clearHover(); display(); };
+function seek(id) { if (!busy) { selected = id; clearHover(); display(); } }
 get('timeline').oninput = (event) => {
   const frames = visibleFrames();
   if (frames.length) seek(nearestSample(frames, event.target.valueAsNumber).id);
@@ -281,7 +293,7 @@ get('timeline').onkeydown = (event) => {
   const index = frames.findIndex(frame => frame.id >= current);
   if (index >= 0) seek(frames[Math.max(0, Math.min(frames.length - 1, index + directions[event.key]))].id);
 };
-const changeMode = () => change('mode', { mode: get('mode').value, translate: get('translate').checked, rotate: get('rotate').checked });
+const changeMode = () => change('mode', { mode: get('mode').checked ? 'auto' : 'manual', translate: get('translate').checked, rotate: get('rotate').checked });
 for (const id of ['mode', 'translate', 'rotate']) get(id).onchange = changeMode;
 
 const arena = get('arena');
@@ -294,13 +306,15 @@ arena.onpointermove = (event) => {
 };
 arena.onpointerup = arena.onpointercancel = arena.onlostpointercapture = () => { pointer = null; };
 arena.addEventListener('wheel', (event) => { event.preventDefault(); view.zoom = Math.max(.6, Math.min(2.4, view.zoom * Math.exp(-event.deltaY * .001))); displayArena(); }, { passive: false });
-get('orbit-left').onclick = () => { view.azimuth -= .25; displayArena(); }; get('orbit-right').onclick = () => { view.azimuth += .25; displayArena(); };
 get('orbit-focus').onclick = () => { view.follow = !view.follow; view.zoom = 1; get('orbit-focus').setAttribute('aria-pressed', String(view.follow)); displayArena(); };
 get('orbit-reset').onclick = () => { Object.assign(view, HOME); get('orbit-focus').setAttribute('aria-pressed', 'true'); displayArena(); };
 const observer = new ResizeObserver(display);
-for (const id of ['arena', 'model', 'chart', 'rig-chart']) observer.observe(get(id));
+for (const id of ['arena', 'model', 'chart', 'rig-chart', 'pitch-chart']) observer.observe(get(id));
 
-async function apply(restore = false) {
+function showOrigin(id, profile) {
+  get(id).textContent = `配置来源：${profile.origin} · 保存位置：${profile.path}`;
+}
+async function apply(restore = false, save = false) {
   if (busy || source() !== 'sim') return;
   const invalid = form.querySelector('input[name]:invalid');
   if (invalid && !restore) {
@@ -312,16 +326,17 @@ async function apply(restore = false) {
   rigKeys.clear(); drive.clear(); setBusy(true);
   try {
     await polling;
-    await post('session', { action: 'settings', values });
+    if (save) showOrigin('sim-origin', await post('profile/sim', values));
+    else await post('session', { action: 'settings', values });
     await sync(sim);
     if (restore) setSettings(form, sim.settings);
-    get('settings-status').textContent = restore ? '已恢复默认值' : '已应用到当前会话';
+    get('settings-status').textContent = restore ? '已恢复默认值' : save ? '已应用并保存' : '已应用到当前会话';
   } catch (error) { get('settings-status').textContent = `失败：${error.message}`; }
   finally { setBusy(false); display(); }
 }
 form.onsubmit = event => { event.preventDefault(); apply(); };
 form.oninput = event => {
-  if (event.target.id === 'rig-yaw' || event.target.id === 'rig-pitch' || event.target.id === 'rig-follow') return;
+  if (['rig-follow', 'rotate', 'translate'].includes(event.target.id)) return;
   get('settings-status').textContent = '参数待应用';
   const {camera_width_px: width, camera_height_px: height, camera_hfov_deg: hfov} = form.elements;
   if (width && [width, height, hfov].every(input => input.validity.valid)) {
@@ -329,6 +344,27 @@ form.oninput = event => {
   }
 };
 get('defaults').onclick = () => apply(true);
+get('save-profile').onclick = () => apply(false, true);
+get('quick-apply').onclick = async () => {
+  const values = {...sim.settings};
+  for (const input of get('quick-fields').querySelectorAll('input')) {
+    if (!input.reportValidity()) return;
+    values[input.dataset.mirror] = input.valueAsNumber;
+  }
+  get('quick-status').textContent = await change('settings', {values}) ? '已应用手动参数' : '应用失败';
+};
+get('live-window').onchange = event => {
+  get('view-window').value = liveWindow = event.target.value; display();
+};
+get('live-save').onclick = async () => {
+  if (busy || source() !== 'live') return;
+  setBusy(true);
+  try {
+    showOrigin('live-origin', await post('profile/live', {window_s: Number(liveWindow)}));
+    get('live-save-status').textContent = '已保存观测配置';
+  } catch (error) { get('live-save-status').textContent = `保存失败：${error.message}`; }
+  finally { setBusy(false); }
+};
 for (const id of ['rig-yaw', 'rig-pitch']) get(id).onkeydown = event => {
   if (event.key === 'Enter') { event.preventDefault(); get('send-rig').click(); }
 };
@@ -336,6 +372,7 @@ for (const id of ['rig-yaw', 'rig-pitch']) get(id).onkeydown = event => {
 async function prepareSim() {
   const settings = await request('settings');
   defaults = settings.defaults;
+  showOrigin('sim-origin', settings);
   setupSettings(form, settings, settings.current);
   setSettings(form, settings.current);
   get('settings-status').textContent = '';
@@ -348,5 +385,10 @@ try {
   get('sim-layout').hidden = !sources.simulation;
   get('sim-unavailable').hidden = sources.simulation;
   if (sources.simulation) await prepareSim();
+  if (sources.telemetry) {
+    const profile = await request('profile/live');
+    showOrigin('live-origin', profile); get('live-window').value = liveWindow = String(profile.saved.window_s);
+  }
+  get('view-window').value = source() === 'live' ? liveWindow : simWindow;
   setBusy(false); display(); refresh();
 } catch (error) { showConnectionError(`无法启动：${error.message}`); }

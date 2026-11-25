@@ -21,3 +21,5 @@ configs/observation_sim.local.yaml
 configs/observation_sim.local.yaml.*.tmp
 configs/observation_workbench.local.yaml
 configs/observation_workbench.local.yaml.*.tmp
+configs/observation_live.local.yaml
+configs/observation_live.local.yaml.*.tmp

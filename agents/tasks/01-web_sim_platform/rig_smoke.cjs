@@ -125,11 +125,11 @@ async function run() {
     await page.click('#metric [data-key="vx_m_s"]');
     await page.click('#metric [data-key="spin_rad_s"]');
     assert.equal(await page.locator('#metric-value span').count(), 3);
-    assert.equal(await page.locator('#rig-traces button').count(), 4);
-    assert.match(await page.textContent('#rig-readings'), /目标偏航 —/);
-    assert.match(await page.textContent('#rig-readings'), /期望偏航 -?\d+\.\d+°/);
-    await page.click('#rig-traces [data-key="desired-pitch"]');
-    assert.doesNotMatch(await page.textContent('#rig-readings'), /期望俯仰/);
+    assert.equal(await page.locator('#rig-traces button, #pitch-traces button').count(), 4);
+    assert.match(await page.textContent('#rig-readings'), /设定值 27\.00°实际反馈 27\.00°/);
+    assert.match(await page.textContent('#pitch-readings'), /设定值 6\.00°实际反馈 6\.00°/);
+    await page.click('#pitch-traces [data-key="feedback"]');
+    assert.doesNotMatch(await page.textContent('#pitch-readings'), /实际反馈/);
     const chart = page.locator('#chart');
     await chart.hover({position: {x: 180, y: 45}});
     assert.match(await readClock('#metric-time'), /悬停/);
@@ -171,7 +171,7 @@ async function run() {
     page.on('request', request => { if (request.method() !== 'GET') writes.push(request.url()); });
     await page.selectOption('#source', 'live');
     await page.click('#tab-aim');
-    await page.getByText('实车 UDP · 只读').waitFor();
+    await page.getByText('实车 UDP · 有效指令 / IMU 反馈').waitFor();
     assert.equal(await page.isVisible('#open-console'), false);
     assert.equal(await page.isVisible('#quick-console'), false);
     assert.equal(await page.locator('#live-preview-note, #live-view-speed').count(), 0);

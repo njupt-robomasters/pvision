@@ -14,6 +14,7 @@ DEFAULTS = ROOT / "configs" / "observation_sim.yaml"
 FIELDS = {
     "manual_m_s": (0, None),
     "manual_rad_s": (0, None),
+    "manual_turn_rad_s": (0, None),
     "travel_m_s": (0, None),
     "travel_m": (0, 2.2),
     "spin_rad_s": (None, None),
@@ -168,6 +169,11 @@ class Telemetry:
                     for key in ('imu_yaw', 'imu_pitch')]
         if any(angle is not None for angle in measured):
             rig['imu_angles_rad'] = measured
+        if data.get('is_detect') is True:
+            requested = [math.radians(data[key]) if finite_number(data.get(key)) else None
+                         for key in ('cmd_yaw_deg', 'cmd_pitch_deg')]
+            if any(angle is not None for angle in requested):
+                rig['setpoint_rad'] = requested
         return {
             "rig": rig or None, "armor_num": count,
             "state": data.get("state") if isinstance(data.get("state"), str) else None,

@@ -13,13 +13,13 @@ export function movablePanel(panel, handle) {
   function place() {
     if (panel.hidden || !panel.classList.contains('floating')) return;
     if (size) {
-      panel.style.width = `${Math.min(Math.max(300, size.width), document.documentElement.clientWidth - EDGE * 2)}px`;
+      panel.style.setProperty('--console-width', `min(${Math.max(300, size.width)}px, calc(100vw - ${EDGE * 2}px))`);
       panel.style.height = `${Math.min(Math.max(340, size.height), innerHeight - EDGE * 2)}px`;
       panel.classList.add('sized');
     }
     if (!position) return;
     const fit = (value, extent, size) => Math.max(EDGE, Math.min(value, extent - size - EDGE));
-    panel.style.left = `${fit(position.left, document.documentElement.clientWidth, panel.offsetWidth)}px`;
+    panel.style.left = `clamp(${EDGE}px, ${position.left}px, calc(100vw - var(--console-width) - ${EDGE}px))`;
     panel.style.top = `${fit(position.top, window.innerHeight, panel.offsetHeight)}px`;
     panel.style.right = 'auto'; panel.style.bottom = 'auto';
   }

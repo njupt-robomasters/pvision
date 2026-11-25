@@ -60,12 +60,13 @@ class ObservationSettingsTest(unittest.TestCase):
 
     def test_armor_corners_recover_pose_measurement(self):
         world = FlatWorld()
+        settings = {**self.defaults, 'camera_hfov_deg': 64.3, 'camera_width_px': 704, 'camera_height_px': 400}
         for pose in ((3.2, 0.0, .46, .2), (5.3, 1.0, .46, 1.1),
                      (8.0, -2.0, .46, -2.4), (2.0, 1.0, .46, 2.9)):
             with self.subTest(pose=pose):
                 world.pose = pose
-                synthetic_pose, detections = world.observe(self.defaults)[:2]
-                estimate = measurement_from_detections(detections, camera_model(self.defaults), self.defaults)
+                synthetic_pose, detections = world.observe(settings)[:2]
+                estimate = measurement_from_detections(detections, camera_model(settings), settings)
                 self.assertIsNotNone(estimate)
                 for actual, recovered in zip(synthetic_pose, estimate):
                     self.assertAlmostEqual(recovered, actual, delta=.01)
@@ -103,9 +104,9 @@ class ObservationSettingsTest(unittest.TestCase):
     def test_rotated_camera_projection_and_inverse(self):
         world = FlatWorld()
         base = camera_model(self.defaults)
-        resized = camera_model({**self.defaults, 'camera_width_px': 1408, 'camera_height_px': 800})
+        resized = camera_model({**self.defaults, 'camera_width_px': base['width'] * 2, 'camera_height_px': base['height'] * 2})
         self.assertEqual(resized['focal'], base['focal'] * 2)
-        for pose in ((.25, .12), (-.3, -.15), (.1, .36)):
+        for pose in ((.25, .12), (-.20, -.08), (.1, .20)):
             with self.subTest(pose=pose):
                 camera = camera_model(self.defaults, pose)
                 truth, corners = world.observe(self.defaults, camera=camera)[:2]

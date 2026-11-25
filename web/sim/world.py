@@ -49,7 +49,7 @@ class FlatWorld:
             norm = max(1, math.hypot(forward, left))
             forward *= settings["manual_m_s"] / norm
             left *= settings["manual_m_s"] / norm
-            turn *= settings["manual_rad_s"]
+            turn *= min(settings['manual_turn_rad_s'], settings['manual_rad_s'])
         else:
             if not drive["translate"] or settings["travel_m"] == 0:
                 self.travel_origin = None

@@ -95,7 +95,8 @@ class Simulation:
         reference = aim if self.rig_follow else rig['reference_rad']
         if self.running and self.rig_follow and aim is not None:
             self.rig.command(*aim, self.settings['rig_delay_s'])
-        rig.update(mode='follow' if self.rig_follow else 'manual', aim_rad=aim, reference_rad=reference,
+        rig.update(mode='follow' if self.rig_follow else 'manual', setpoint_rad=self.rig.reference,
+                   aim_rad=aim, reference_rad=reference,
                    error_rad=[math.remainder(reference[0] - yaw, math.tau), reference[1] - pitch]
                    if reference is not None else None)
         metrics = {"speed_m_s": speed, "spin_rad_s": turn, "detections": len(detections)}
