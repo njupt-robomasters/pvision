@@ -107,6 +107,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.handle_params_post(path[12:])
             if path == '/api/calibration/add':
                 return self.handle_calibration_add()
+            if path == '/api/calibration/pattern':
+                payload = self.read_body()
+                self.calibration.set_pattern(payload)
+                return self.send_json(200, {})
             if path == '/api/calibration/calibrate':
                 result = self.calibration.calibrate()
                 return self.send_json(200, result)
@@ -182,7 +186,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200, ack or {})
         if endpoint == 'capture':
             result = self.live.capture()
-            return self.send_binary('image/png', result['png'])
+            png = result['png']
+            q = result.get('q_wxyz') or [1, 0, 0, 0]
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/png')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Quaternion', ','.join(str(v) for v in q))
+            self.send_header('Content-Length', len(png))
+            self.end_headers()
+            self.wfile.write(png)
+            return
         if endpoint == 'enemy-color':
             payload = self.read_body()
             self.live.remember('enemy_color', {'cmd': 'enemy_color', **payload})

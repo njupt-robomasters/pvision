@@ -68,10 +68,10 @@
   - ☑ observation_aim_profile.js 切到 /api/params/sim/backend，动态构建字段，import 操作读 car 配置
   - ☑ index.html 加「批准开火」「清零统计」按钮
   - ☑ observation_settings.js 加 muzzle_speed_m_s 字段
-  - ☐ 实车画面轮询（/api/live/image 端点，每隔 N ms 更新 camera canvas）
-  - ☐ 系统设置选项卡 UI（模型/设备切换、串口、重启）
-  - ☐ 标定选项卡 UI（抓拍、内参标定、手眼标定、写入配置）
-  - ☐ 参数选项卡 JS（config 文件选择、frontend/system 分组、设为默认）
+  - ☑ 系统设置选项卡 UI（observation_system.js：模型/设备/颜色顺序/串口，系统状态，重启自瞄/调试台/小电脑；提交 125f6e1）
+  - ☑ 标定选项卡 UI（observation_calibration.js：棋盘格抓拍、内参标定、手眼标定、写入配置；提交 4ed03ef）
+  - ☑ 参数选项卡 JS（observation_frontend_profile.js：config 文件选择 + 设为默认 + frontend 分组；旧 UDP 遥测面板移除；提交 03cc32d）
+  - ☑ 实车画面轮询（observation.js fetchLiveImage：/api/live/image → createImageBitmap → camera canvas；提交 125f6e1）
 - ☐ 诊断选项卡 JS（云台测试已在 serve.py + sentry_minipc 实现，需 UI；画面-IMU 光流对齐曲线）
 - ☑ system.py：systemd 状态、重启服务、重启小电脑；scripts/sp.sh：build/start/stop/install
 - ☐ 数据源切换醒目化，按钮放大
