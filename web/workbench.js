@@ -1,14 +1,19 @@
-export async function request(path, options) {
-  const response = await fetch(`/api/observation/${path}`, { ...options, signal: AbortSignal.timeout(4000) });
+// API 路由：仿真用 /api/sim/，实车用 /api/live/，共用用 /api/
+const TIMEOUT = 5000;
+
+async function api(url, options) {
+  const response = await fetch(url, {...options, signal: AbortSignal.timeout(TIMEOUT)});
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
   return data;
 }
 
-export const post = (path, data) => request(path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
+export const request = (path, options) => api(`/api/${path}`, options);
+export const post = (path, data) =>
+  api(`/api/${path}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
 
 export function selectSource(select, sources) {
-  const modes = {sim: sources.simulation, live: sources.telemetry};
+  const modes = {sim: sources.sim, live: sources.live};
   let preferred;
   try { preferred = localStorage.getItem('potential.source'); } catch {}
   for (const option of select.options) option.disabled = !modes[option.value];

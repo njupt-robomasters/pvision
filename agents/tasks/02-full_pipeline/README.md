@@ -49,7 +49,7 @@
 - ☐ 回看时冻结时间轴；窗口 10/30/60 s，默认 30 s，服务端最多存 60 s
 - ☐ 运动预测默认勾选转速；新增平面距离通道
 - ☐ 拨弹频率、上报弹速移到快捷台；物理弹速 = 上报弹速 + 偏差 + 散布
-- ☐ 相机安装偏移（xyz + 角度）进仿真；后端外参可选「与仿真真值一致 / 用参数文件」
+- ☑ 相机安装偏移（xyz + yaw/pitch/roll）进仿真设置；extrinsic_from_truth 开关
 - ☐ MPC 在仿真可配置
 
 ### 二、实车适配
@@ -58,12 +58,24 @@
 - ☑ io::Camera：海康 + USB + `video`（录像回放）
 - ☑ 共享 `auto_aim::Backend`；`tools::DebugLink`；sentry_minipc 改造；弹速有效区间 `bullet_speed_min/max`；串口未接不退出
 - ☑ WSL 实测：真实 sentry_minipc + 深大视频，V5/V8 识别、链路、画面流、颜色覆盖、热切换模型均通过；ctest 7/7
-- ☐ serve.py 实车源；后端参数可选 configs/ 下文件并设为默认
-- ☐ 自瞄前端选项卡：实时画面 + 装甲板/PnP 结果表 + 检测参数 + 颜色覆盖 + 棋盘格内参标定 + 手眼外参标定，一键写入配置并显示文件位置
-- ☐ 诊断选项卡：IMU 测试（3D 示意 + 曲线）、云台响应（阶跃/正弦）、画面-IMU 对齐（光流）
-- ☐ 系统设置选项卡：模型/设备、串口、重启服务、重启小电脑
+- ☑ serve.py 完整重写：仿真 + 实车双源，/api/sim/* /api/live/* /api/params/* /api/calibration /api/system
+- ☑ Python 层标定（web/calibration.py）：棋盘格内参 + 手眼外参，一键写入所选配置
+- ☑ 参数管理（web/params.py + configs.py）：backend/frontend/system 分组，应用→内存，保存→文件，hot-reload，默认配置指针
+- ☑ 实车链路（web/live.py）：按需连接 DebugLink，断开重连并重发会话状态
+- ◐ 自瞄前端 JS
+  - ☑ workbench.js 路由从 /api/observation/ → /api/sim|live/；API 结构与 sources 字段名对齐
+  - ☑ observation.js 全部路由切换，加批准开火/清零统计按钮，实车状态文本更新
+  - ☑ observation_aim_profile.js 切到 /api/params/sim/backend，动态构建字段，import 操作读 car 配置
+  - ☑ index.html 加「批准开火」「清零统计」按钮
+  - ☑ observation_settings.js 加 muzzle_speed_m_s 字段
+  - ☐ 实车画面轮询（/api/live/image 端点，每隔 N ms 更新 camera canvas）
+  - ☐ 系统设置选项卡 UI（模型/设备切换、串口、重启）
+  - ☐ 标定选项卡 UI（抓拍、内参标定、手眼标定、写入配置）
+  - ☐ 参数选项卡 JS（config 文件选择、frontend/system 分组、设为默认）
+- ☐ 诊断选项卡 JS（云台测试已在 serve.py + sentry_minipc 实现，需 UI；画面-IMU 光流对齐曲线）
+- ☑ system.py：systemd 状态、重启服务、重启小电脑；scripts/sp.sh：build/start/stop/install
 - ☐ 数据源切换醒目化，按钮放大
-- ☐ scripts/sp.sh + systemd
+- ☑ scripts/sp.sh + systemd（sp-aim + sp-web + sudoers）
 - ☐ README、CHANGELOG、docs 更新；删除 calibration/（网页替代后）
 
 ## 已完成的清理（已提交）

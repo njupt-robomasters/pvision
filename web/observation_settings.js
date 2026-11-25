@@ -4,7 +4,7 @@ const groups = {
   'rig-speed': { rig_manual_rad_s: '转动速度 (rad/s)' },
   'camera-fields': { camera_width_px: '输出宽度 (px)', camera_height_px: '输出高度 (px)', camera_hfov_deg: '水平视场角 (°)', source_hz: '采样帧率 (fps)', corner_noise_px: '角点噪声 σ (px，0 关闭)' },
   'rig-fields': { imu_sigma_rad: '姿态噪声 σ (rad，0 关闭)' },
-  'shooter-fields': { bullet_speed_m_s: '上报弹速 (m/s，0 未上报)', bullet_speed_sigma_m_s: '弹速散布 σ (m/s)', fire_rate_hz: '拨弹频率 (发/s)', shot_spread_deg: '方向散布 σ (°)', muzzle_yaw_bias_deg: '枪管偏航偏差 (°，左正)', muzzle_pitch_bias_deg: '枪管俯仰偏差 (°，下正)' },
+  'shooter-fields': { bullet_speed_m_s: '上报弹速 (m/s，0 未上报)', muzzle_speed_m_s: '出膛速度均值 (m/s，0 随上报)', bullet_speed_sigma_m_s: '弹速散布 σ (m/s)', fire_rate_hz: '拨弹频率 (发/s)', shot_spread_deg: '方向散布 σ (°)', muzzle_yaw_bias_deg: '枪管偏航偏差 (°，左正)', muzzle_pitch_bias_deg: '枪管俯仰偏差 (°，下正)' },
   'mount-fields': { body_length_m: '车体总长 (m)', body_width_m: '车体总宽 (m)', radius_x_m: '前后板半径 (m)', radius_y_m: '左右板半径 (m)', offset_y_m: '前后板向左偏移 (m)', offset_x_m: '左右板向前偏移 (m)', edge_x_m: '前后板下边缘高度 (m)', edge_y_m: '左右板下边缘高度 (m)' },
 };
 

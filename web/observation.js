@@ -24,7 +24,7 @@ const selectionModes = {none: '无选板', straight: '直瞄', spin: '旋转', m
 const radians = degrees => degrees * Math.PI / 180;
 const degrees = angle => angle * 180 / Math.PI;
 let lastRig = '0,0', rigSent = 0, floating = false;
-const liveStatus = { disabled: '服务未启用 UDP 接收', waiting: '正在等待 UDP 遥测', stale: '超过 1 s 未收到遥测', live: '正在接收 UDP 遥测' };
+const liveStatus = { connecting: '正在连接车端', waiting: '已连接，等待数据', stale: '超过 1 s 未收到', live: '实车数据中', offline: '车端未启动' };
 let selected = null, ready = false, busy = false, defaults, environmentDefaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 const source = () => get('source').value;
 const showAimProfile = setupAimProfile(get('aim-profile'));
@@ -94,8 +94,8 @@ get('view-window').onchange = () => {
 };
 
 async function sync(store) {
-  const path = store === sim ? 'session' : 'telemetry';
-  const next = await request(`${path}?epoch=${store.epoch ?? -1}&since=${store.frames.at(-1)?.id ?? -1}`);
+  const prefix = store === sim ? 'sim/session' : 'live/telemetry';
+  const next = await request(`${prefix}?epoch=${store.epoch ?? -1}&since=${store.frames.at(-1)?.id ?? -1}`);
   const { frames: incoming, ...info } = next;
   if (store.epoch !== info.epoch) {
     store.frames = [];
@@ -217,13 +217,14 @@ function display() {
   prediction.draw({...plotState, emptyText: isSim ? '等待观测器输出预测' : '遥测未提供所选预测值'});
   rigPlot.draw({...plotState, emptyText: '所选角度暂无上报值'});
   displayFire(frames, frame, reviewing, isSim);
-  get('curve-source').textContent = isSim ? `仿真 · ${frame?.rig.mode === 'follow' ? '跟随' : '手动'}设定 / 虚拟姿态` : '实车 UDP · 有效指令 / IMU 反馈';
-  const status = isSim ? sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停') : `${reviewing ? '回看中 · ' : ''}${liveStatus[live.status] ?? '正在连接遥测'}`;
+  get('curve-source').textContent = isSim ? `仿真 · ${frame?.rig.mode === 'follow' ? '跟随' : '手动'}设定 / 虚拟姿态` : '实车 · 有效指令 / IMU 反馈';
+  const status = isSim ? sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停') : `${reviewing ? '回看中 · ' : ''}${liveStatus[live.status] ?? '正在连接车端'}`;
   if (get('status').textContent !== status) get('status').textContent = status;
   get('signal').classList.toggle('active', isSim ? sim.running : live.status === 'live');
   get('telemetry').textContent = isSim ? `平地场景 / ${frame?.source_hz ?? sim.fps ?? '—'} Hz · ${reviewing ? '历史帧' : '合成观测'}` : [frame?.state,
-    frame?.armor && `装甲板 ${frame.armor.map((value) => value.toFixed(2)).join(' / ')} m`,
-    frame?.spin_estimate_rad_s != null && `估计转速 ${frame.spin_estimate_rad_s.toFixed(2)} rad/s`].filter(Boolean).join(' · ') || 'UDP / 只读接收';
+    frame?.armor_num != null && `${frame.armor_num} 块装甲板`,
+    frame?.fps != null && `${frame.fps.toFixed(0)} fps`,
+    frame?.infer_ms != null && `推理 ${frame.infer_ms.toFixed(1)} ms`].filter(Boolean).join(' · ') || '等待实车数据';
   get('detections').textContent = frame?.armor_num != null ? `${frame.armor_num} 块装甲板` : '无观测';
   get('selection-mode').textContent = selectionModes[frame?.select_mode] ?? '未上报';
   get('tracker-state').textContent = trackerStates[frame?.state] ?? frame?.state ?? '未上报';
@@ -233,7 +234,7 @@ function display() {
   const model = frame?.model;
   drawModel(get('model'), model, frame?.team_color);
   get('model-color').textContent = { red: '红方', blue: '蓝方' }[frame?.team_color] ?? '未上报';
-  get('model-state').textContent = isSim ? (sim.aim_backend ? '车端 Tracker EKF' : '火控未启动') : model ? '遥测估计' : '缺少状态';
+  get('model-state').textContent = isSim ? (sim.aim_backend !== false ? '车端 Tracker EKF' : '火控未启动') : model ? '遥测估计' : '缺少状态';
   get('center').textContent = model ? model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ') : '—';
   get('heading').textContent = model ? model[3].toFixed(3) : '—';
   get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)}` : '—';
@@ -256,14 +257,14 @@ async function poll() {
       const axes = canDrive() ? drive.axes() : [0, 0, 0];
       const key = axes.join(',');
       if (key !== lastCommand || (key !== '0,0,0' && performance.now() - lastDrive >= 100)) {
-        await post('session', { action: 'drive', axes }); lastCommand = key; lastDrive = performance.now();
+        await post('sim/session', { action: 'drive', axes }); lastCommand = key; lastDrive = performance.now();
       }
       const [up, left] = canRig() ? cameraStick.axes() : [0, 0];
       const magnitude = Math.max(1, Math.hypot(up, left));
       const rig = [left / magnitude, -up / magnitude];
       const keyRig = rig.join(',');
       if (keyRig !== lastRig || (keyRig !== '0,0' && now - rigSent >= 100)) {
-        await post('session', {action: 'rig-drive', axes: rig}); lastRig = keyRig; rigSent = now;
+        await post('sim/session', {action: 'rig-drive', axes: rig}); lastRig = keyRig; rigSent = now;
       }
     }
     const reads = [];
@@ -292,6 +293,10 @@ function setBusy(value) {
   get('sim-layout').hidden = source() !== 'sim' || !ready;
   layoutConsole();
   get('sim-source-note').hidden = source() === 'sim' || !ready;
+  const approveFireBtn = get('approve-fire');
+  if (approveFireBtn) { approveFireBtn.disabled = locked; approveFireBtn.setAttribute('aria-pressed', String(sim.fire_approved)); }
+  const clearShotsBtn = get('clear-shots');
+  if (clearShotsBtn) clearShotsBtn.disabled = locked;
 }
 async function change(action, options = {}, status = get('rig-status')) {
   if (busy || !ready || source() !== 'sim') return;
@@ -299,7 +304,7 @@ async function change(action, options = {}, status = get('rig-status')) {
   let failure;
   try {
     await Promise.all([flushQuick(), angleWrite, polling]);
-    await post('session', { action, ...options }); await sync(sim);
+    await post('sim/session', { action, ...options }); await sync(sim);
   } catch (error) { failure = error; }
   finally { setBusy(false); display(); if (failure) status.textContent = `操作失败：${failure.message}`; }
   return !failure;
@@ -313,7 +318,7 @@ get('source').onchange = async () => {
   try { await Promise.all([flushQuick(), angleWrite, polling]); await sync(active()); }
   catch (error) { showConnectionError(`数据源连接失败：${error.message}`); setBusy(false); return; }
   setBusy(false); display();
-  if (source() === 'live') loadLiveProfile();
+  if (source() === 'live') loadLiveStatus();
 };
 for (const input of angleInputs) {
   input.onfocus = () => cameraStick.clear();
@@ -326,7 +331,7 @@ for (const input of angleInputs) {
       return;
     }
     if (!Number.isFinite(value)) return;
-    angleWrite = angleWrite.then(() => post('session', {action: 'rig', [input.dataset.axis]: radians(value)}))
+    angleWrite = angleWrite.then(() => post('sim/session', {action: 'rig', [input.dataset.axis]: radians(value)}))
       .then(() => { get('rig-status').textContent = ''; })
       .catch(error => { get('rig-status').textContent = `设角失败：${error.message}`; });
   };
@@ -339,11 +344,20 @@ for (const input of angleInputs) {
   };
 }
 get('rig-follow').onchange = async event => {
-  if (await change('rig-mode', {follow: event.target.checked})) {
+  if (await change('rig-mode', {enabled: event.target.checked})) {
     get('rig-status').textContent = sim.rig_follow ? '跟随自瞄已启用' : '已恢复手动控制';
   }
 };
 get('start').onclick = () => change(sim.running ? 'pause' : 'start'); get('reset').onclick = () => change('reset');
+get('return-live').onclick = () => { selected = null; clearHover(); display(); };
+const approveFireBtn = get('approve-fire');
+if (approveFireBtn) approveFireBtn.onclick = async () => {
+  const enabled = !sim.fire_approved;
+  await change('approve-fire', {enabled});
+  if (approveFireBtn) approveFireBtn.setAttribute('aria-pressed', String(sim.fire_approved));
+};
+const clearShotsBtn = get('clear-shots');
+if (clearShotsBtn) clearShotsBtn.onclick = () => change('clear-shots');
 get('return-live').onclick = () => { selected = null; clearHover(); display(); };
 function seek(id) { if (!busy) { selected = id; clearHover(); display(); } }
 get('timeline').oninput = (event) => {
@@ -386,7 +400,7 @@ function flushQuick() {
   const values = pendingQuick;
   pendingQuick = {};
   if (Object.keys(values).length) {
-    quickWrite = quickWrite.then(() => post('session', {action: 'patch-settings', values})).catch(error => {
+    quickWrite = quickWrite.then(() => post('sim/session', {action: 'patch-settings', values})).catch(error => {
       get('rig-status').textContent = `参数未生效：${error.message}`;
     });
   }
@@ -437,70 +451,20 @@ get('defaults').onclick = async () => {
     get('settings-status').textContent = '已恢复默认值';
   }
 };
-const profileFields = {plotter_host: get('plotter-host'), plotter_port: get('plotter-port')};
-const profileButtons = {apply: get('live-apply'), save: get('live-save'), reload: get('live-reload')};
-const profileStatus = get('live-save-status');
-const profileMessages = {apply: '已应用到观测会话', save: '已写入当前应用值', reload: '已重载草稿 · 待手动应用'};
-let profileBusy = false, profileLoaded = false;
-function lockProfile(locked) {
-  profileBusy = locked;
-  for (const control of [...Object.values(profileFields), ...Object.values(profileButtons)]) control.disabled = locked || !profileLoaded;
+const liveProfileButtons = {apply: get('live-apply'), save: get('live-save'), reload: get('live-reload')};
+let liveProfileBusy = false;
+function lockLiveProfile(locked) {
+  liveProfileBusy = locked;
+  for (const btn of Object.values(liveProfileButtons)) if (btn) btn.disabled = locked;
 }
-function setProfileDraft(values) {
-  for (const [key, input] of Object.entries(profileFields)) input.value = values[key];
+async function loadLiveStatus() {
+  // 实车数据源切换时更新 UI 状态（遥测通过 sync(live) 轮询获取）
 }
-function updateProfile(profile) {
-  get('live-origin').textContent = `文件来源：${profile.origin} · 写入路径：${profile.path}`;
-}
-async function loadLiveProfile() {
-  if (source() !== 'live' || profileBusy || profileLoaded) return;
-  lockProfile(true);
-  try {
-    const profile = await request('profile/live');
-    legacyLiveWindow = String(profile.current.window_s);
-    updateProfile(profile); setProfileDraft(profile.current);
-    profileLoaded = true;
-    profileStatus.textContent = '';
-    if (source() === 'live' && !busy) display();
-  } catch (error) { profileStatus.textContent = `读取配置失败：${error.message}`; }
-  finally { lockProfile(false); }
-}
-get('plotter-settings').ontoggle = event => { if (event.target.open) loadLiveProfile(); };
-get('live-profile').oninput = () => { profileStatus.textContent = '草稿待应用'; };
-async function editProfile(action) {
-  if (source() !== 'live' || profileBusy || !profileLoaded) return;
-  const payload = {action};
-  if (action === 'apply') {
-    for (const input of Object.values(profileFields)) {
-      if (!input.validity.valid) {
-        const details = input.closest('details');
-        if (details) details.open = true;
-        input.reportValidity(); return;
-      }
-    }
-    payload.values = {
-      window_s: Number(legacyLiveWindow),
-      plotter_host: profileFields.plotter_host.value.trim(),
-      plotter_port: profileFields.plotter_port.valueAsNumber,
-    };
-  }
-  lockProfile(true);
-  try {
-    const profile = await post('profile/live', payload);
-    updateProfile(profile);
-    if (action === 'reload') setProfileDraft(profile.saved);
-    if (action === 'apply') setProfileDraft(profile.current);
-    profileStatus.textContent = profileMessages[action];
-  } catch (error) { profileStatus.textContent = `操作失败：${error.message}`; }
-  finally { lockProfile(false); }
-}
-for (const [action, button] of Object.entries(profileButtons)) button.onclick = () => editProfile(action);
-
 async function prepareSim() {
-  const settings = await request('settings');
+  const settings = await request('sim/settings');
   defaults = settings.defaults;
-  environmentDefaults = Object.fromEntries(Object.entries(defaults).filter(([key]) => !settings.rig_fields.includes(key)));
-  get('sim-origin').textContent = `默认值：${settings.origin}`;
+  environmentDefaults = Object.fromEntries(Object.entries(defaults).filter(([key]) => !settings.rig_fields?.includes(key)));
+  get('sim-origin').textContent = `默认值来自 configs/sim_settings.yaml`;
   setupSettings(settings);
   setSettings(form, settings.current);
   get('settings-status').textContent = '';
@@ -510,9 +474,8 @@ async function prepareSim() {
 try {
   const sources = await request('sources');
   selectSource(get('source'), sources);
-  get('sim-layout').hidden = !sources.simulation;
-  get('sim-unavailable').hidden = sources.simulation;
-  if (sources.simulation) await prepareSim();
+  get('sim-layout').hidden = !sources.sim;
+  get('sim-unavailable').hidden = sources.sim;
+  if (sources.sim) await prepareSim();
   setBusy(false); display(); refresh();
-  if (source() === 'live') loadLiveProfile();
 } catch (error) { showConnectionError(`无法启动：${error.message}`); }
