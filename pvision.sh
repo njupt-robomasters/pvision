@@ -83,6 +83,11 @@ cmd_build() {
 cmd_run() {
     local cfg="$ROOT/$(get_default_config)"
     mkdir -p "$LOG_DIR"
+
+    # 清理残留进程，避免 DebugLink/Web 端口冲突
+    if pkill -x pvision 2>/dev/null; then sleep 0.5; fi
+    pkill -f "web/serve.py" 2>/dev/null || true
+
     local ts; ts="$(date '+%Y-%m-%d %H:%M:%S')"
     # 获取本机局域网 IP（取第一个非 127 的 IPv4）
     local ip; ip="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | grep -v '^127\.' | head -1)"
