@@ -120,8 +120,6 @@
     <section class="card"><div class="title"><h2>相机预览</h2><span id="sim-camera-details" class="badge">—</span></div><div class="feed"><canvas id="sim-camera" class="camera-output" width="704" height="400" aria-label="当前仿真相机帧"></canvas></div></section>
     <section class="card"><div class="scene"><div class="scene-meta"><span class="scene-title">3D 场地预览</span></div><canvas id="arena" width="704" height="400" aria-label="拖动旋转，滚轮缩放的 3D 场地预览"></canvas>
         <div class="orbit-buttons"><button id="orbit-focus" aria-pressed="true">跟车</button><button id="orbit-reset">视角复位</button></div></div>
-      <details id="installation"><summary>车体与装甲安装</summary><form id="mount" class="console-form" novalidate><canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、装甲安装中心和离地高度"></canvas><div class="fields" id="mount-fields"></div><p class="field-note">总长、总宽 ≤ 0.80 m；同轴横向偏移最大 ±0.05 m。下边缘离地 ≤ 0.40 m，高差 ≤ 0.10 m。</p><div class="settings-actions"><button type="submit" disabled>应用安装参数</button><output role="status"></output></div></form></details>
-    </section>
     </div>
     <div id="sim-config-dock"><form id="settings" class="card" novalidate><div class="settings-heading"><h2>仿真参数</h2><span class="badge">仅当前会话</span></div><p id="sim-origin" class="config-path"></p>
         <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC：1440 × 1080，Bayer RG 8，全幅最高 249.1 fps；水平 43.23° 暂按全幅和标定焦距 1817.31 px 换算。</p></details>
@@ -129,6 +127,7 @@
         <details id="rig-settings"><summary>云台</summary><div id="rig-fields" class="fields"></div></details>
         <details id="shooter-settings"><summary>发射机构</summary><div id="shooter-fields" class="fields"></div><p class="field-note">下位机上报弹速进入车端 Aimer；散布和枪管偏差只作用于仿真弹丸，用来练习标定 yaw / pitch 补偿。</p></details>
         <details id="bullet-physics-settings"><summary>弹丸物理</summary><div id="bullet-physics-fields" class="fields"></div><p class="field-note">2027 规则：17 mm 弹丸直径 16.8 mm、质量 3.2 g，初速上限 25 m/s。drag_coefficient = 0 时不计空气阻力。</p></details>
+        <details id="installation"><summary>车体与装甲安装</summary><div id="mount-inner" class="console-form" novalidate><canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、装甲安装中心和离地高度"></canvas><div class="fields" id="mount-fields"></div><p class="field-note">总长、总宽 ≤ 0.80 m；同轴横向偏移最大 ±0.05 m。下边缘离地 ≤ 0.40 m，高差 ≤ 0.10 m。</p></div></details>
         <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用</button><button type="button" id="defaults" title="恢复仿真设置页及快捷台的默认参数" disabled>恢复默认值</button></div>
         <output id="settings-status" role="status"></output>
       </form></div>

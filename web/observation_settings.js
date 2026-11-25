@@ -60,7 +60,8 @@ export function setupSettings({fields, defaults, current}) {
   }
   const canvas = document.getElementById('mount-plan');
   if (!canvas) return;
-  const form = document.getElementById('mount');
+  const mountDiv = document.getElementById('mount-inner');
+  const form = mountDiv ?? document.getElementById('settings');
   const draw = () => {
     if (!canvas.clientWidth) return;
     const values = readSettings(form);

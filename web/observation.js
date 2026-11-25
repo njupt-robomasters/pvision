@@ -19,7 +19,7 @@ const stores = { sim: { frames: [] }, live: { frames: [] } };
 const sim = stores.sim, live = stores.live;
 const painted = new WeakMap();
 const modeButtons = [...document.querySelectorAll('[data-mode]')];
-const configForms = [form, get('mount')];
+const configForms = [form];
 const quickGroups = [get('manual'), get('auto'), get('rig-speed')];
 const angleInputs = [get('rig-yaw'), get('rig-pitch')];
 let angleWrite = Promise.resolve();
