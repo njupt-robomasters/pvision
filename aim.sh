@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# aim.sh — 自瞄 + 调试台启停与系统服务管理
+# 用法：aim.sh {install-deps|build|run|start|stop|status|install|uninstall}
+#   install-deps  安装系统依赖和 OpenVINO
+#   build         编译 C++ 目标和 Web 仿真
+#   run           前台同时启动自瞄和调试台（Ctrl+C 一起结束）
+#   start         通过 systemd 启动
+#   stop          通过 systemd 停止
+#   status        查看运行状态
+#   install       注册 systemd 服务和 sudo 规则
+#   uninstall     删除 systemd 服务和 sudo 规则
+
+set -euo pipefail
+
+SCRIPT="$(realpath "${BASH_SOURCE[0]}")"
+ROOT="$(realpath "$(dirname "$SCRIPT")")"
+LOG_DIR="$ROOT/logs"
+BUILD="$ROOT/build"
+
+AIM_BIN="$BUILD/sentry_minipc"
+WEB_SERVE="$ROOT/web/serve.py"
+
+SERVICE="sp-vision"
+SUDOERS="/etc/sudoers.d/sp-vision"
+UNIT="/etc/systemd/system/$SERVICE.service"
+
+get_default_config() {
+    local ptr="$ROOT/configs/default_config"
+    if [[ -f "$ptr" ]]; then
+        cat "$ptr"
+    else
+        echo "configs/sentry.yaml"
+    fi
+}
+
+cmd_install_deps() {
+    echo "[install-deps] 安装系统依赖..."
+    sudo apt-get update -qq
+    sudo apt-get install -y \
+        build-essential cmake git \
+        libopencv-dev libfmt-dev libeigen3-dev \
+        libspdlog-dev libyaml-cpp-dev nlohmann-json3-dev \
+        libceres-dev libusb-1.0-0-dev screen \
+        pkg-config python3 python3-yaml wget gpg
+    echo "[install-deps] 添加 Intel OpenVINO APT 源..."
+    wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB \
+        | sudo gpg --dearmor -o /usr/share/keyrings/intel-openvino.gpg
+    echo 'deb [signed-by=/usr/share/keyrings/intel-openvino.gpg] https://apt.repos.intel.com/openvino/2024 ubuntu22 main' \
+        | sudo tee /etc/apt/sources.list.d/intel-openvino-2024.list > /dev/null
+    sudo apt-get update -qq
+    sudo apt-get install -y libopenvino-dev-2024.4.0
+    echo "[install-deps] 完成"
+}
+
+cmd_build() {
+    echo "[build] 编译 C++ 目标..."
+    mkdir -p "$BUILD"
+    cmake -S "$ROOT" -B "$BUILD" \
+        ${OpenVINO_DIR:+-DOpenVINO_DIR="$OpenVINO_DIR"} -DCMAKE_BUILD_TYPE=Release
+    cmake --build "$BUILD" -j"$(nproc)" --target sentry_minipc
+    echo "[build] 构建 Web 仿真..."
+    python3 "$ROOT/web/build.py"
+    echo "[build] 完成"
+}
+
+cmd_run() {
+    local cfg="$ROOT/$(get_default_config)"
+    mkdir -p "$LOG_DIR"
+    echo "[run] 自瞄（$cfg）+ 调试台，Ctrl+C 停止"
+    "$AIM_BIN" "$cfg" &
+    AIM_PID=$!
+    python3 "$WEB_SERVE" &
+    WEB_PID=$!
+    trap "kill $AIM_PID $WEB_PID 2>/dev/null; wait" INT TERM
+    wait
+}
+
+cmd_start() {
+    if ! command -v systemctl &>/dev/null; then
+        echo "[start] 没有 systemd，请用 aim.sh run 前台运行"
+        exit 1
+    fi
+    sudo systemctl start "$SERVICE"
+    echo "[start] $SERVICE 已启动"
+}
+
+cmd_stop() {
+    if command -v systemctl &>/dev/null && systemctl is-active --quiet "$SERVICE" 2>/dev/null; then
+        sudo systemctl stop "$SERVICE"
+        echo "[stop] $SERVICE 已停止"
+    else
+        pkill -x sentry_minipc 2>/dev/null && echo "[stop] sentry_minipc 已停止" || echo "[stop] sentry_minipc 未运行"
+        pkill -f "web/serve.py" 2>/dev/null && echo "[stop] serve.py 已停止" || echo "[stop] serve.py 未运行"
+    fi
+}
+
+cmd_status() {
+    if command -v systemctl &>/dev/null && systemctl list-units --no-legend "$SERVICE.service" 2>/dev/null | grep -q .; then
+        systemctl status "$SERVICE" --no-pager || true
+    else
+        echo "--- sentry_minipc ---"
+        pgrep -a sentry_minipc || echo "未运行"
+        echo "--- serve.py ---"
+        pgrep -fa "web/serve.py" || echo "未运行"
+    fi
+}
+
+cmd_install() {
+    if ! command -v systemctl &>/dev/null; then
+        echo "[install] 此机器没有 systemd，跳过服务注册"
+        return
+    fi
+    USER_NAME="$(id -un)"
+    echo "[install] 注册 systemd 服务 $SERVICE（用户 $USER_NAME）"
+    sudo tee "$UNIT" > /dev/null <<UNIT
+[Unit]
+Description=自瞄视觉 + Web 调试台
+After=network.target
+
+[Service]
+Type=simple
+User=$USER_NAME
+WorkingDirectory=$ROOT
+ExecStart=$SCRIPT run
+Restart=always
+RestartSec=3
+StandardOutput=append:$LOG_DIR/vision.log
+StandardError=append:$LOG_DIR/vision.log
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    sudo tee "$SUDOERS" > /dev/null <<RULES
+# sp_cdc 网页调试台维护命令
+$USER_NAME ALL=(ALL) NOPASSWD: /bin/systemctl restart $SERVICE
+$USER_NAME ALL=(ALL) NOPASSWD: /bin/systemctl reboot
+RULES
+    sudo chmod 440 "$SUDOERS"
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now "$SERVICE"
+    echo "[install] 完成：$SERVICE 已启动并设为开机自启"
+}
+
+cmd_uninstall() {
+    if ! command -v systemctl &>/dev/null; then
+        echo "[uninstall] 没有 systemd"
+        return
+    fi
+    sudo systemctl stop "$SERVICE" 2>/dev/null || true
+    sudo systemctl disable "$SERVICE" 2>/dev/null || true
+    sudo rm -f "$UNIT" "$SUDOERS"
+    sudo systemctl daemon-reload
+    echo "[uninstall] 完成"
+}
+
+case "${1:-}" in
+    install-deps) cmd_install_deps ;;
+    build)        cmd_build ;;
+    run)          cmd_run ;;
+    start)        cmd_start ;;
+    stop)         cmd_stop ;;
+    status)       cmd_status ;;
+    install)      cmd_install ;;
+    uninstall)    cmd_uninstall ;;
+    *)
+        echo "用法: $0 {install-deps|build|run|start|stop|status|install|uninstall}"
+        echo "  install-deps  安装系统依赖和 OpenVINO 2024.4"
+        echo "  build         编译 C++ 和 Web 仿真"
+        echo "  run           前台同时启动自瞄和调试台（Ctrl+C 一起结束）"
+        echo "  start         通过 systemd 启动（需已运行 aim.sh install）"
+        echo "  stop          通过 systemd 停止"
+        echo "  status        查看运行状态"
+        echo "  install       注册 systemd 服务和 sudo 规则（需要 sudo）"
+        echo "  uninstall     删除服务和 sudo 规则"
+        exit 1 ;;
+esac

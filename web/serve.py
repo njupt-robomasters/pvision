@@ -312,8 +312,8 @@ def main():
             live_link = LiveLink(options.car_port)
         handler = partial(Handler, simulation=simulation, live=live_link,
                           sim_profile=sim_profile, car_profile=car_profile, calibration=calibration)
-        with ThreadingHTTPServer(('127.0.0.1', options.port), handler) as server:
-            print(f'调试台 http://127.0.0.1:{server.server_port}/', flush=True)
+        with ThreadingHTTPServer(('0.0.0.0', options.port), handler) as server:
+            print(f'调试台 http://0.0.0.0:{server.server_port}/', flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass

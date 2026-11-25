@@ -32,7 +32,7 @@
 - 火控链路抽成共享类（`tasks/auto_aim/backend`），仿真 `web/sim/aim_backend.cpp` 与车端共用；含 MPC 可选
 - Python `web/serve.py`：仿真源 + 实车源（连 DebugLink，5 s 无人轮询即断开）；参数状态在服务端，换浏览器保留，重启恢复文件值
 - 默认配置指针：`configs/default_config`（一行路径），启动脚本和网页「设为默认」共用
-- 启停：`scripts/sp.sh {build|start|stop|status|install|uninstall}`，systemd 两个服务（自瞄、调试台）
+- 启停：`aim.sh {build|start|stop|status|install|uninstall}`，systemd 两个服务（自瞄、调试台）
 
 ## 需求清单与进度
 
@@ -73,9 +73,9 @@
   - ☑ 参数选项卡 JS（observation_frontend_profile.js：config 文件选择 + 设为默认 + frontend 分组；旧 UDP 遥测面板移除；提交 03cc32d）
   - ☑ 实车画面轮询（observation.js fetchLiveImage：/api/live/image → createImageBitmap → camera canvas；提交 125f6e1）
 - ☑ 诊断选项卡 JS（云台测试 UI 加到 #aim 曲线区底部，提交 b3550d1；光流对齐曲线暂不做）
-- ☑ system.py：systemd 状态、重启服务、重启小电脑；scripts/sp.sh：build/start/stop/install
+- ☑ system.py：systemd 状态、重启服务、重启小电脑；aim.sh：build/start/stop/install
 - ☑ 数据源切换醒目化，按钮放大（提交 68968e6）
-- ☑ scripts/sp.sh + systemd（sp-aim + sp-web + sudoers）
+- ☑ aim.sh + systemd（sp-aim + sp-web + sudoers）
 - ☑ README、CHANGELOG、docs 更新；删除 calibration/（提交 9c239d8）
 
 ## 已完成的清理（已提交）

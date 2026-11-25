@@ -1,6 +1,6 @@
-"""小电脑维护：服务状态、重启服务、重启小电脑。
+﻿"""小电脑维护：服务状态、重启服务、重启小电脑。
 
-服务由 scripts/sp.sh install 注册为 systemd 的 sp-aim（自瞄）和 sp-web（本调试台）。
+服务由 aim.sh install 注册为 systemd 的 sp-vision（自瞄 + 调试台）。
 重启命令经 sudo -n 执行，install 会写入只放行这几条命令的 /etc/sudoers.d/sp-vision。
 """
 import os
@@ -9,11 +9,10 @@ import subprocess
 import time
 from pathlib import Path
 
-SERVICES = {'aim': 'sp-aim', 'web': 'sp-web'}
+SERVICES = {'vision': 'sp-vision'}
 ACTIONS = {
-    'restart-aim': ['systemctl', 'restart', 'sp-aim'],
-    'restart-web': ['systemctl', 'restart', 'sp-web'],
-    'reboot': ['systemctl', 'reboot'],
+    'restart': ['systemctl', 'restart', 'sp-vision'],
+    'reboot':  ['systemctl', 'reboot'],
 }
 
 
@@ -45,14 +44,15 @@ def describe():
 def run(action):
     if action not in ACTIONS:
         raise ValueError('未知的维护操作')
-    if service_state(SERVICES['aim']) == 'no-systemd':
+    if service_state(SERVICES['vision']) == 'no-systemd':
         raise RuntimeError('本机没有 systemd，无法通过网页重启')
     command = ['sudo', '-n', *ACTIONS[action]]
     # 重启本服务或整机时进程会被结束，先返回响应再执行
-    if action in ('restart-web', 'reboot'):
+    if action in ('restart', 'reboot'):
         subprocess.Popen(['sh', '-c', 'sleep 1; exec "$@"', 'sh', *command], start_new_session=True,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return
     result = subprocess.run(command, capture_output=True, text=True, timeout=20)
     if result.returncode:
-        raise RuntimeError(result.stderr.strip() or '执行失败；确认已运行 scripts/sp.sh install')
+        raise RuntimeError(result.stderr.strip() or '执行失败；确认已运行 aim.sh install')
+

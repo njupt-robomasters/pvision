@@ -186,7 +186,7 @@ export function setupSystem(section) {
   }
   if (find('sys-save')) find('sys-save').onclick = () => editParams('save');
   if (find('sys-reload')) find('sys-reload').onclick = () => editParams('reload');
-  for (const action of ['restart-aim', 'restart-web', 'reboot']) {
+  for (const action of ['restart', 'reboot']) {
     const btn = find(`sys-${action}`);
     if (btn) btn.onclick = () => runAction(action);
   }

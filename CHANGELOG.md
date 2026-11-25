@@ -122,7 +122,7 @@
 - 新增 `web/calibration.py`：棋盘格内参标定 + 手眼外参标定，写入配置文件
 - 新增 `web/params.py` / `configs.py`：BACKEND/FRONTEND/SYSTEM_GROUPS 参数管理，热重载，默认配置指针
 - 新增 `web/system.py`：systemd 服务状态、重启服务/小电脑
-- 新增 `scripts/sp.sh` + systemd 服务（sp-aim + sp-web）
+- 新增 `aim.sh` + systemd 服务（sp-aim + sp-web）
 - 删除旧 web/aim_params.py、observation.py、observation_profiles.py 等
 
 ### 前端 JS/CSS（提交 206d03c ~ ee523e3）
@@ -140,5 +140,5 @@
 
 ### 文档与构建（提交 f75befe）
 - `web/build.py` 补充 `observation_calibration.js`、`observation_system.js`、`observation_frontend_profile.js` 到复制列表，修复构建后三文件缺失导致页面 404 的问题
-- README 更新「脚本管理」和「自启动」节为 `scripts/sp.sh` 用法，删除已不存在的 `start.sh`/`watchdog.sh`/`autostart.sh` 描述；「直接运行」节替换为 DebugLink 说明；删除旧 UDP 遥测联调节；修正 `observation_sim.yaml` → `sim_settings.yaml`、回看窗口 5/15/30 → 10/30/60 s、probe 脚本路径
-- `docs/deployment_notes.md` §1 和 §5 更新为 `scripts/sp.sh install` systemd 方案
+- README 更新「脚本管理」和「自启动」节为 `aim.sh` 用法，删除已不存在的 `start.sh`/`watchdog.sh`/`autostart.sh` 描述；「直接运行」节替换为 DebugLink 说明；删除旧 UDP 遥测联调节；修正 `observation_sim.yaml` → `sim_settings.yaml`、回看窗口 5/15/30 → 10/30/60 s、probe 脚本路径
+- `docs/deployment_notes.md` §1 和 §5 更新为 `aim.sh install` systemd 方案
