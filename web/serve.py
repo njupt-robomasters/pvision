@@ -3,6 +3,7 @@ import errno
 import json
 import math
 import mimetypes
+import sys
 from functools import partial
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -330,10 +331,11 @@ def main():
         with ThreadingHTTPServer(('0.0.0.0', options.port), handler) as server:
             ip = get_local_ip()
             ts = __import__('time').strftime('%Y-%m-%d %H:%M:%S')
-            if not sys.stdin.isatty():
-                # 被 pvision.sh 调用时，URL 已由 shell 脚本打印，只在直接运行时打印
-                pass
-            else:
+            try:
+                is_direct = sys.stdin.isatty()
+            except Exception:
+                is_direct = False
+            if is_direct:
                 print(f'[{ts}] [web] 调试台 http://{ip}:{server.server_port}/', flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
