@@ -59,9 +59,9 @@ cd build && ctest --output-on-failure   # 必须 7/7 通过
 
 ## 5. 开机自启
 
-1. 在仓库根目录执行 `bash aim.sh install`（需要 sudo），注册 `sp-aim` 和 `sp-web` 两个 systemd 服务并立即启动。
-2. `bash aim.sh status` 确认两个服务均 active。
-3. 日志写在 `logs/aim.log` 和 `logs/web.log`，确认目录存在且磁盘空间足够；定期清理。
+1. 在仓库根目录执行 `bash aim.sh install`（需要 sudo），注册 `aim` systemd 服务并立即启动。
+2. `bash aim.sh status` 确认服务 active。
+3. 日志写在 `logs/vision.log`，确认目录存在且磁盘空间足够；定期清理。
 4. 重启机器，确认服务自动拉起、日志正常写入。
 5. 如需卸载，执行 `bash aim.sh uninstall`。
 

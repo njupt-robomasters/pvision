@@ -1,7 +1,7 @@
 ﻿"""小电脑维护：服务状态、重启服务、重启小电脑。
 
-服务由 aim.sh install 注册为 systemd 的 sp-vision（自瞄 + 调试台）。
-重启命令经 sudo -n 执行，install 会写入只放行这几条命令的 /etc/sudoers.d/sp-vision。
+服务由 aim.sh install 注册为 systemd 的 aim（自瞄 + 调试台）。
+重启命令经 sudo -n 执行，install 会写入只放行这几条命令的 /etc/sudoers.d/aim。
 """
 import os
 import shutil
@@ -9,9 +9,9 @@ import subprocess
 import time
 from pathlib import Path
 
-SERVICES = {'vision': 'sp-vision'}
+SERVICES = {'vision': 'aim'}
 ACTIONS = {
-    'restart': ['systemctl', 'restart', 'sp-vision'],
+    'restart': ['systemctl', 'restart', 'aim'],
     'reboot':  ['systemctl', 'reboot'],
 }
 

@@ -207,7 +207,7 @@ bash aim.sh status     # 查看服务状态
 bash aim.sh uninstall  # 删除服务和 sudo 规则
 ```
 
-注册后服务名为 `sp-vision`，日志写入 `logs/vision.log`，崩溃后 3 s 自动重启。sudo 规则只放行 `systemctl restart sp-vision` 和 `systemctl reboot`，供调试台页面触发。
+注册后服务名为 `aim`，日志写入 `logs/vision.log`，崩溃后 3 s 自动重启。sudo 规则只放行 `systemctl restart aim` 和 `systemctl reboot`，供调试台页面触发。
 
 ---
 

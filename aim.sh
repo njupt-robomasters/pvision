@@ -20,8 +20,8 @@ BUILD="$ROOT/build"
 AIM_BIN="$BUILD/sentry_minipc"
 WEB_SERVE="$ROOT/web/serve.py"
 
-SERVICE="sp-vision"
-SUDOERS="/etc/sudoers.d/sp-vision"
+SERVICE="aim"
+SUDOERS="/etc/sudoers.d/aim"
 UNIT="/etc/systemd/system/$SERVICE.service"
 
 get_default_config() {
