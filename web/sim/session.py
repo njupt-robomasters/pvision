@@ -5,11 +5,15 @@ import threading
 import time
 from collections import deque
 
+from sim.world import measurement_from_detections
+from sim.rig import VirtualRig
+
 HISTORY_SECONDS = 30
+HISTORY_SAMPLES = 16384
 LEASE = 0.35
 
 
-class Estimator:
+class ArmorObserver:
     def __init__(self, binary):
         self.process = subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
@@ -41,11 +45,12 @@ class Estimator:
 
 
 class Simulation:
-    def __init__(self, world, estimator, settings):
+    def __init__(self, world, settings, observer=None):
         self.world = world
-        self.estimator = estimator
+        self.observer = observer
         self.settings = settings
-        self.history = deque()
+        self.rig = VirtualRig()
+        self.history = deque(maxlen=HISTORY_SAMPLES)
         self.condition = threading.Condition()
         self.running = False
         self.closed = False
@@ -58,23 +63,24 @@ class Simulation:
         self.translate = True
         self.rotate = True
         self.error = None
-        self.record(self.world.observe(0, self.settings))
+        self.record(self.world.observe(self.settings))
         self.thread = threading.Thread(target=self.loop, daemon=True)
         self.thread.start()
 
-    def record(self, sample):
-        truth, detections, observation, speed, turn = sample
-        result = self.estimator.observe(observation, self.dt)
-        estimate = result["estimate"]
-        self.observer = {key: result[key] for key in ('position_sigma_m', 'heading_sigma_rad')}
+    def record(self, sample, dt=None):
+        truth, detections, speed, turn = sample
+        measurement = measurement_from_detections(detections, self.world.camera, self.settings)
+        result = self.observer.observe(measurement, self.dt if dt is None else dt) if self.observer else {}
+        estimate = result.get('estimate')
         model = [*estimate, *truth[4:]] if estimate is not None else None
         metrics = {"speed_m_s": speed, "spin_rad_s": turn, "detections": len(detections)}
         self.history.append({
-            "id": self.frame, "time": round(self.elapsed, 9), "truth": truth, "model": model,
+            "id": self.frame, "time": self.elapsed, "truth": truth, "model": model,
+            "rig": self.rig.sample(self.elapsed, self.settings),
             "team_color": self.settings["team_color"],
             "source_hz": self.settings["source_hz"],
-            "detections": detections, "armor_num": len(detections), "prediction": result["prediction"],
-            "updated": observation is not None, "metrics": metrics,
+            "detections": detections, "armor_num": len(detections), "prediction": result.get('prediction'),
+            "updated": bool(self.observer and measurement is not None), "metrics": metrics,
         })
         while self.history[-1]['time'] - self.history[0]['time'] > HISTORY_SECONDS + 1e-8:
             self.history.popleft()
@@ -84,8 +90,10 @@ class Simulation:
         return 1.0 / self.settings['source_hz']
 
     def loop(self):
-        with self.condition:
-            while not self.closed:
+        while True:
+            with self.condition:
+                if self.closed:
+                    return
                 if not self.running:
                     self.condition.wait()
                     continue
@@ -96,13 +104,16 @@ class Simulation:
                 axes = self.axes if time.monotonic() < self.expires else [0, 0, 0]
                 drive = dict(mode=self.mode, translate=self.translate, rotate=self.rotate, axes=axes)
                 self.frame += 1
-                self.elapsed += self.dt
+                now = time.monotonic()
+                lateness = now - self.next_step
+                dt = self.dt + (lateness if lateness >= self.dt else 0)
+                self.next_step += dt
+                self.elapsed += dt
                 try:
-                    self.record(self.world.advance(round(self.elapsed, 9), drive, self.settings, self.dt))
+                    self.record(self.world.advance(drive, self.settings, dt), dt)
                 except (OSError, ValueError):
                     self.running = False
-                    self.error = "仿真 EKF 进程异常，需重启服务"
-                self.next_step = max(time.monotonic(), self.next_step + self.dt)
+                    self.error = "仿真会话异常，需重启服务"
 
     def update(self, command):
         with self.condition:
@@ -116,14 +127,16 @@ class Simulation:
                 self.running = False
                 self.axes = [0, 0, 0]
             elif action == "reset":
+                self.rig = VirtualRig()
                 self.axes = [0, 0, 0]
-                self.estimator.reset()
+                if self.observer:
+                    self.observer.reset()
                 self.world.reset()
                 self.frame = 0
                 self.elapsed = 0.0
                 self.epoch += 1
                 self.history.clear()
-                self.record(self.world.observe(0, self.settings))
+                self.record(self.world.observe(self.settings))
                 self.next_step = time.monotonic() + self.dt
             elif action == "mode":
                 self.mode = command["mode"]
@@ -133,17 +146,20 @@ class Simulation:
             elif action == "drive" and self.running and self.mode == "manual":
                 self.axes = command["axes"]
                 self.expires = time.monotonic() + LEASE
+            elif action == 'rig':
+                self.rig.command(command['yaw_rad'], command['pitch_rad'], self.settings['rig_delay_s'])
             elif action == "settings":
                 frequency_changed = self.settings['source_hz'] != command['values']['source_hz']
                 self.settings = command["values"]
                 if frequency_changed and self.running:
                     self.next_step = time.monotonic() + self.dt
                 if self.frame == 0 and not self.running:
-                    self.estimator.reset()
+                    if self.observer:
+                        self.observer.reset()
                     self.world.reset()
                     self.history.clear()
                     self.epoch += 1
-                    self.record(self.world.observe(0, self.settings))
+                    self.record(self.world.observe(self.settings))
             self.condition.notify()
             return self.epoch
 
@@ -153,7 +169,8 @@ class Simulation:
             return {"epoch": self.epoch, "running": self.running, "mode": self.mode,
                     "translate": self.translate, "rotate": self.rotate, "frames": frames,
                     "camera": self.world.camera, "arena": self.world.arena, "fps": self.settings['source_hz'],
-                    "history_s": HISTORY_SECONDS, "observer": self.observer,
+                    "history_s": HISTORY_SECONDS, "history_samples": HISTORY_SAMPLES,
+                    "observer": self.observer is not None,
                     "settings": self.settings, "error": self.error}
 
     def close(self):
@@ -161,4 +178,5 @@ class Simulation:
             self.closed = True
             self.condition.notify()
         self.thread.join()
-        self.estimator.close()
+        if self.observer:
+            self.observer.close()

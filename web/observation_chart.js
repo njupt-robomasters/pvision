@@ -38,6 +38,10 @@ export function chartSample(canvas, clientX, frames) {
 }
 
 export function drawChart(canvas, frames, selected, metric) {
+  return drawSeries(canvas, frames, selected, [{color: '#197f63', read: frame => channelValue(frame, metric)}]);
+}
+
+export function drawSeries(canvas, frames, selected, series) {
   const width = canvas.clientWidth, height = canvas.clientHeight;
   if (!width || !height) return false;
   const ratio = devicePixelRatio;
@@ -47,10 +51,13 @@ export function drawChart(canvas, frames, selected, metric) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  const values = frames.map((frame) => channelValue(frame, metric));
-  const numbers = values.filter(Number.isFinite);
-  const minimum = numbers.length ? Math.min(...numbers) : 0;
-  const maximum = numbers.length ? Math.max(...numbers) : 1;
+  const lines = series.map(({color, read}) => ({color, values: frames.map(read)}));
+  let minimum = Infinity, maximum = -Infinity;
+  for (const {values} of lines) for (const value of values) if (Number.isFinite(value)) {
+    minimum = Math.min(minimum, value); maximum = Math.max(maximum, value);
+  }
+  const hasData = Number.isFinite(minimum);
+  if (!hasData) { minimum = 0; maximum = 1; }
   const margin = Math.max(.01, (maximum - minimum) * .12);
   const lower = minimum - margin, upper = maximum + margin;
   const bottom = height - 25, right = width - RIGHT;
@@ -63,21 +70,24 @@ export function drawChart(canvas, frames, selected, metric) {
     const value = lower + (upper - lower) * row / 3;
     const y = vertical(value);
     ctx.strokeStyle = '#e1e9e4'; ctx.beginPath(); ctx.moveTo(LEFT, y); ctx.lineTo(right, y); ctx.stroke();
-    if (numbers.length) ctx.fillText(value.toFixed(2), 9, y + 3);
+    if (hasData) ctx.fillText(value.toFixed(2), 9, y + 3);
   }
-  if (!numbers.length) return false;
+  if (!hasData) return false;
   ctx.fillText(`${start.toFixed(1)} s`, LEFT, height - 6);
   ctx.textAlign = 'right'; ctx.fillText(`${end.toFixed(1)} s`, right, height - 6); ctx.textAlign = 'left';
-  ctx.strokeStyle = '#197f63'; ctx.fillStyle = '#197f63'; ctx.lineWidth = 2; ctx.beginPath();
-  let previous = false;
-  values.forEach((value, index) => {
-    if (!Number.isFinite(value)) { previous = false; return; }
-    const x = horizontal(frames[index].time), y = vertical(value);
-    if (previous) ctx.lineTo(x, y);
-    else { ctx.moveTo(x, y); ctx.fillRect(x - 1, y - 1, 2, 2); }
-    previous = true;
-  });
-  ctx.stroke();
+  for (const [index, {color, values}] of lines.entries()) {
+    ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.setLineDash(index === 2 ? [4, 3] : []);
+    let previous = false;
+    values.forEach((value, sample) => {
+      if (!Number.isFinite(value)) { previous = false; return; }
+      const x = horizontal(frames[sample].time), y = vertical(value);
+      if (previous) ctx.lineTo(x, y);
+      else { ctx.moveTo(x, y); ctx.fillRect(x - 1, y - 1, 2, 2); }
+      previous = true;
+    });
+    ctx.stroke(); ctx.setLineDash([]);
+  }
   if (selected) {
     const cursor = horizontal(selected.time);
     ctx.lineWidth = 1; ctx.strokeStyle = '#688077'; ctx.setLineDash([3, 4]);

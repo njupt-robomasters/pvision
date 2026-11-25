@@ -7,7 +7,7 @@
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
-    <nav aria-label="工作区"><a href="./" aria-current="page">观测台</a><a href="rig.html">云台响应</a></nav></div></header>
+    <nav aria-label="工作区"><a href="./" data-source-link aria-current="page">观测台</a><a href="response.html" data-source-link>响应曲线</a><a href="settings.html" data-source-link>设置</a></nav></div></header>
   <main>
     <div class="page-head"><h1>视觉观测台</h1>
       <div class="actions"><label class="source-label">数据源 <select id="source" disabled><option value="sim">仿真观测流</option><option value="live">实车遥测 · UDP</option></select></label>
@@ -16,46 +16,43 @@
     <div class="workspace">
       <section class="card camera-card"><div class="title"><h2>相机画面</h2><span id="detections" class="badge">—</span></div>
         <div class="feed"><canvas id="camera" width="704" height="400" aria-label="相机画面与装甲板标注"></canvas><div id="camera-empty" class="placeholder" hidden><b>暂无相机流</b><span>当前 UDP 数据未包含图像或像素框</span></div></div>
-        <div id="transport"><div class="time-info"><label for="timeline">时间轴 <small id="window-caption">最近 30 s</small></label><output id="time">—</output></div>
+        <div id="transport"><div class="time-info"><label for="timeline">时间轴</label><label class="history-window">回看窗口 <select id="view-window"><option value="5">5 s</option><option value="15">15 s</option><option value="30" selected>30 s</option></select></label><output id="time">—</output></div>
           <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled><button id="return-live" disabled>回到实时</button></div></div>
       </section>
       <aside class="rail"><section class="card stream"><div class="title"><h2>数据状态</h2><i class="signal" id="signal" aria-hidden="true"></i></div>
         <p id="status" role="status">正在连接后端</p><div id="telemetry">—</div></section>
         <section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
-          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>中心 XYZ <small>m</small></dt><dd id="center">—</dd></div><div><dt>朝向 <small>rad</small></dt><dd id="heading">—</dd></div><div><dt>双半径 <small>m</small></dt><dd id="radius">—</dd></div><div><dt>装甲灯色</dt><dd id="model-color">未上报</dd></div></dl></section>
-        <details class="card view-settings"><summary>观测设置</summary><div>
-          <label><input id="show-labels" type="checkbox" checked> 相机显示识别框与编号</label>
-          <label>回看窗口 <select id="view-window"><option value="5">5 s</option><option value="15">15 s</option><option value="30" selected>30 s</option></select></label>
-          <output id="observer-noise">等待观测参数</output>
-          <small>显示设置由本浏览器记住。实车模型采用遥测双半径，仿真模型使用固定示意尺寸。</small>
-        </div></details></aside>
-      <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动预测</h2><label>通道 <select id="metric"></select></label></div>
+          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>中心 XYZ <small>m</small></dt><dd id="center">—</dd></div><div><dt>朝向 <small>rad</small></dt><dd id="heading">—</dd></div><div><dt>双半径 <small>m</small></dt><dd id="radius">—</dd></div><div><dt>装甲灯色</dt><dd id="model-color">未上报</dd></div></dl>
+        </section></aside>
+      <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动预测</h2></div><div id="metric" class="picker" role="group" aria-label="预测通道"></div>
         <div class="plot"><canvas id="chart" aria-label="运动预测历史曲线"></canvas><span id="chart-empty">等待预测样本</span></div>
         <div class="plot-foot"><span><i></i>更新前预测 · <span id="metric-unit">m</span></span><output id="metric-value">—</output></div></section>
     </div>
   </main>
   <section id="simulator" role="region" aria-labelledby="sim-title" hidden>
-    <div class="drawer-head"><h2 id="sim-title"><button id="move-sim" aria-label="移动仿真面板，支持拖动和方向键" title="拖动标题或按方向键移动">⠿ 目标车仿真</button></h2><div class="actions"><button id="reset-panel" title="恢复面板初始位置">归位</button><button id="close-sim" aria-label="收起仿真面板">收起 ↓</button></div></div>
-    <div class="drawer-scroll">
-      <div class="scene"><canvas id="arena" width="704" height="400" aria-label="拖动旋转，滚轮缩放的 3D 场地预览"></canvas>
+    <div class="drawer-head"><div class="drawer-kicker">SIMULATION SOURCE</div><h2 id="sim-title"><button id="move-sim" aria-label="移动仿真面板，支持拖动和方向键" title="拖动标题或按方向键移动">⠿ 目标车仿真</button></h2><div class="actions"><button id="reset-panel" title="恢复面板初始位置">归位</button><button id="close-sim" aria-label="收起仿真面板">收起 ↓</button></div></div>
+    <div class="scene"><div class="scene-meta"><span class="scene-title">3D 场地预览</span><span class="scene-hint">拖动旋转 · 滚轮缩放</span></div><canvas id="arena" width="704" height="400" aria-label="拖动旋转，滚轮缩放的 3D 场地预览"></canvas>
         <div class="orbit-buttons"><button id="orbit-focus" aria-pressed="true">跟车</button><button id="orbit-left" aria-label="视角左转">←</button><button id="orbit-right" aria-label="视角右转">→</button><button id="orbit-reset">视角复位</button></div></div>
-      <div class="sim-bar"><div class="actions"><button id="start" class="primary" disabled>开始仿真</button><button id="reset" disabled>复位</button></div><output id="motion">—</output></div>
-      <div class="drive-head"><h3>运动控制</h3><select id="mode" aria-label="操控模式" disabled><option value="manual">手动驾驶</option><option value="auto">自动运动</option></select></div>
-      <div id="manual" class="manual"><div id="pad" aria-label="拖动摇杆平移" aria-disabled="true"><i id="knob"></i></div><div><div class="actions"><button data-turn="1" disabled>⟲ 左旋</button><button data-turn="-1" disabled>⟳ 右旋</button></div><p>WASD 平移 · Q / E 旋转</p></div></div>
-      <div id="automatic" hidden><label><input id="translate" type="checkbox" checked> 往复平移</label><label><input id="rotate" type="checkbox" checked> 自动旋转</label></div>
-      <form id="settings" novalidate><div id="speeds" class="fields"></div>
-        <p class="field-note">速度框：滚轮或 ↑ ↓ 每次调整 0.1，点击应用生效。</p>
-        <div class="fields" id="source-fields"><label>阵营灯色<select name="team_color"><option value="red">红方</option><option value="blue">蓝方</option></select></label></div>
-        <details id="controls"><summary>合成数据 · 噪声与丢帧</summary><div class="fields" id="fields"></div><p class="field-note">噪声作用于合成的中心和朝向；识别框仍按场景绘制。丢失期间隐藏识别框，主屏继续显示预测。</p></details>
-        <details id="installation"><summary>车体与装甲安装 · 尺寸预览</summary>
+      <div class="sim-bar" data-running="false"><div class="sim-actions"><button id="start" class="primary" disabled>开始仿真</button><button id="reset" disabled>复位</button></div><div class="run-state"><i id="run-signal" aria-hidden="true"></i><span id="run-label">已暂停</span></div><output id="motion">—</output></div>
+    <div class="drawer-scroll">
+      <div class="drive-head"><div><span class="section-kicker">CONTROL</span><h3>运动控制</h3></div><select id="mode" aria-label="操控模式" disabled><option value="manual">手动驾驶</option><option value="auto">自动运动</option></select></div>
+      <div id="manual" class="manual"><div class="control-card"><div class="control-card-title">平移摇杆</div><div id="pad" aria-label="拖动摇杆平移" aria-disabled="true"><i id="knob"></i></div></div><div class="control-card turn-card"><div class="control-card-title">车体旋转</div><div class="actions"><button data-turn="1" disabled>⟲ 左旋</button><button data-turn="-1" disabled>⟳ 右旋</button></div><p>WASD 平移 · Q / E 旋转</p></div></div>
+      <div id="automatic" class="auto-controls" hidden><label><input id="translate" type="checkbox" checked> 往复平移</label><label><input id="rotate" type="checkbox" checked> 自动旋转</label><span>沿 Y 轴运行，达到行程端点后换向</span></div>
+      <form id="rig-command" class="instrument"><div class="settings-heading"><h3>云台 · 手动设定</h3><span class="session-only">仅仿真</span></div><div class="fields"><label>Yaw · 左转 (°)<input name="yaw" type="number" value="0" min="-180" max="180" step="any" required></label><label>Pitch · 低头 (°)<input name="pitch" type="number" value="0" min="-90" max="90" step="any" required></label></div><div class="settings-actions"><button id="send-rig" class="primary">应用设定值</button><a href="response.html" data-source-link>看响应曲线 ↗</a></div><output id="rig-status" role="status"></output></form>
+      <form id="settings" novalidate><div class="settings-heading"><div><span class="section-kicker">PARAMETERS</span><h3>仿真参数</h3></div><a href="settings.html" data-source-link>持久化设置 ↗</a></div><div id="speeds" class="fields parameter-grid"></div>
+        <p class="field-note">速度输入支持滚轮或 ↑ ↓，每次调整 0.1；修改后点击应用。</p>
+        <div class="settings-group"><div class="group-title">识别数据源</div><div class="fields" id="source-fields"><label>阵营灯色<select name="team_color"><option value="red">红方</option><option value="blue">蓝方</option></select></label></div></div>
+        <div class="settings-group"><div class="group-title">云台与 IMU · 演示参数</div><div id="rig-fields" class="fields"></div><label><input type="checkbox" name="imu_noise_enabled"> 开启输出姿态噪声（默认关闭）</label></div>
+        <details id="installation"><summary>车体与装甲安装 · 伸展态</summary>
           <canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、四块装甲安装中心和下边缘离地高度"></canvas>
-          <p class="field-note">步兵和哨兵须有长宽高各 ≤ 0.60 m 的收纳态，伸展上限为 0.80 m（表 2-7、2-8）。本图检查所选状态的长宽。</p>
-          <div class="fields" id="mount-fields"><label>检查形态<select name="mount_state"><option value="folded">收纳态</option><option value="extended">伸展态</option></select></label></div>
+          <p class="field-note">步兵、哨兵伸展态：整车总长、总宽各 ≤ 0.80 m（制作规范表 2-7、2-8）。</p>
+          <div class="fields" id="mount-fields"></div>
           <p class="field-note">同轴两板共用横向偏移，最大 ±0.05 m（S121）。下边缘高于地面且 ≤ 0.40 m，高差 ≤ 0.10 m（S124、S125）。安装尺寸用于本图预览。</p>
         </details>
-        <div class="actions"><button type="submit" id="apply" disabled>应用</button><button type="button" id="save" disabled>应用并保存</button><button type="button" id="defaults" disabled>默认值</button></div><output id="saved" role="status">—</output>
+        <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用参数</button><button type="button" id="defaults" disabled>恢复默认</button><output id="settings-status" role="status"></output></div>
       </form>
     </div>
+    <button id="resize-sim" type="button" aria-label="调整浮窗大小，支持拖动和方向键" title="拖动调整大小，或使用方向键">◢</button>
   </section>
 </body>
 </html>

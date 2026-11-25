@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { createHash } = require('node:crypto');
 const { execFileSync } = require("node:child_process");
 const { setTimeout: delay } = require("node:timers/promises");
 const { chromium } = require("playwright-core");
@@ -31,32 +32,37 @@ async function waitForFrame(predicate) {
 
 async function run() {
   assert.equal((await fetch(new URL("/scene.json", base))).status, 404);
-  const { defaults, values } = await (await api("settings")).json();
+  const { defaults } = await (await api("settings")).json();
+  assert.equal(defaults.source_hz, 120);
+  const values = (await session()).settings;
   try {
     assert.equal((await post("session", { action: "drive", axes: [2, 0, 0] })).status, 400);
-    assert.equal((await post("settings", { ...defaults, noise_m: true })).status, 400);
+    assert.equal((await post("settings", defaults)).status, 405);
+    assert.equal((await post("session", {action: "settings", values: {...defaults, corner_noise_px: true}})).status, 400);
     await action("pause");
     await action("settings", { values: defaults });
     await action("mode", { mode: "manual", translate: true, rotate: true });
     await action("reset");
     const start = await session();
     const initial = start.frames[0];
-    assert.ok(initial.detections.length && initial.model.every(Number.isFinite));
+    assert.ok(initial.detections.length);
+    assert.equal(start.observer, true);
+    assert.ok(initial.model.every(Number.isFinite));
+    assert.ok(Math.abs(initial.model[0] - initial.truth[0]) < 0.01);
+    assert.ok(Math.abs(initial.model[1] - initial.truth[1]) < 0.01);
     assert.equal(initial.prediction, null);
     await action("start");
     await action("drive", { axes: [1, 0, 1] });
     await waitForFrame((frame) => frame.truth[0] > initial.truth[0] + .15 && frame.metrics.spin_rad_s === defaults.manual_rad_s);
     const stopped = await waitForFrame((frame) => frame.metrics.speed_m_s === 0 && frame.metrics.spin_rad_s === 0);
     assert.ok(stopped.frames.at(-1).time < 1.5);
-    const dropped = await waitForFrame((frame) => frame.time >= 3);
-    const firstPrior = dropped.frames[1].prediction;
+    const continuous = await waitForFrame(frame => frame.time >= 4);
+    assert.ok(continuous.frames.filter(frame => frame.time >= 3 && frame.time < 4).every(frame => frame.armor_num > 0));
+    const firstPrior = continuous.frames[1].prediction;
     assert.deepEqual([firstPrior.x_m, firstPrior.y_m, firstPrior.z_m], initial.model.slice(0, 3));
-    assert.notDeepEqual([firstPrior.x_m, firstPrior.y_m, firstPrior.z_m], dropped.frames[1].model.slice(0, 3));
+    assert.notDeepEqual([firstPrior.x_m, firstPrior.y_m, firstPrior.z_m], continuous.frames[1].model.slice(0, 3));
     assert.deepEqual([firstPrior.vx_m_s, firstPrior.vy_m_s, firstPrior.spin_rad_s], [0, 0, 0]);
-    assert.ok(dropped.frames[75].prediction.spin_rad_s !== undefined);
-    assert.equal(dropped.frames[75].updated, false);
-    assert.ok(dropped.frames[75].model.every(Number.isFinite));
-    await waitForFrame((frame) => frame.time >= 4 && frame.updated);
+    assert.ok(continuous.frames.some(frame => frame.updated));
     await action("pause");
     const paused = await session();
     await delay(180);
@@ -66,17 +72,50 @@ async function run() {
 
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
     try {
-      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+      const preferencesKey = 'potential.observation.view.v1';
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, storageState: {
+        cookies: [], origins: [{origin: new URL(base).origin, localStorage: [
+          {name: preferencesKey, value: JSON.stringify({window: '15', labels: false})},
+        ]}],
+      } });
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       await page.goto(base);
       await page.waitForFunction(() => !document.querySelector('#source').disabled);
       assert.equal(await page.inputValue('#source'), 'live');
+      assert.equal(await page.inputValue('#view-window'), '15');
+      assert.equal(await page.locator('#show-labels').count(), 0);
+      assert.equal(await page.locator('#observer-noise, .model-parameters').count(), 0);
+      await page.evaluate(() => {
+        const context = document.querySelector('#camera').getContext('2d');
+        const fillText = context.fillText.bind(context);
+        window.drawnPlateLabels = new Set();
+        context.fillText = (text, ...args) => {
+          if (/^A\d+$/.test(text)) window.drawnPlateLabels.add(text);
+          return fillText(text, ...args);
+        };
+      });
       await page.selectOption('#source', 'sim');
       await page.getByText("仿真已暂停").waitFor();
+      assert.equal(await page.textContent('#model-state'), '装甲角点 · C++ EKF');
+      const expectedLabels = paused.frames.at(-1).detections.map(({id}) => `A${id + 1}`).sort();
+      assert.ok(expectedLabels.length);
+      assert.deepEqual(await page.evaluate(() => [...window.drawnPlateLabels].sort()), expectedLabels);
       assert.equal(await page.isVisible('#simulator'), false);
       await page.click('#open-sim');
       const panel = page.locator('#simulator');
+      const scrollCheck = await panel.evaluate(element => {
+        const scroll = element.querySelector('.drawer-scroll');
+        const scene = element.querySelector('.scene');
+        const bar = element.querySelector('.sim-bar');
+        const before = [scene.getBoundingClientRect().height, bar.getBoundingClientRect().height];
+        scroll.scrollTop = scroll.scrollHeight;
+        const after = [scene.getBoundingClientRect().height, bar.getBoundingClientRect().height];
+        return {scrolls: scroll.scrollHeight > scroll.clientHeight, scrollTop: scroll.scrollTop, before, after};
+      });
+      assert.equal(scrollCheck.scrolls, true);
+      assert.ok(scrollCheck.scrollTop > 0);
+      assert.deepEqual(scrollCheck.after, scrollCheck.before);
       const home = await panel.boundingBox();
       const handle = await page.locator('#move-sim').boundingBox();
       await page.mouse.move(handle.x + 20, handle.y + 12);
@@ -97,7 +136,11 @@ async function run() {
       assert.notEqual((await session()).epoch, start.epoch);
       assert.deepEqual((await session()).frames[0], initial);
       await page.click("#start");
-      await page.getByText("实时仿真 · 25 Hz").waitFor();
+      await page.getByText("实时仿真 · 120 Hz").waitFor();
+      assert.equal(await page.locator('.sim-bar').getAttribute('data-running'), 'true');
+      assert.equal(await page.locator('#start').getAttribute('aria-pressed'), 'true');
+      await page.mouse.move(20, 20);
+      assert.equal(await page.locator('#start').evaluate(button => getComputedStyle(button).backgroundColor), 'rgb(182, 75, 62)');
       await page.keyboard.down("KeyW");
       await page.keyboard.down("KeyQ");
       await page.locator("#motion").filter({ hasText: /2\.00 m\/s · 3\.00 rad\/s/ }).waitFor();
@@ -119,7 +162,7 @@ async function run() {
       assert.equal(await speed.getAttribute('max'), null);
       await speed.fill('0.75');
       await page.click('#apply');
-      await page.getByText('已应用 · 未保存', {exact: true}).waitFor();
+      await page.getByText('已应用到当前会话', {exact: true}).waitFor();
       await page.keyboard.down('KeyW');
       await page.locator('#motion').filter({ hasText: /0\.75 m\/s/ }).waitFor();
       await page.keyboard.up('KeyW');
@@ -136,10 +179,10 @@ async function run() {
       await page.locator('#motion').filter({hasText: /0\.80 m\/s/}).waitFor();
       await page.click('#close-sim');
       const beginId = (await session()).frames.at(-1).id;
-      await waitForFrame(frame => frame.id >= beginId + 40);
+      await waitForFrame(frame => frame.id >= beginId + 160);
       const movement = (await session()).frames.filter(frame => frame.id > beginId);
       const steps = movement.slice(1).map((frame, index) => frame.truth[1] - movement[index].truth[1]);
-      assert.ok(steps.some(step => step > .02) && steps.some(step => step < -.02));
+      assert.ok(steps.some(step => step > .005) && steps.some(step => step < -.005));
       assert.ok(movement.every(frame => frame.truth[0] === movement[0].truth[0]));
       await page.locator("#timeline").fill("0");
       await page.getByText("回看中 · 仿真仍在运行").waitFor();
@@ -147,12 +190,12 @@ async function run() {
       await delay(200);
       assert.ok((await session()).frames.at(-1).id > before);
       assert.match(await page.locator("#time").textContent(), /^0\.00 \/ /);
-      await page.locator("#metric").selectOption("y_m");
+      await page.click('#metric [data-key="y_m"]');
       assert.equal(await page.locator("#metric-value").textContent(), '当前时刻无预测值');
       await page.locator('#timeline').press('ArrowRight');
-      assert.match(await page.locator('#metric-value').textContent(), / m · 0.04 s/);
+      assert.match(await page.locator('#metric-value').textContent(), / m · 0\.\d+ s/);
       await page.click('#open-sim');
-      const image = (id) => page.locator(id).evaluate((element) => element.toDataURL());
+      const image = async id => createHash('sha256').update(await page.locator(id).evaluate(element => element.toDataURL())).digest('hex');
       const arenaBefore = await image("#arena");
       const cameraBefore = await image("#camera");
       await page.click('#orbit-focus');
@@ -160,26 +203,26 @@ async function run() {
       await page.click('#orbit-reset');
       await page.getByRole("button", { name: "视角右转" }).click();
       assert.notEqual(await image("#arena"), arenaBefore);
-      assert.equal(await image("#camera"), cameraBefore);
+      assert.equal(await image("#camera"), cameraBefore, '旋转场地视角后，相机的回看画面保持不变');
       await page.click("#orbit-reset");
-      assert.equal(await image("#arena"), arenaBefore);
+      assert.equal(await image("#arena"), arenaBefore, '场地视角复位后恢复相同的回看画面');
       await page.click('#close-sim');
       await page.click("#return-live");
-      await page.getByText("实时仿真 · 25 Hz").waitFor();
+      await page.getByText("实时仿真 · 120 Hz").waitFor();
       await page.locator("#chart").click({ position: { x: 10, y: 50 } });
       await page.getByText("回看中 · 仿真仍在运行").waitFor();
       assert.match(await page.locator("#time").textContent(), /^0\.00 \/ /);
       await page.click("#return-live");
 
       await page.click('#open-sim');
-      await page.locator("#controls summary").click();
-      await page.locator('[name="heading_noise_rad"]').fill('0.12');
-      await page.locator('[name="dropout_start_s"]').fill('0.8');
-      await page.locator('[name="dropout_s"]').fill("0");
+      assert.equal(await page.locator('[name="dropout_start_s"], [name="dropout_s"], [name="heading_noise_rad"]').count(), 0);
+      await page.locator('[name="corner_noise_px"]').fill('2.5');
       await page.locator('[name="team_color"]').selectOption('blue');
-      await page.locator('[name="source_hz"]').fill('50');
+      const rate = page.locator('[name="source_hz"]');
+      assert.equal(await rate.getAttribute('max'), null);
+      await rate.fill('240');
       await page.locator('#installation summary').click();
-      await page.locator('[name="mount_state"]').selectOption('extended');
+      assert.equal(await page.locator('[name="mount_state"]').count(), 0);
       const length = page.locator('[name="body_length_m"]');
       assert.equal(await length.getAttribute('max'), '0.8');
       await length.fill('0.72');
@@ -190,60 +233,72 @@ async function run() {
       await page.locator('[name="edge_y_m"]').fill('0.39');
       assert.notEqual(await image('#mount-plan'), beforeHeight);
       await page.click('#apply');
-      await page.locator('#saved').filter({hasText: 'S124'}).waitFor();
+      await page.locator('#settings-status').filter({hasText: 'S124'}).waitFor();
       await page.locator('[name="edge_y_m"]').fill('0.30');
-      await page.click("#save");
-      await page.getByText("已保存", { exact: true }).waitFor();
+      assert.equal(await page.locator('#save').count(), 0);
+      await page.click("#apply");
+      await page.getByText('已应用到当前会话', {exact: true}).waitFor();
       await page.locator('#model-color').filter({hasText: '蓝方'}).waitFor();
       const changed = (await session()).frames;
       const newer = changed.filter(frame => frame.team_color === 'blue');
-      assert.ok(changed.some(frame => frame.team_color === 'red') && newer[0].source_hz === 50);
+      assert.ok(changed.some(frame => frame.team_color === 'red') && newer[0].source_hz === 240);
+      const shape = newer[0].truth.slice(4);
+      const expectedShape = [.26, -.02, .07, .045, 0, .72, .58, .23];
+      assert.equal(shape.length, expectedShape.length);
+      shape.forEach((value, index) => assert.ok(Math.abs(value - expectedShape[index]) < 1e-9));
       await page.click('#close-sim');
-      await page.locator('#timeline').fill(String(changed.filter(frame => frame.team_color === 'red').at(-1).time));
+      await page.locator('#timeline').evaluate((input, time) => {
+        input.value = String(time);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }, changed.filter(frame => frame.team_color === 'red').at(-1).time);
       await page.locator('#model-color').filter({hasText: '红方'}).waitFor();
-      assert.match(await page.locator('#telemetry').textContent(), /25 Hz/);
+      assert.match(await page.locator('#telemetry').textContent(), /120 Hz/);
       await page.locator('#timeline').press('ArrowRight');
       await page.locator('#model-color').filter({hasText: '蓝方'}).waitFor();
-      assert.match(await page.locator('#telemetry').textContent(), /50 Hz/);
+      assert.match(await page.locator('#telemetry').textContent(), /240 Hz/);
       await page.click('#return-live');
-      await page.locator('.view-settings summary').click(); await page.selectOption('#view-window', '5');
-      assert.match(await page.locator('#observer-noise').textContent(), /0\.035 m · 朝向 0\.05 rad/);
-      await page.uncheck('#show-labels');
+      await page.selectOption('#view-window', '5');
       await page.reload();
       await page.waitForFunction(() => !document.querySelector('#source').disabled);
       await page.selectOption('#source', 'sim');
-      await page.getByText("实时仿真 · 50 Hz").waitFor();
-      assert.equal(await page.locator('[name="dropout_s"]').inputValue(), "0");
-      const saved = await (await api('settings')).json();
-      assert.equal(saved.values.heading_noise_rad, 0.12); assert.equal(saved.values.dropout_start_s, 0.8);
-      assert.equal(saved.values.team_color, 'blue'); assert.equal(saved.values.offset_x_m, .045);
-      assert.equal(saved.values.mount_state, 'extended'); assert.equal(saved.values.body_length_m, .72);
-      assert.equal(await page.inputValue('#view-window'), '5'); assert.equal(await page.isChecked('#show-labels'), false);
+      await page.getByText("实时仿真 · 240 Hz").waitFor();
+      assert.equal(await page.locator('[name="corner_noise_px"]').inputValue(), '2.5');
+      const current = (await session()).settings;
+      assert.equal(current.corner_noise_px, 2.5); assert.equal(Object.hasOwn(current, 'dropout_start_s'), false);
+      assert.equal(current.team_color, 'blue'); assert.equal(current.offset_x_m, .045);
+      assert.equal(Object.hasOwn(current, 'mount_state'), false); assert.equal(current.body_length_m, .72);
+      assert.deepEqual((await (await api('settings')).json()).defaults, defaults);
+      assert.equal(await page.inputValue('#view-window'), '5');
+      assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), preferencesKey), {window: '5'});
       const blue = (await session()).frames.filter(frame => frame.team_color === 'blue');
-      assert.ok(blue.length > 1 && Math.abs(blue[1].time - blue[0].time - 0.02) < 1e-8);
+      assert.ok(blue.slice(1).some((frame, index) => Math.abs(frame.time - blue[index].time - 1/240) < 1e-8));
       assert.equal(await page.locator('[name="travel_m_s"]').inputValue(), "0.8");
       if (process.env.SIM_SCREENSHOT) await page.screenshot({ path: process.env.SIM_SCREENSHOT, fullPage: true });
       await page.click('#open-sim');
       if (process.env.SIM_PANEL_SCREENSHOT) await page.screenshot({ path: process.env.SIM_PANEL_SCREENSHOT });
-      await page.selectOption('#source', 'live');
       assert.equal(await page.isVisible('#simulator'), true);
-      assert.equal(await page.isVisible('#camera-empty'), true);
       assert.equal(await page.isVisible('#arena'), true);
       await page.locator('#move-sim').press('ArrowLeft');
       await page.setViewportSize({ width: 390, height: 844 });
+      await page.waitForFunction(() => {
+        const bounds = document.getElementById('simulator').getBoundingClientRect();
+        return bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight;
+      }, null, {timeout: 2000});
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const mobile = await panel.boundingBox();
-      assert.ok(mobile.x >= 0 && mobile.x + mobile.width <= 390 && mobile.y + mobile.height <= 844);
       const touch = await page.context().newCDPSession(page);
+      await touch.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 1});
       const grip = await page.locator('#move-sim').boundingBox();
       const point = { x: grip.x + 40, y: grip.y + 12 };
       await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [point]});
-      await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: point.x, y: point.y + 65}]});
+      await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: point.x, y: point.y - 65}]});
       await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
-      assert.ok((await panel.boundingBox()).y > mobile.y + 40);
+      assert.ok((await panel.boundingBox()).y < mobile.y - 20);
       if (process.env.SIM_MOBILE_SCREENSHOT) await page.screenshot({ path: process.env.SIM_MOBILE_SCREENSHOT });
       await page.click('#close-sim');
       await page.locator("#source").selectOption("live");
+      assert.equal(await page.isDisabled('#open-sim'), true);
+      await page.locator('#camera-empty').waitFor({state: 'visible'});
       await page.locator("#status").filter({ hasText: /正在等待 UDP 遥测|超过 1 s 未收到遥测/ }).waitFor();
       sendTelemetry({ armor_num: 2, armor_x: 5, armor_y: 1, armor_z: .5, spin_rpm: 12, state: "tracking", cmd_shoot: true });
       await page.getByText("正在接收 UDP 遥测").waitFor();
@@ -252,14 +307,14 @@ async function run() {
       assert.equal(plain.cmd_shoot, undefined); assert.equal(plain.prediction, null);
       assert.equal(await page.locator('#model-color').textContent(), '未上报');
       await page.getByText('遥测未提供该分量的预测值').waitFor();
-      await page.selectOption('#metric', 'spin_rad_s');
+      await page.click('#metric [data-key="spin_rad_s"]');
       assert.equal(await page.locator('#metric-value').textContent(), '当前时刻无预测值');
       sendTelemetry({armor_num: 2, prediction: {y_m: -0.375, vx_m_s: -3, vy_m_s: 4, spin_rad_s: -1.2}, x: 1, y: 0, z: .3, a: 90, r: .25, l: .04, h: .03});
       await page.locator('#metric-value').filter({hasText: /-1\.200 rad\/s/}).waitFor();
       assert.equal(await page.locator('#heading').textContent(), '1.571');
-      await page.selectOption('#metric', 'planar_m_s');
+      await page.click('#metric [data-key="planar_m_s"]');
       assert.match(await page.locator('#metric-value').textContent(), /5\.000 m\/s/);
-      await page.selectOption('#metric', 'y_m');
+      await page.click('#metric [data-key="y_m"]');
       await page.locator('#metric-value').filter({hasText: /-0\.375 m/}).waitFor();
       assert.equal(await page.isVisible('#diagnostics'), true);
       await page.locator('#timeline').fill(String(plain.time));
@@ -268,14 +323,13 @@ async function run() {
       await page.locator("#status").filter({ hasText: "超过 1 s 未收到遥测" }).waitFor();
       assert.equal(await page.locator('#center').textContent(), '—');
       assert.deepEqual(errors, []);
-      console.log('通过鼠标/触屏拖动、键盘归位与位置重载、SI 预测与估计分离、配置保存、双源回看及 UDP 断流检查');
+      console.log('通过装甲角点 EKF、会话参数、双源回看、桌面/手机布局和 UDP 断流检查');
     } finally {
       await browser.close();
     }
   } finally {
     await action("pause");
     await action("settings", { values });
-    await post("settings", values);
   }
 }
 

@@ -1,8 +1,10 @@
 #include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 
 #include "tools/math_tools.hpp"
+#include "web/sim/camera_axis.hpp"
 
 constexpr double DT = 0.001;
 constexpr double RAD_PER_DEG = M_PI / 180.0;
@@ -20,10 +22,9 @@ struct Axis
 
   void advance(double reference)
   {
-    double acceleration = natural_frequency * natural_frequency * (reference - angle) -
-                          2.0 * damping_ratio * natural_frequency * velocity;
-    velocity += acceleration * DT;
-    angle += velocity * DT;
+    sim::advance_axis(
+      angle, velocity, reference, natural_frequency, damping_ratio,
+      std::numeric_limits<double>::infinity(), DT);
   }
 };
 

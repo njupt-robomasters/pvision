@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import socket
 import tempfile
 import threading
@@ -12,23 +13,20 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = ROOT / "configs" / "observation_sim.yaml"
-LOCAL = ROOT / "configs" / "observation_sim.local.yaml"
-BODY_LIMITS_M = {'folded': .6, 'extended': .8}
+SIM_CONFIG = ROOT / 'configs' / 'observation_workbench.local.yaml'
 FIELDS = {
     "manual_m_s": (0, None),
     "manual_rad_s": (0, None),
     "travel_m_s": (0, None),
     "travel_m": (0, 2.2),
     "spin_rad_s": (None, None),
-    "source_hz": (1, 120),
+    "source_hz": (1, None),
     "body_length_m": (0, .8), "body_width_m": (0, .8),
     "radius_x_m": (0, .4), "radius_y_m": (0, .4),
     "offset_y_m": (-.05, .05), "offset_x_m": (-.05, .05),
     "edge_x_m": (0, .4), "edge_y_m": (0, .4),
-    "noise_m": (0, 0.25),
-    "heading_noise_rad": (0, 0.5),
-    "dropout_start_s": (0, 60),
-    "dropout_s": (0, 3),
+    "corner_noise_px": (0, 20),
+    "rig_accel_rad_s2": (0.01, 1000), "rig_delay_s": (0, 5), "imu_sigma_rad": (0, 0.5),
 }
 
 
@@ -37,8 +35,10 @@ def finite_number(value):
 
 
 def validate(parameters):
-    if not isinstance(parameters, dict) or parameters.keys() != FIELDS.keys() | {"team_color", "mount_state"}:
+    if not isinstance(parameters, dict) or parameters.keys() != FIELDS.keys() | {"team_color", "imu_noise_enabled"}:
         raise ValueError("仿真参数字段有误")
+    if type(parameters['imu_noise_enabled']) is not bool:
+        raise ValueError('姿态噪声开关须为布尔值')
     for name, (minimum, maximum) in FIELDS.items():
         value = parameters[name]
         if not finite_number(value) or (minimum is not None and value < minimum) or (maximum is not None and value > maximum):
@@ -47,11 +47,6 @@ def validate(parameters):
         raise ValueError('仿真车颜色须为红或蓝')
     if int(parameters['source_hz']) != parameters['source_hz']:
         raise ValueError('数据频率需要整数 Hz')
-    state = parameters['mount_state']
-    if not isinstance(state, str) or state not in BODY_LIMITS_M:
-        raise ValueError('请选择收纳态或伸展态')
-    if max(parameters['body_length_m'], parameters['body_width_m']) > BODY_LIMITS_M[state]:
-        raise ValueError(f'所选形态长宽上限为 {BODY_LIMITS_M[state]:.2f} m（表 2-7、2-8）')
     for radius, offset, size in [('radius_x_m', 'offset_x_m', 'body_length_m'), ('radius_y_m', 'offset_y_m', 'body_width_m')]:
         if not 0 < parameters[radius] < parameters[size] / 2 or abs(parameters[offset]) >= parameters[size] / 2:
             raise ValueError('模块中心须在车体轮廓内，半径须大于零')
@@ -62,26 +57,32 @@ def validate(parameters):
     return {**parameters, 'source_hz': int(parameters['source_hz'])}
 
 
-def load_settings(local, defaults):
-    if not isinstance(local, dict):
-        raise ValueError("仿真配置需要键值对")
-    legacy_auto = {"travel_m", "spin_deg_s", "noise_m", "dropout_s"}
-    legacy_drive = {"manual_m_s", "manual_deg_s", "travel_m_s"}
-    if set(local) in (legacy_auto, legacy_auto | legacy_drive):
-        local = local.copy()
-        for old, new in (("spin_deg_s", "spin_rad_s"), ("manual_deg_s", "manual_rad_s")):
-            if old in local:
-                if not finite_number(local[old]):
-                    raise ValueError(f"{old} 需要有限数值")
-                local[new] = math.radians(local.pop(old))
-        local = {**defaults, **local}
-    previous_si = {'manual_m_s', 'manual_rad_s', 'travel_m_s', 'spin_rad_s', 'travel_m',
-                   'noise_m', 'heading_noise_rad', 'dropout_start_s', 'dropout_s'}
-    if local.keys() == previous_si:
-        local = {**defaults, **local}
-    if local.keys() == defaults.keys() - {'mount_state'}:
-        local = {**defaults, **local}
-    return validate(local)
+def load_defaults():
+    return validate(yaml.safe_load(DEFAULTS.read_text(encoding='utf-8')))
+
+
+def load_sim_config(defaults, path=SIM_CONFIG):
+    if not path.exists():
+        return defaults.copy()
+    return validate(yaml.safe_load(path.read_text(encoding='utf-8')))
+
+
+def save_sim_config(values, path=SIM_CONFIG):
+    content = yaml.safe_dump(validate(values), sort_keys=False, allow_unicode=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + '.', suffix='.tmp',
+                                     mode='w', encoding='utf-8', delete=False) as output:
+        tmp = Path(output.name)
+        try:
+            output.write(content)
+            output.flush()
+            os.fsync(output.fileno())
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def drive_command(command):
@@ -101,35 +102,11 @@ def drive_command(command):
             return command
     if action == "settings" and command.keys() == {"action", "values"}:
         return {"action": action, "values": validate(command["values"])}
+    if action == 'rig' and command.keys() == {'action', 'yaw_rad', 'pitch_rad'}:
+        if all(finite_number(command[key]) and abs(command[key]) <= limit for key, limit in
+               [('yaw_rad', math.pi), ('pitch_rad', math.pi / 2)]):
+            return command
     raise ValueError("操作或参数超出范围")
-
-
-class Observation:
-    def __init__(self, config):
-        self.config = config
-
-    def settings(self):
-        defaults = validate(yaml.safe_load(DEFAULTS.read_text(encoding="utf-8")))
-        try:
-            local = yaml.safe_load(self.config.read_text(encoding="utf-8"))
-            values = load_settings(local, defaults)
-            saved = True
-        except FileNotFoundError:
-            values, saved = defaults, False
-        return dict(fields=FIELDS, body_limits_m=BODY_LIMITS_M, values=values, defaults=defaults, saved=saved)
-
-    def save(self, parameters):
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=self.config.parent,
-            prefix=self.config.name + ".", suffix=".tmp", delete=False,
-        ) as output:
-            temporary = Path(output.name)
-            try:
-                yaml.safe_dump(parameters, output, sort_keys=False)
-                output.close()
-                temporary.replace(self.config)
-            finally:
-                temporary.unlink(missing_ok=True)
 
 
 class Telemetry:
@@ -158,9 +135,11 @@ class Telemetry:
                 return
             try:
                 data = json.loads(packet)
-                if not isinstance(data, dict) or not finite_number(data.get("armor_num")):
+                if not isinstance(data, dict):
                     continue
                 frame = self.observation(data)
+                if frame['armor_num'] is None and not frame['rig']:
+                    continue
                 now = time.monotonic()
                 with self.lock:
                     if self.received is None or now - self.received > 1:
@@ -194,10 +173,22 @@ class Telemetry:
         spin_rad_s = data.get("w")
         if not finite_number(spin_rad_s):
             spin_rad_s = spin_rpm * (math.tau / 60) if finite_number(spin_rpm) else None
+        count = data.get('armor_num') if finite_number(data.get('armor_num')) else None
+        imu = data.get('imu')
+        rig = {}
+        if isinstance(imu, dict) and finite_number(imu.get('timestamp_s')):
+            quat = imu.get('q_wxyz')
+            if (isinstance(quat, list) and len(quat) == 4 and all(map(finite_number, quat))
+                    and abs(math.hypot(*quat) - 1) < 1e-4):
+                rig['imu'] = {'timestamp_s': imu['timestamp_s'], 'q_wxyz': quat}
+        measured = [math.radians(data[key]) if finite_number(data.get(key)) else None
+                    for key in ('imu_yaw', 'imu_pitch')]
+        if any(angle is not None for angle in measured):
+            rig['imu_angles_rad'] = measured
         return {
-            "armor_num": data["armor_num"],
+            "rig": rig or None, "armor_num": count,
             "state": data.get("state") if isinstance(data.get("state"), str) else None,
-            "armor": values(("armor_x", "armor_y", "armor_z")) if data["armor_num"] > 0 else None,
+            "armor": values(("armor_x", "armor_y", "armor_z")) if count and count > 0 else None,
             "spin_estimate_rad_s": spin_rad_s,
             "model": model,
             "team_color": data.get("team_color") if data.get("team_color") in ("red", "blue") else None,

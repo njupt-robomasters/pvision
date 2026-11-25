@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const {execFileSync} = require('node:child_process');
 const { chromium } = require("playwright-core");
 
 async function run() {
@@ -27,24 +28,64 @@ async function run() {
     const page = await browser.newPage();
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(base);
-    await page.getByRole("link", { name: "云台响应" }).click();
-    await page.getByText("251 帧 · 仿真完成").waitFor();
-    await page.locator("#timeline").fill("75");
-    assert.equal(await page.locator("#time").textContent(), "1.50 s");
-    const image = () => page.locator("#rig").evaluate((canvas) => canvas.toDataURL());
-    const original = await image();
-    await page.locator("#view").selectOption("90");
-    assert.notEqual(await image(), original);
-    await page.locator('[name="yaw_deg"]').fill("-15");
-    await page.click("#run");
-    await page.getByText("251 帧 · 仿真完成").waitFor();
-    await page.locator("#timeline").fill("250");
-    assert.equal(await page.locator("#pose").textContent(), "yaw -15.0° · pitch -18.0°");
+    await page.goto(`${base}/?source=sim`);
+    assert.equal(await page.getByRole('link', {name: '云台响应'}).count(), 0);
+    await page.click('#open-sim');
+    const panel = page.locator('#simulator');
+    const initial = await panel.boundingBox();
+    await page.locator('#resize-sim').press('ArrowLeft');
+    assert.equal((await panel.boundingBox()).width, initial.width - 24);
+    await page.locator('#resize-sim').press('ArrowUp');
+    assert.ok((await panel.boundingBox()).height < initial.height);
+    await page.click('#reset-panel');
+    if (await page.locator('#start').getAttribute('aria-pressed') === 'true') await page.click('#start');
+    await page.click('#reset');
+    await page.fill('[name="yaw"]', '25'); await page.fill('[name="pitch"]', '-12');
+    await page.click('#send-rig');
+    await page.locator('#rig-status').filter({hasText: '设定值已接收'}).waitFor();
+    await page.click('#start');
+    await page.locator('nav').getByRole('link', {name: '响应曲线'}).click();
+    await page.locator('#readings').filter({hasText: /测试指令\s+0.4363 rad/}).waitFor();
+    await page.locator('#readings').filter({hasText: /仿真姿态\s+0\.[1-9]/}).waitFor();
+    await page.click('#axis [data-key="pitch"]');
+    await page.locator('#readings').filter({hasText: /测试指令\s+-0.2094 rad/}).waitFor();
+    await page.locator('#imu').filter({hasText: 'q (w, x, y, z)'}).waitFor();
+    if (process.env.RIG_SCREENSHOT) await page.screenshot({path: process.env.RIG_SCREENSHOT});
+    await page.getByRole('button', {name: 'IMU 观测'}).click();
+    assert.doesNotMatch(await page.textContent('#readings'), /IMU 观测/);
+    await page.locator('#timeline').fill('0');
+    await page.getByRole('button', {name: '回到实时'}).click();
+    await page.getByRole('link', {name: '设置', exact: true}).click();
+    await page.locator('#save').waitFor();
+    if (process.env.TEST_TEMP_PROFILE === '1') {
+      await page.fill('[name="rig_delay_s"]', '.22'); await page.click('#save');
+      await page.getByText('已应用并保存 · 服务重启后自动加载').waitFor();
+      await page.reload(); await page.locator('#save').waitFor();
+      assert.equal(Number(await page.inputValue('[name="rig_delay_s"]')), .22);
+    }
+    const writes = [];
+    page.on('request', request => { if (request.method() !== 'GET') writes.push(request.url()); });
+    await page.selectOption('#source', 'live'); await page.locator('#live-note').waitFor();
+    assert.equal(await page.isVisible('#save'), false);
+    await page.getByRole('link', {name: '响应曲线'}).click();
+    await page.locator('#status').filter({hasText: '实车只读'}).waitFor();
+    assert.equal(await page.locator('#legend button').count(), 1);
+    const port = process.env.TELEMETRY_PORT || '19870';
+    const sender = "import socket,sys; socket.socket(socket.AF_INET,socket.SOCK_DGRAM).sendto(sys.argv[2].encode(), ('127.0.0.1',int(sys.argv[1])))";
+    const args = ['-c', sender, port, JSON.stringify({imu_yaw: 30, imu_pitch: -12})];
+    if (process.platform === 'win32') execFileSync('wsl', ['-d', process.env.WSL_DISTRO || 'Ubuntu', '--', 'python3', ...args]);
+    else execFileSync('python3', args);
+    await page.locator('#readings').filter({hasText: /IMU 观测\s+0\.5236 rad/}).waitFor();
+    await page.setViewportSize({width: 390, height: 844});
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.getByRole('link', {name: '观测台', exact: true}).click();
+    await page.waitForFunction(() => document.querySelector('#source').value === 'live');
+    assert.equal(await page.isDisabled('#open-sim'), true);
+    assert.deepEqual(writes, []);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors, []);
-    console.log("通过后端回归、重新计算、视角、回放及窄屏检查");
+    console.log('通过独立手动云台、四元数与曲线、浮窗缩放、双源切换和窄屏检查');
   } finally {
     await browser.close();
   }

@@ -3,9 +3,8 @@ manual_rad_s: 3.0  # 手动满杆自旋速度，rad/s，左旋为正
 travel_m_s: 2.0  # 自动往复平移速度，m/s，沿场地 Y 轴
 travel_m: 1.4  # 合成机器人自动横向摆幅，m，沿场地 Y 轴
 spin_rad_s: 3.0  # 自动自旋角速度，rad/s，逆时针为正
-source_hz: 25  # 仿真采样频率，Hz
+source_hz: 120  # 仿真目标采样频率，Hz，正整数
 team_color: red  # 仿真车阵营灯色，red 或 blue
-mount_state: folded  # 安装尺寸预览，folded 收纳态，extended 伸展态
 body_length_m: 0.60  # 含保险杠的整车长度，m
 body_width_m: 0.58  # 含保险杠的整车宽度，m
 radius_x_m: 0.26  # 前后模块中心至车体中心的纵向距离，m
@@ -14,7 +13,8 @@ offset_y_m: 0.0  # 前后模块共同向左偏移，m
 offset_x_m: 0.0  # 左右模块共同向前偏移，m
 edge_x_m: 0.23  # 前后模块下边缘离地高度，m
 edge_y_m: 0.25  # 左右模块下边缘离地高度，m
-noise_m: 0.035  # 合成中心位置观测噪声的标准差，m
-heading_noise_rad: 0.05  # 合成朝向观测噪声的标准差，rad
-dropout_start_s: 3.0  # 从仿真起点到开始丢失观测的时间，s
-dropout_s: 1.0  # 连续丢失观测的时长，s，0 表示关闭
+corner_noise_px: 0.0  # 合成装甲检测角点在图像横、纵方向的噪声标准差，px；0 表示无扰动
+rig_accel_rad_s2: 12.0  # 两轴虚拟支架各自的最大角加速度，rad/s²，演示默认值
+rig_delay_s: 0.08  # 手动设定值进入模型前的延迟，s，按仿真时钟计时
+imu_noise_enabled: false  # 是否扰动输出姿态；不修改滤波器噪声参数
+imu_sigma_rad: 0.01  # 开启时每轴独立输出角度噪声标准差，rad，演示值

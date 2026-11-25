@@ -1,7 +1,7 @@
 const groups = {
   speeds: { manual_m_s: '手动平移 (m/s)', manual_rad_s: '手动自旋 (rad/s)', travel_m_s: '往复速度 (m/s)', travel_m: '单侧行程 (m)', spin_rad_s: '自动自旋 (rad/s)' },
-  'source-fields': { source_hz: '数据频率 (Hz)' },
-  fields: { noise_m: '中心位置噪声 σ (m)', heading_noise_rad: '朝向噪声 σ (rad)', dropout_start_s: '开始丢失时刻 (s)', dropout_s: '丢失时长 (s)' },
+  'source-fields': { source_hz: '数据频率 (Hz)', corner_noise_px: '检测角点噪声 σ (px)' },
+  'rig-fields': { rig_accel_rad_s2: '最大角加速度 (rad/s²)', rig_delay_s: '响应延迟 (s)', imu_sigma_rad: '输出姿态噪声 σ (rad)' },
   'mount-fields': { body_length_m: '车体总长 (m)', body_width_m: '车体总宽 (m)', radius_x_m: '前后板半径 (m)', radius_y_m: '左右板半径 (m)', offset_y_m: '前后板向左偏移 (m)', offset_x_m: '左右板向前偏移 (m)', edge_x_m: '前后板下边缘高度 (m)', edge_y_m: '左右板下边缘高度 (m)' },
 };
 
@@ -23,16 +23,24 @@ function speedSteps(input) {
 }
 
 export function readSettings(form) {
-  return Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, form.elements[name].type === 'number' ? Number(value) : value]));
+  return {...Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, form.elements[name].type === 'number' ? Number(value) : value])), imu_noise_enabled: form.elements.imu_noise_enabled.checked};
 }
 
-export function setupSettings(form, {fields, body_limits_m}, current) {
+export function setSettings(form, values) {
+  for (const [name, value] of Object.entries(values)) {
+    if (typeof value === 'boolean') form.elements[name].checked = value;
+    else form.elements[name].value = value;
+  }
+  form.dispatchEvent(new Event('input'));
+}
+
+export function setupSettings(form, {fields, defaults}, current) {
   form.elements.team_color.value = current.team_color;
-  form.elements.mount_state.value = current.mount_state;
+  form.elements.imu_noise_enabled.checked = current.imu_noise_enabled;
   for (const [group, labels] of Object.entries(groups)) {
     for (const [name, text] of Object.entries(labels)) {
       const [minimum, maximum] = fields[name];
-      const label = document.createElement('label'); label.textContent = text;
+      const label = document.createElement('label'); label.textContent = group === 'rig-fields' ? `${text} · 默认 ${defaults[name]}` : text;
       const input = document.createElement('input');
       Object.assign(input, { name, type: 'number', value: current[name], step: name === 'source_hz' ? '1' : 'any', required: true });
       if (minimum !== null) input.min = minimum;
@@ -42,10 +50,8 @@ export function setupSettings(form, {fields, body_limits_m}, current) {
     }
   }
   const canvas = document.getElementById('mount-plan');
+  if (!canvas) return;
   const draw = () => {
-    const bodyLimit = body_limits_m[form.elements.mount_state.value];
-    form.elements.body_length_m.max = bodyLimit;
-    form.elements.body_width_m.max = bodyLimit;
     if (!canvas.clientWidth) return;
     const values = readSettings(form);
     const ctx = canvas.getContext('2d');

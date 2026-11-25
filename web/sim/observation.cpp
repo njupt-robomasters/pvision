@@ -87,7 +87,6 @@ int main()
     } else {
       std::cout << "null";
     }
-    std::cout << ",\"position_sigma_m\":" << POSITION_SIGMA_M
-              << ",\"heading_sigma_rad\":" << HEADING_SIGMA_RAD << '}' << std::endl;
+    std::cout << '}' << std::endl;
   }
 }

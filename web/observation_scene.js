@@ -86,14 +86,20 @@ function wheel(faces, transform, x, y, z) {
 
 function robot(faces, model, colors, plateColor, cameraOnly = false) {
   if (!model) return;
-  const [posX, posY, plateZ, yaw, radius, radiusDelta, heightDelta] = model;
+  const [posX, posY, plateZ, yaw, radius = .29, radiusDelta = .035, heightDelta = .06,
+    offsetForward = 0, offsetLeft = 0, bodyLength = .6, bodyWidth = .58,
+    armorEdgeHeight = plateZ - .042] = model;
   const transform = ([forward, left, up]) => [posX + forward * Math.cos(yaw) - left * Math.sin(yaw),
     posY + forward * Math.sin(yaw) + left * Math.cos(yaw), up];
-  const deck = plateZ - .24;
+  const deck = plateZ - armorEdgeHeight - .042 + .22;
+  const halfLength = bodyLength / 2, halfWidth = bodyWidth / 2;
   const neutral = ['#3a4945', '#58665e', '#607268', '#7c8980'];
-  shell(faces, transform, bevelRing(.29, .215, deck - .12, .055), bevelRing(.335, .255, deck, .075), neutral);
-  for (const forward of [-.23, .23]) for (const left of [-.245, .245]) wheel(faces, transform, forward, left, deck - .125);
-  shell(faces, transform, bevelRing(.345, .265, deck, .08), bevelRing(.28, .21, deck + .075, .08), colors);
+  shell(faces, transform, bevelRing(halfLength - .045, halfWidth - .045, deck - .12, .055),
+    bevelRing(halfLength - .015, halfWidth - .015, deck, .075), neutral);
+  for (const forward of [-halfLength + .07, halfLength - .07])
+    for (const left of [-halfWidth + .045, halfWidth - .045]) wheel(faces, transform, forward, left, deck - .125);
+  shell(faces, transform, bevelRing(halfLength - .015, halfWidth - .015, deck, .08),
+    bevelRing(.28, .21, deck + .075, .08), colors);
   shell(faces, transform, bevelRing(.195, .15, deck + .075, .035), bevelRing(.155, .12, plateZ + .055, .04), neutral);
   shell(faces, transform, bevelRing(.175, .14, plateZ + .055, .045), bevelRing(.135, .105, plateZ + .11, .035), colors);
   box(faces, [-.05, 0, plateZ + .125], [.09, .07, .032], transform, ['#25312d', '#475850', '#839289']);
@@ -105,7 +111,8 @@ function robot(faces, model, colors, plateColor, cameraOnly = false) {
     const angle = id * Math.PI / 2;
     const depth = radius + (id % 2) * radiusDelta;
     const top = plateZ + (id % 2) * heightDelta;
-    const center = transform([-depth * Math.cos(angle), -depth * Math.sin(angle), top]);
+    const center = transform([-depth * Math.cos(angle) + offsetForward,
+      -depth * Math.sin(angle) + offsetLeft, top]);
     if (cameraOnly && Math.cos(yaw + angle) * center[0] + Math.sin(yaw + angle) * center[1] <= 0) continue;
     const panel = (halfWidth, halfHeight, depth, offset = 0) => [[-halfWidth, halfHeight], [halfWidth, halfHeight], [halfWidth, -halfHeight], [-halfWidth, -halfHeight]].map(([side, up]) =>
       [center[0] - (offset + side) * Math.sin(yaw + angle) - depth * Math.cos(yaw + angle),
@@ -147,7 +154,7 @@ function orbit(azimuth, elevation, origin, scale, centerY) {
   };
 }
 
-export function drawCamera(canvas, camera, sample, arena, showLabels = true) {
+export function drawCamera(canvas, camera, sample, arena) {
   const ctx = context(canvas);
   background(ctx, HEIGHT, '#122321', '#3e5750');
   const project = ([forward, left, up]) => [camera.width / 2 - camera.focal * left / forward,
@@ -159,7 +166,7 @@ export function drawCamera(canvas, camera, sample, arena, showLabels = true) {
   robot(faces, sample.truth, colors.body, colors.lamp, true);
   drawFaces(ctx, faces, project);
   ctx.lineWidth = 2;
-  const labels = (showLabels ? sample.detections : []).map(({ id, corners }) => {
+  const labels = sample.detections.map(({ id, corners }) => {
     path(ctx, corners, "#7dedc033", "#8ceac4");
     return { id, x: corners.reduce((sum, point) => sum + point[0], 0) / 4,
       y: Math.min(...corners.map((point) => point[1])) };
@@ -202,8 +209,8 @@ export function drawArena(canvas, sample, view, camera, arena) {
     path(ctx, [[posX, posY, 0], [posX, posY, posZ]].map(project), null, "#a0f6d3", false);
     ctx.beginPath(); ctx.arc(screenX, screenY, 5, 0, Math.PI * 2); ctx.fillStyle = "#a0f6d3"; ctx.fill();
   }
-  label(ctx, `${view.follow ? '跟车视角' : '全场视角'}  /  ${maxX - minX} × ${maxY - minY} m`, 18, 28);
-  label(ctx, '绿点 · 估计中心', 18, 377);
+  label(ctx, `${view.follow ? '跟车视角' : '全场视角'}  /  ${maxX - minX} × ${maxY - minY} m`, 18, 68);
+  if (marker) label(ctx, '绿点 · 估计中心', 18, 377);
 }
 
 export function drawModel(canvas, model, teamColor) {
@@ -219,6 +226,6 @@ export function drawModel(canvas, model, teamColor) {
   ctx.fillStyle = '#77968944'; ctx.beginPath(); ctx.ellipse(shadow[0], shadow[1], 128, 38, 0, 0, Math.PI * 2); ctx.fill();
   const faces = [];
   const colors = livery(teamColor);
-  robot(faces, [0, 0, 0.46, ...model.slice(3)], colors.body, colors.lamp);
+  robot(faces, [0, 0, model[2], ...model.slice(3)], colors.body, colors.lamp);
   drawFaces(ctx, faces, project);
 }
