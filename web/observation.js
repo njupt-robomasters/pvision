@@ -327,7 +327,7 @@ async function fetchLiveImage() {
   liveImageFetching = false;
 }
 
-
+async function poll() {
   try {
     if (busy) return;
     const now = performance.now();
