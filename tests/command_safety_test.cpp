@@ -18,8 +18,7 @@ void expect(bool condition, const std::string & message)
 
 bool is_safe_command(const io::Command & command)
 {
-  return !command.control && !command.shoot && command.yaw == 0 && command.pitch == 0 &&
-         command.horizon_distance == 0;
+  return !command.control && !command.shoot && command.yaw == 0 && command.pitch == 0;
 }
 }  // namespace
 
@@ -38,9 +37,6 @@ int main()
 
   expect(is_safe_command(io::sanitize({true, true, nan, 0})), "NaN yaw must be replaced");
   expect(is_safe_command(io::sanitize({true, true, 0, inf})), "Inf pitch must be replaced");
-  expect(
-    is_safe_command(io::sanitize({true, false, 0, 0, -inf})),
-    "Inf horizon distance must be replaced");
   expect(
     is_safe_command(io::sanitize({false, true, 0.1, 0.1})),
     "shooting without control must be replaced");

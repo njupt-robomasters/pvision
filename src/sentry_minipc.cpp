@@ -1,39 +1,91 @@
 #include <fmt/core.h>
 
 #include <chrono>
-#include <filesystem>
-#include <fstream>
+#include <cmath>
 #include <memory>
-#include <optional>
 #include <nlohmann/json.hpp>
 #include <opencv2/opencv.hpp>
+#include <optional>
 
 #include "io/camera.hpp"
 #include "io/minipc/minipc_io.hpp"
-#include "tasks/auto_aim/aimer.hpp"
-#include "tasks/auto_aim/planner/planner.hpp"
-#include "tasks/auto_aim/shooter.hpp"
-#include "tasks/auto_aim/solver.hpp"
-#include "tasks/auto_aim/tracker.hpp"
+#include "tasks/auto_aim/backend.hpp"
 #include "tasks/auto_aim/yolo.hpp"
+#include "tools/debug_link.hpp"
 #include "tools/exiter.hpp"
 #include "tools/logger.hpp"
 #include "tools/math_tools.hpp"
-#include "tools/plotter.hpp"
 #include "tools/yaml.hpp"
 
 using namespace std::chrono;
+using nlohmann::json;
 
-// 哨兵自瞄（无 ROS）：视觉 <-> 下位机 走 CherryUSB CDC + 固定长度协议。
-// 视觉 -> 下位机 0xA1 17B: is_detect + is_fire + yaw/pitch + distance
-// 下位机 -> 视觉 0xA2 24B: is_red + bullet_speed + 四元数，详见 docs/protocol.md
+// 哨兵自瞄：视觉 <-> 下位机走 CherryUSB CDC（协议见 docs/protocol.md）。
+// 网页调试台通过 tools::DebugLink（127.0.0.1:debug_port）读取遥测、画面并下发调参命令；
+// 没有调试台连接时只跑自瞄，不编码图像、不组织遥测。
 
 const std::string keys =
   "{help h usage ? |                     | 输出命令行参数说明}"
-  "{plotter-config |                     | 可选的本地 UDP 遥测目的地址配置}"
-  "{@config-path   | configs/sentry.yaml | 位置参数，yaml配置文件路径 }";
+  "{@config-path   | configs/sentry.yaml | 位置参数，yaml 配置文件路径 }";
 
+namespace
+{
 constexpr double RAD2DEG = 57.29577951308232;
+constexpr double DEG2RAD = 1 / RAD2DEG;
+
+// 云台响应测试：在测试开始时的姿态上叠加阶跃或正弦，测试期间强制不开火
+struct GimbalTest
+{
+  bool active = false;
+  std::string mode, axis;
+  double amplitude = 0, frequency = 0, duration = 0;
+  double base_yaw = 0, base_pitch = 0;
+  steady_clock::time_point start;
+
+  // 返回该时刻的设定角（rad）；超时自动结束
+  std::optional<std::pair<double, double>> setpoint(steady_clock::time_point now)
+  {
+    if (!active) return std::nullopt;
+    const double t = tools::delta_time(now, start);
+    if (t > duration) {
+      active = false;
+      return std::nullopt;
+    }
+    double signal = mode == "step" ? (t >= 0.5 ? amplitude : 0.0)
+                                   : amplitude * std::sin(2 * M_PI * frequency * t);
+    if (axis == "yaw") return std::make_pair(tools::limit_rad(base_yaw + signal), base_pitch);
+    return std::make_pair(base_yaw, base_pitch + signal);
+  }
+};
+
+json armor_json(const auto_aim::Armor & armor)
+{
+  auto points = json::array();
+  for (const auto & p : armor.points) points.push_back({p.x, p.y});
+  return {
+    {"color", auto_aim::COLORS[armor.color]},
+    {"name", auto_aim::ARMOR_NAMES[armor.name]},
+    {"type", auto_aim::ARMOR_TYPES[armor.type]},
+    {"confidence", armor.confidence},
+    {"points", points},
+    // 静态 PnP，不依赖 IMU：相机光学系（x 右 y 下 z 前，m）与云台系角度（deg）
+    {"xyz_camera", {armor.xyz_in_camera.x(), armor.xyz_in_camera.y(), armor.xyz_in_camera.z()}},
+    {"distance", armor.xyz_in_camera.norm()},
+    {"ypr_gimbal_deg",
+     {armor.ypr_in_gimbal[0] * RAD2DEG, armor.ypr_in_gimbal[1] * RAD2DEG,
+      armor.ypr_in_gimbal[2] * RAD2DEG}},
+  };
+}
+
+std::vector<unsigned char> encode(const cv::Mat & img, const std::string & ext, int quality)
+{
+  std::vector<unsigned char> bytes;
+  std::vector<int> params;
+  if (ext == ".jpg") params = {cv::IMWRITE_JPEG_QUALITY, quality};
+  cv::imencode(ext, img, bytes, params);
+  return bytes;
+}
+}  // namespace
 
 int main(int argc, char * argv[])
 {
@@ -44,164 +96,220 @@ int main(int argc, char * argv[])
     cli.printMessage();
     return 0;
   }
-  auto config_path = cli.get<std::string>(0);
+  const auto config_path = cli.get<std::string>(0);
   auto yaml = tools::load(config_path);
-  const double bullet_speed_default =
-    yaml["bullet_speed_default"] ? yaml["bullet_speed_default"].as<double>() : 20.0;
-
-  auto plotter = tools::Plotter::from_config(yaml, cli.get<std::string>("plotter-config"));
-
-  std::filesystem::create_directories("logs");
-  std::ofstream csv("logs/aim.csv");
-  csv << "t,armor_x,armor_y,armor_z,armor_dist,aim_x,aim_y,aim_z,aim_dist,imu_yaw,imu_pitch,"
-         "imu_roll,is_detect,cmd_yaw,cmd_pitch,spin_rpm,sel,plate_yaw_deg\n";
-  const auto t_csv = std::chrono::steady_clock::now();
+  const auto config_enemy = yaml["enemy_color"].as<std::string>() == "red"
+                              ? auto_aim::Color::red
+                              : auto_aim::Color::blue;
+  const double fx = yaml["camera_matrix"].as<std::vector<double>>().at(0);
 
   io::MinipcIO minipc(config_path);
-  io::Camera camera(config_path);
+  auto camera = std::make_unique<io::Camera>(config_path);
+  auto yolo = std::make_unique<auto_aim::YOLO>(config_path);
+  auto_aim::Backend backend(config_path);
+  tools::DebugLink link(yaml["debug_port"].as<int>());
 
-  auto_aim::YOLO yolo(config_path, false);
-  auto_aim::Solver solver(config_path);
-  auto_aim::Tracker tracker(config_path, solver);
-  auto_aim::Aimer aimer(config_path);
-  auto_aim::Shooter shooter(config_path);
-  const bool use_mpc = yaml["use_mpc"] ? yaml["use_mpc"].as<bool>() : false;
-  std::unique_ptr<auto_aim::Planner> planner;
-  if (use_mpc) planner = std::make_unique<auto_aim::Planner>(config_path);
+  // 网页调试台的会话状态，断开连接后恢复默认
+  std::optional<auto_aim::Color> web_enemy;
+  bool stream_image = false, flow_enabled = false;
+  double stream_fps = 10, stream_scale = 0.5;
+  int stream_quality = 70;
+  bool capture_pending = false;
+  json capture_request;
+  GimbalTest test;
+  auto last_image = steady_clock::now();
+  cv::Mat previous_gray;
+  bool was_connected = false;
 
   cv::Mat img;
-  std::chrono::steady_clock::time_point t;
-  nlohmann::json data;
+  steady_clock::time_point t;
+  auto last_frame = steady_clock::now();
+  auto last_log = steady_clock::now();
+  double fps = 0;
 
   while (!exiter.exit()) {
-    camera.read(img, t);
+    camera->read(img, t);
+    const auto loop_start = steady_clock::now();
 
-    // 下位机姿态
-    auto q = minipc.q();
-    solver.set_R_gimbal2world(q);
-    Eigen::Vector3d gimbal_pos = tools::eulers(solver.R_gimbal2world(), 2, 1, 0);
-
-    // 由 is_red 决定敌方颜色：己方红 -> 敌方蓝
-    tracker.set_enemy_color(minipc.is_red() ? auto_aim::Color::blue : auto_aim::Color::red);
-
-    // 识别 -> 跟踪 -> 瞄准
-    auto armors = yolo.detect(img);
-    auto targets = tracker.track(armors, t);
-
-    double bullet_speed = minipc.bullet_speed();
-    if (bullet_speed <= 0) bullet_speed = bullet_speed_default;  // 下位机未给弹速时用配置值
-
-    io::Command command;
-    if (use_mpc && planner) {
-      std::optional<auto_aim::Target> tgt;
-      if (!targets.empty()) tgt = targets.front();
-      auto plan = planner->plan(tgt, bullet_speed);
-      command.control = plan.control;
-      command.shoot = plan.fire;
-      command.yaw = plan.control ? plan.yaw : 0.0;
-      command.pitch = plan.control ? plan.pitch : 0.0;
-    } else {
-      command = aimer.aim(targets, t, bullet_speed, true);
-      command.shoot = shooter.shoot(command, aimer, targets, gimbal_pos);
+    // ---- 调试台命令 ----
+    if (was_connected && !link.connected()) {
+      web_enemy.reset();
+      stream_image = flow_enabled = capture_pending = test.active = false;
     }
-
-    double spin_rpm = 0.0;
-    if (!targets.empty()) spin_rpm = targets.front().ekf_x()[7] * 60.0 / (2.0 * M_PI);
-
-    // 要打的瞄准点（world/P 系，m）
-    Eigen::Vector3d aim_xyz{0, 0, 0};
-    bool aim_ok = false;
-    std::string sel = "none";
-    double plate_yaw_deg = 0.0;
-    if (use_mpc && planner) {
-      aim_ok = command.control;
-      if (aim_ok) {
-        aim_xyz = planner->debug_xyza.head(3);
-        plate_yaw_deg = planner->debug_xyza[3] * RAD2DEG;
+    was_connected = link.connected();
+    for (auto & message : link.poll()) {
+      const auto cmd = message.value("cmd", "");
+      json ack = {{"type", "ack"}, {"cmd", cmd}, {"id", message.value("id", 0)}, {"ok", true}};
+      try {
+        if (cmd == "stream") {
+          stream_image = message.at("image").get<bool>();
+          stream_fps = std::clamp(message.value("fps", 10.0), 1.0, 30.0);
+          stream_scale = std::clamp(message.value("scale", 0.5), 0.1, 1.0);
+          stream_quality = std::clamp(message.value("quality", 70), 20, 95);
+          flow_enabled = message.value("flow", false);
+        } else if (cmd == "config") {
+          backend.configure(message.at("path"), message.value("rebuild", false));
+        } else if (cmd == "detector") {
+          // 识别参数（模型、设备、阈值、ROI）；相机参数变化时同时重开相机
+          auto next = std::make_unique<auto_aim::YOLO>(message.at("path").get<std::string>());
+          if (message.value("camera", false)) {
+            camera.reset();
+            camera = std::make_unique<io::Camera>(message.at("path").get<std::string>());
+          }
+          yolo = std::move(next);
+          ack["device"] = yolo->device();
+        } else if (cmd == "enemy_color") {
+          const auto value = message.at("value");
+          if (value.is_null()) {
+            web_enemy.reset();
+          } else {
+            web_enemy = value.get<std::string>() == "red" ? auto_aim::Color::red
+                                                          : auto_aim::Color::blue;
+          }
+        } else if (cmd == "capture") {
+          capture_pending = true;
+          capture_request = message;
+        } else if (cmd == "gimbal_test") {
+          const auto mode = message.at("mode").get<std::string>();
+          if (mode == "off") {
+            test.active = false;
+          } else {
+            const auto q = minipc.q();
+            auto_aim::Solver probe = backend.solver();
+            probe.set_R_gimbal2world(q);
+            const auto ypr = tools::eulers(probe.R_gimbal2world(), 2, 1, 0);
+            test.mode = mode;
+            test.axis = message.at("axis");
+            test.amplitude = std::clamp(message.at("amplitude_deg").get<double>(), -30.0, 30.0) * DEG2RAD;
+            test.frequency = std::clamp(message.value("frequency_hz", 1.0), 0.05, 20.0);
+            test.duration = std::clamp(message.value("duration_s", 5.0), 0.5, 30.0);
+            if ((mode != "step" && mode != "sine") || (test.axis != "yaw" && test.axis != "pitch")) {
+              throw std::invalid_argument("gimbal_test needs mode step|sine and axis yaw|pitch");
+            }
+            test.base_yaw = ypr[0];
+            test.base_pitch = ypr[1];
+            test.start = steady_clock::now();
+            test.active = true;
+          }
+        } else {
+          throw std::invalid_argument("unknown cmd: " + cmd);
+        }
+      } catch (const std::exception & error) {
+        ack["ok"] = false;
+        ack["error"] = error.what();
       }
-      sel = "mpc";
-    } else {
-      aim_ok = !targets.empty() && aimer.debug_aim_point.valid;
-      if (aim_ok) aim_xyz = aimer.debug_aim_point.xyza.head(3);
-      if (aimer.select_mode == auto_aim::Aimer::SelectMode::straight) sel = "straight";
-      else if (aimer.select_mode == auto_aim::Aimer::SelectMode::spin) sel = "spin";
-      plate_yaw_deg = aim_ok ? aimer.debug_aim_point.xyza[3] * RAD2DEG : 0.0;
+      link.send(ack);
     }
 
-    double distance = 0;
-    Eigen::Vector3d cam_pos{0, 0, 0};
-    Eigen::Vector3d armor_w{0, 0, 0};
-    std::string front_type = "-", front_name = "-";
-    if (!armors.empty()) {
-      distance = armors.front().ypd_in_world[2];
-      cam_pos = armors.front().xyz_in_camera;  // 相机光学系：x右 y下 z前 (m)
-      armor_w = armors.front().xyz_in_world;    // world/P 系 (m)
-      front_type = auto_aim::ARMOR_TYPES[static_cast<int>(armors.front().type)];
-      front_name = auto_aim::ARMOR_NAMES[static_cast<int>(armors.front().name)];
+    // ---- 自瞄 ----
+    const auto q = minipc.q();
+    const bool protocol = minipc.connected();
+    // 颜色优先级：下位机在线时听协议，其次网页设置，最后配置文件
+    auto_aim::Color enemy = config_enemy;
+    std::string color_source = "config";
+    if (protocol) {
+      enemy = minipc.is_red() ? auto_aim::Color::blue : auto_aim::Color::red;
+      color_source = "protocol";
+    } else if (web_enemy) {
+      enemy = *web_enemy;
+      color_source = "web";
     }
 
+    auto armors = yolo->detect(img);
+    const double infer_ms = yolo->last_infer_ms();
+    auto command = backend.step(armors, t, q, minipc.bullet_speed(), enemy, true);
+
+    const auto test_setpoint = test.setpoint(steady_clock::now());
+    if (test_setpoint) command = {true, false, test_setpoint->first, test_setpoint->second};
+    command = io::sanitize(command);
+    const double distance = backend.debug()["target"].is_null()
+                              ? 0.0
+                              : backend.debug()["target"]["distance_m"].get<double>();
     minipc.send_auto_aim(
       command.control, command.yaw * RAD2DEG, command.pitch * RAD2DEG, command.shoot, distance);
 
-    // 调试输出
-    data["armor_num"] = static_cast<int>(armors.size());
-    data["target_num"] = static_cast<int>(targets.size());
-    data["state"] = tracker.state();
-    data["cmd_yaw_deg"] = command.yaw * RAD2DEG;
-    data["cmd_pitch_deg"] = command.pitch * RAD2DEG;  // 线上低头正
-    data["is_detect"] = command.control;
-    data["is_fire"] = command.shoot;
-    data["distance"] = distance;
-    data["cam_x"] = cam_pos.x();
-    data["cam_y"] = cam_pos.y();
-    data["cam_z"] = cam_pos.z();
-    data["aim_x"] = aim_xyz.x();
-    data["aim_y"] = aim_xyz.y();
-    data["aim_z"] = aim_xyz.z();
-    data["aim_ok"] = aim_ok;
-    data["select_mode"] = sel;
-    data["plate_yaw_deg"] = plate_yaw_deg;
-    data["armor_x"] = armor_w.x();
-    data["armor_y"] = armor_w.y();
-    data["armor_z"] = armor_w.z();
-    data["armor_dist"] = distance;
-    data["aim_dist"] = aim_ok ? aim_xyz.norm() : 0.0;
-    data["imu_yaw"] = minipc.imu_yaw();
-    data["imu_pitch"] = minipc.imu_pitch();
-    data["imu_roll"] = minipc.imu_roll();
-    data["spin_rpm"] = spin_rpm;
-    data["bullet_speed"] = bullet_speed;
-    plotter.plot(data);
+    const auto now = steady_clock::now();
+    fps = 0.9 * fps + 0.1 / std::max(1e-4, tools::delta_time(now, last_frame));
+    last_frame = now;
 
-    // 逐帧写 CSV 供离线画曲线
-    {
-      const double ts =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - t_csv).count();
-      csv << fmt::format(
-        "{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},{:.4f},"
-        "{:.3f},{:.3f},{:.3f},{},{:.3f},{:.3f},{:.1f},{},{:.1f}\n",
-        ts, armor_w.x(), armor_w.y(), armor_w.z(), distance, aim_xyz.x(), aim_xyz.y(),
-        aim_xyz.z(), (aim_ok ? aim_xyz.norm() : 0.0), minipc.imu_yaw(), minipc.imu_pitch(),
-        minipc.imu_roll(), (command.control ? 1 : 0), command.yaw * RAD2DEG,
-        command.pitch * RAD2DEG, spin_rpm, sel, plate_yaw_deg);
-      csv.flush();
+    // ---- 调试台遥测（仅在连接时组织）----
+    if (link.connected()) {
+      const double stamp = duration<double>(t.time_since_epoch()).count();
+      auto armor_list = json::array();
+      for (auto armor : armors) {
+        backend.solver().solve(armor);
+        armor_list.push_back(armor_json(armor));
+      }
+      const auto ypr = tools::eulers(backend.solver().R_gimbal2world(), 2, 1, 0);
+      json frame = {
+        {"type", "frame"},
+        {"t", stamp},
+        {"fps", fps},
+        {"infer_ms", infer_ms},
+        {"loop_ms", tools::delta_time(now, loop_start) * 1e3},
+        {"image_size", {img.cols, img.rows}},
+        {"device", yolo->device()},
+        {"config_path", config_path},
+        {"protocol_connected", protocol},
+        {"is_red", minipc.is_red()},
+        {"bullet_speed_reported", minipc.bullet_speed()},
+        {"enemy_color", auto_aim::COLORS[enemy]},
+        {"color_source", color_source},
+        {"q_wxyz", {q.w(), q.x(), q.y(), q.z()}},
+        {"gimbal_ypr_deg", {ypr[0] * RAD2DEG, ypr[1] * RAD2DEG, ypr[2] * RAD2DEG}},
+        {"armors", armor_list},
+        {"backend", backend.debug()},
+        {"sent",
+         {{"control", command.control},
+          {"shoot", command.shoot},
+          {"yaw", command.yaw},
+          {"pitch", command.pitch}}},
+        {"test", test.active ? json{{"mode", test.mode}, {"axis", test.axis}} : json(nullptr)},
+      };
+      // 画面运动（相位相关，160 px 宽灰度图）：用于画面与 IMU 的时间对齐
+      if (flow_enabled && !img.empty()) {
+        cv::Mat gray;
+        cv::resize(img, gray, {160, img.rows * 160 / img.cols});
+        cv::cvtColor(gray, gray, cv::COLOR_BGR2GRAY);
+        gray.convertTo(gray, CV_32F);
+        if (!previous_gray.empty() && previous_gray.size() == gray.size()) {
+          const auto shift = cv::phaseCorrelate(previous_gray, gray);
+          const double pixel = static_cast<double>(img.cols) / 160;
+          // 画面右移对应云台左转：换算为角增量（rad），与 IMU yaw/pitch 增量同号
+          frame["flow_rad"] = {std::atan(shift.x * pixel / fx), -std::atan(shift.y * pixel / fx)};
+        }
+        previous_gray = gray;
+      } else {
+        previous_gray.release();
+      }
+      link.send(frame);
+
+      if (stream_image && tools::delta_time(now, last_image) >= 1.0 / stream_fps && !img.empty()) {
+        last_image = now;
+        cv::Mat small;
+        cv::resize(img, small, {}, stream_scale, stream_scale, cv::INTER_AREA);
+        link.send({{"type", "image"}, {"t", stamp}, {"scale", stream_scale}}, encode(small, ".jpg", stream_quality));
+      }
+      if (capture_pending && !img.empty()) {
+        // 标定抓拍：原图无损 PNG + 同帧四元数
+        capture_pending = false;
+        link.send(
+          {{"type", "capture"},
+           {"id", capture_request.value("id", 0)},
+           {"t", stamp},
+           {"q_wxyz", {q.w(), q.x(), q.y(), q.z()}}},
+          encode(img, ".png", 0));
+      }
     }
 
-    // 1Hz 联调日志
-    static auto last_log = std::chrono::steady_clock::now();
-    if (tools::delta_time(std::chrono::steady_clock::now(), last_log) >= 1.0) {
-      last_log = std::chrono::steady_clock::now();
+    if (tools::delta_time(now, last_log) >= 1.0) {
+      last_log = now;
       tools::logger()->info(
-        "[sentry-minipc] is_red={} bullet={:.2f} conn={} "
-        "imu=({:.2f},{:.2f},{:.2f}) q=({:.3f},{:.3f},{:.3f},{:.3f}) | "
-        "armors={} targets={} state={} | detect={} fire={} cmd_yaw={:.2f} cmd_pitch={:.2f} "
-        "dist={:.2f} spin={:.0f}rpm sel={} pyaw={:.1f} type={} name={} cam=({:.3f},{:.3f},{:.3f}) aim=({:.3f},{:.3f},{:.3f}) aim_ok={}",
-        minipc.is_red(), bullet_speed, minipc.connected(), minipc.imu_yaw(),
-        minipc.imu_pitch(), minipc.imu_roll(), q.w(), q.x(), q.y(), q.z(),
-        static_cast<int>(armors.size()), static_cast<int>(targets.size()), tracker.state(),
-        command.control, command.shoot, command.yaw * RAD2DEG, command.pitch * RAD2DEG, distance,
-        spin_rpm, sel, plate_yaw_deg, front_type, front_name, cam_pos.x(), cam_pos.y(), cam_pos.z(), aim_xyz.x(),
-        aim_xyz.y(), aim_xyz.z(), aim_ok);
+        "[sentry] fps={:.0f} infer={:.1f}ms device={} conn={} red={} bullet={:.1f} armors={} "
+        "state={} detect={} fire={} yaw={:.2f} pitch={:.2f}",
+        fps, infer_ms, yolo->device(), protocol, minipc.is_red(), minipc.bullet_speed(),
+        armors.size(), backend.debug()["state"].get<std::string>(), command.control,
+        command.shoot, command.yaw * RAD2DEG, command.pitch * RAD2DEG);
     }
   }
 

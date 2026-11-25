@@ -5,6 +5,7 @@
 #include <list>
 #include <optional>
 
+#include "tasks/auto_aim/aimer.hpp"
 #include "tasks/auto_aim/target.hpp"
 #include "tinympc/tiny_api.hpp"
 
@@ -37,11 +38,12 @@ public:
   Planner(const std::string & config_path);
 
   Plan plan(Target target, double bullet_speed);
-  Plan plan(std::optional<Target> target, double bullet_speed);
+  // t 为目标外推的参考时刻：车端传当前时刻，仿真传仿真时钟
+  Plan plan(
+    std::optional<Target> target, std::chrono::steady_clock::time_point t, double bullet_speed);
 
 private:
-  double yaw_offset_;
-  double pitch_offset_;
+  Aimer offsets_;  // 复用 Aimer 的 yaw_offset 与按距离插值的 pitch_offset
   double fire_thresh_;
   double low_speed_delay_time_, high_speed_delay_time_, decision_speed_;
 

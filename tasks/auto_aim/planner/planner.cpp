@@ -10,11 +10,9 @@ using namespace std::chrono_literals;
 
 namespace auto_aim
 {
-Planner::Planner(const std::string & config_path)
+Planner::Planner(const std::string & config_path) : offsets_(config_path)
 {
   auto yaml = tools::load(config_path);
-  yaw_offset_ = tools::read<double>(yaml, "yaw_offset") / 57.3;
-  pitch_offset_ = tools::read<double>(yaml, "pitch_offset") / 57.3;
   fire_thresh_ = tools::read<double>(yaml, "fire_thresh");
   decision_speed_ = tools::read<double>(yaml, "decision_speed");
   high_speed_delay_time_ = tools::read<double>(yaml, "high_speed_delay_time");
@@ -26,11 +24,6 @@ Planner::Planner(const std::string & config_path)
 
 Plan Planner::plan(Target target, double bullet_speed)
 {
-  // 0. Check bullet speed
-  if (bullet_speed < 10 || bullet_speed > 25) {
-    bullet_speed = 22;
-  }
-
   // 1. Predict fly_time
   Eigen::Vector3d xyz;
   auto min_dist = 1e10;
@@ -93,14 +86,15 @@ Plan Planner::plan(Target target, double bullet_speed)
   return plan;
 }
 
-Plan Planner::plan(std::optional<Target> target, double bullet_speed)
+Plan Planner::plan(
+  std::optional<Target> target, std::chrono::steady_clock::time_point t, double bullet_speed)
 {
   if (!target.has_value()) return {false};
 
   double delay_time =
     std::abs(target->ekf_x()[7]) > decision_speed_ ? high_speed_delay_time_ : low_speed_delay_time_;
 
-  auto future = std::chrono::steady_clock::now() + std::chrono::microseconds(int(delay_time * 1e6));
+  auto future = t + std::chrono::microseconds(int(delay_time * 1e6));
 
   target->predict(future);
 
@@ -173,7 +167,9 @@ Eigen::Matrix<double, 2, 1> Planner::aim(const Target & target, double bullet_sp
   auto bullet_traj = tools::Trajectory(bullet_speed, min_dist, xyz.z());
   if (bullet_traj.unsolvable) throw std::runtime_error("Unsolvable bullet trajectory!");
 
-  return {tools::limit_rad(azim + yaw_offset_), -bullet_traj.pitch - pitch_offset_};
+  return {
+    tools::limit_rad(azim + offsets_.yaw_offset()),
+    -bullet_traj.pitch - offsets_.pitch_offset(min_dist)};
 }
 
 Trajectory Planner::get_trajectory(Target & target, double yaw0, double bullet_speed)

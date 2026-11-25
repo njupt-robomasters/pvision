@@ -1,93 +1,83 @@
-# enemy_color: "red"
-enemy_color: "blue"
+# 哨兵自瞄运行配置（sentry_minipc 读取）。网页「设置 / 自瞄前端 / 自瞄后端」改参后可写回本文件，注释保留。
+# 下位机在线时敌方颜色以协议上报为准；离线时用网页设置，其次用这里的 enemy_color。
+enemy_color: "blue"  # 敌方颜色 red | blue
 
+#####-----识别网络（深大 RobotPilots 开源模型，assets/README.md）-----#####
+model_path: assets/szu_v5n.xml  # 装甲板四点模型；V5（25200×22）/ V8（21×6300）按输出形状自动识别
+color_order: blue_red_gray_purple  # 模型颜色 id 0~3 对应的颜色；深大 2025/2026 模型均为 蓝 红 白(gray) 紫
+device: AUTO  # OpenVINO 推理设备：AUTO 有 GPU 用 GPU、否则 CPU；也可写 CPU 或 GPU
+model_confidence: 0.7  # 网络置信度下限（V5 为目标置信度、V8 为最大类别分），0~1
+use_traditional: true  # 用传统灯条二次修正角点（仅不裁切 ROI 时生效）
+classify_model: assets/tiny_resnet.onnx  # 传统方法的数字分类网络
+min_confidence: 0.5  # 传统方法数字分类置信度下限
 
-#####-----神经网络参数-----#####
-yolo_name: yolov5
-classify_model: assets/tiny_resnet.onnx
-yolo11_model_path: assets/yolo11.xml
-yolov8_model_path: assets/yolov8.xml
-yolov5_model_path: assets/szu_v5n.xml
-yolov5_color_order: blue_red_gray_purple
-device: GPU
-min_confidence: 0.5
-use_traditional: true
-
-#####-----ROI-----#####
-roi: 
+#####-----ROI（像素）-----#####
+roi:
   x: 420
   y: 50
-  width: 600
+  width: 600  # -1 表示到图像边缘
   height: 600
-
 use_roi: false
 
-#####-----USB相机参数-----#####
+#####-----相机-----#####
+camera_name: "hikrobot"  # hikrobot | usbcamera | video（录像回放，读 video_path）
+exposure_ms: 8  # 海康曝光时间，ms
+gain: 10  # 海康增益，dB
+vid_pid: "2bdf:0001"  # 海康相机 USB VID:PID，掉线时按它复位 USB
+rotate_180: false  # 相机倒装：画面整体旋转 180 度
+video_path: records/replay.mp4  # camera_name: video 时循环播放的录像
+# USB 免驱相机（camera_name: usbcamera 时读取）
+usb_device: video0  # /dev 下的设备名
 image_width: 1280
 image_height: 720
-fov_h: 57.7 #87.7
-fov_v: 56.7 
-new_fov_h: 27 #67
-new_fov_v: 40.9
 usb_frame_rate: 120
-usb_exposure: 500 #1-80000______250
+usb_exposure: 500  # 1~80000
 usb_gamma: 160
-usb_gain: 10 #0-96
-
-#####-----工业相机参数-----#####
-camera_name: "hikrobot"
-exposure_ms: 8
-gain: 10
-vid_pid: "2bdf:0001"
-# 相机倒装：画面整体旋转 180 度
-rotate_180: false
+usb_gain: 10  # 0~96
 
 #####-----传统方法参数-----#####
-threshold: 150
-max_angle_error: 45 # degree
+threshold: 150  # 灯条二值化阈值
+max_angle_error: 45  # 灯条倾角上限，deg
 min_lightbar_ratio: 1.5
 max_lightbar_ratio: 20
-min_lightbar_length: 8
+min_lightbar_length: 8  # px
 min_armor_ratio: 1
 max_armor_ratio: 5
 max_side_ratio: 1.5
-max_rectangular_error: 25 # degree
-min_confidence: 0.5
+max_rectangular_error: 25  # deg
 
-#####-----cboard参数-----#####
-quaternion_canid: 0x01
-bullet_speed_canid: 0x110
-send_canid: 0xff
-can_interface: "can0"
+#####-----下位机 CDC-----#####
+com_port: "/dev/c_board"  # 串口设备；udev 规则见 README
 
-#####-----mavlink参数（哨兵 C 板 USB CDC）-----#####
-com_port: "/dev/c_board"
+#####-----网页调试台-----#####
+debug_port: 9871  # 本机 TCP 端口，只监听 127.0.0.1；web/serve.py 连接它读取遥测和下发调参
 
 #####-----tracker参数-----#####
-min_detect_count: 5
-max_temp_lost_count: 25
-outpost_max_temp_lost_count: 75
+min_detect_count: 5  # 连续识别多少帧后进入 tracking，帧
+max_temp_lost_count: 25  # tracking 中丢失后继续预测的帧数，帧
+outpost_max_temp_lost_count: 75  # 前哨站的暂失保留帧数，帧
 
 #####-----aimer参数-----#####
-min_spin_speed: 2 # rad/s, |w| <= this value is treated as non-spinning
-yaw_offset: -0.7  # degree (right 0.4 more)
-pitch_offset: -1.0  # degree
-comming_angle: 60 # degree
-leaving_angle: 20 # degree
-left_yaw_offset: 0.0
-right_yaw_offset: 0.0
-decision_speed: 10 # rad/s
-high_speed_delay_time: 0.026 # s
-low_speed_delay_time: 0.015
+min_spin_speed: 2  # rad/s，|ω| 不超过此值按平动选板
+yaw_offset: -0.7  # 偏航补偿，deg，左正
+pitch_offset: -1.0  # 俯仰补偿，deg，正值抬高；也可写 near/far 两点（distance m, offset deg）
+comming_angle: 60  # 小陀螺来板角，deg
+leaving_angle: 20  # 小陀螺离板角，deg
+decision_speed: 10  # rad/s，apparent_speed_threshold 缺省时的高速判定
+apparent_speed_threshold: 2.0  # 视在角速度超过此值用高速延迟，rad/s
+high_speed_delay_time: 0.026  # 高速延迟补偿，s
+low_speed_delay_time: 0.015  # 低速延迟补偿，s
 
 #####-----shooter参数-----#####
-first_tolerance: 5 # 近距离射击容差，degree
-second_tolerance: 2 # 远距离射击容差，degree
-judge_distance: 3 #距离判断阈值
-auto_fire: true # 是否由自瞄控制射击
+first_tolerance: 5  # 近距离开火容差，deg
+second_tolerance: 2  # 远距离开火容差，deg
+judge_distance: 3  # 近远距离分界，m
+auto_fire: true  # 是否由自瞄控制开火
 
-#####-----decider参数-----#####
-mode: 1
+#####-----弹速-----#####
+bullet_speed_default: 20  # 上报弹速不在有效区间时使用的备用弹速，m/s
+bullet_speed_min: 15  # 上报弹速有效区间下限，m/s
+bullet_speed_max: 30  # 上报弹速有效区间上限，m/s；2027 规则 17 mm 初速上限 25 m/s
 
 #####-----工业相机标定参数-----#####
 R_gimbal2imubody: [1, 0, 0, 0, 1, 0, 0, 0, 1]
@@ -102,19 +92,12 @@ distort_coeffs: [-0.077634207832121674, 0.13313479526702818, 0.00100221667499463
 R_camera2gimbal: [0.0055913923812118682, 0.051434847985449894, 0.9986606995090741, -0.99997138335561453, -0.0048017002019935529, 0.0058460366941000541, 0.0050959592912341312, -0.99866480867600615, 0.051406527902769783]
 t_camera2gimbal: [0.19272353960482996, 0.060533270539357788, 0.0098124520663501105]
 
-bullet_speed_default: 20
-
-plotter_host: "192.168.1.230"
-plotter_port: 9870
-
-apparent_speed_threshold: 2.0
-
 #####-----planner(MPC)-----#####
-use_mpc: false
-fire_thresh: 0.003
-max_yaw_acc: 50
+use_mpc: false  # true 时由 MPC 规划云台轨迹和开火，替代 Aimer + Shooter
+fire_thresh: 0.003  # MPC 开火阈值：预测跟踪误差，rad
+max_yaw_acc: 50  # rad/s²
 Q_yaw: [9e6, 0]
 R_yaw: [1]
-max_pitch_acc: 100
+max_pitch_acc: 100  # rad/s²
 Q_pitch: [9e6, 0]
 R_pitch: [1]

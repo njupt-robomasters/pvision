@@ -28,12 +28,12 @@ MinipcIO::MinipcIO(const std::string & config_path)
     serial::Timeout timeout = serial::Timeout::simpleTimeout(100);
     serial_.setTimeout(timeout);
     serial_.open();
+    tools::logger()->info("[Minipc] Opened {} (CDC, A1 17B / A2 24B)", com_port_);
   } catch (const std::exception & e) {
-    tools::logger()->error("[Minipc] Failed to open serial {}: {}", com_port_, e.what());
-    exit(1);
+    // 下位机未接时继续运行（网页标定、调识别仍可用），读线程每秒重连
+    tools::logger()->warn("[Minipc] cannot open {} yet: {}", com_port_, e.what());
   }
 
-  tools::logger()->info("[Minipc] Opened {} (CDC, A1 17B / A2 24B)", com_port_);
   buffer_.reserve(MAX_BUFFER);
   thread_ = std::thread(&MinipcIO::read_thread, this);
 }
@@ -174,6 +174,10 @@ void MinipcIO::read_thread()
   int error_count = 0;
 
   while (!quit_) {
+    if (!serial_.isOpen()) {
+      reconnect();
+      continue;
+    }
     uint8_t byte;
     if (!read_byte(byte)) {
       if (++error_count > 5000) {
@@ -220,7 +224,7 @@ void MinipcIO::read_thread()
 
 void MinipcIO::reconnect()
 {
-  tools::logger()->warn("[Minipc] reconnecting {}...", com_port_);
+  tools::logger()->debug("[Minipc] reconnecting {}...", com_port_);
   try {
     serial_.close();
   } catch (...) {
@@ -230,7 +234,7 @@ void MinipcIO::reconnect()
     serial_.open();
     tools::logger()->info("[Minipc] reconnected.");
   } catch (const std::exception & e) {
-    tools::logger()->warn("[Minipc] reconnect failed: {}", e.what());
+    tools::logger()->debug("[Minipc] reconnect failed: {}", e.what());
   }
 }
 

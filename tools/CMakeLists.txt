@@ -7,9 +7,12 @@ add_library(tools OBJECT
     img_tools.cpp
     math_tools.cpp
     plotter.cpp
+    debug_link.cpp
     trajectory.cpp
     recorder.cpp
     logger.cpp
     pid.cpp
     crc.cpp
 )
+
+target_link_libraries(tools nlohmann_json::nlohmann_json)

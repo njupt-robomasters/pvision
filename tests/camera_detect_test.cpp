@@ -30,7 +30,7 @@ int main(int argc, char * argv[])
 
   io::Camera camera(config_path);
   auto_aim::Detector detector(config_path, true);
-  auto_aim::YOLO yolo(config_path, true);
+  auto_aim::YOLO yolo(config_path);
 
   std::chrono::steady_clock::time_point timestamp;
 

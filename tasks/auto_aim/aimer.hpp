@@ -31,9 +31,8 @@ public:
     std::list<Target> targets, std::chrono::steady_clock::time_point timestamp, double bullet_speed,
     bool to_now = true);
 
-  io::Command aim(
-    std::list<Target> targets, std::chrono::steady_clock::time_point timestamp, double bullet_speed,
-    io::ShootMode shoot_mode, bool to_now = true);
+  double yaw_offset() const { return yaw_offset_; }  // rad
+  double pitch_offset(double distance) const;       // rad，按水平距离插值，正值抬高枪口
 
 private:
   struct PitchOffsetPoint
@@ -43,7 +42,6 @@ private:
   };
 
   double yaw_offset_;
-  std::optional<double> left_yaw_offset_, right_yaw_offset_;
   PitchOffsetPoint near_pitch_offset_;
   PitchOffsetPoint far_pitch_offset_;
   double comming_angle_;
@@ -56,7 +54,6 @@ private:
   double min_spin_speed_;
 
   AimPoint choose_aim_point(const Target & target);
-  double pitch_offset(double distance) const;
 };
 
 }  // namespace auto_aim

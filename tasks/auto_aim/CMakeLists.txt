@@ -1,16 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 
-if(NOT OpenVINO_DIR)
-    set(OpenVINO_DIR "/opt/intel/openvino_2024.4.0/runtime/cmake")
-endif()
-
 find_package(OpenVINO REQUIRED COMPONENTS Runtime)
 
 add_subdirectory(planner/tinympc)
 
-add_library(auto_aim OBJECT 
+add_library(auto_aim OBJECT
     armor.cpp
-    classifier.cpp 
+    classifier.cpp
     detector.cpp
     solver.cpp
     aimer.cpp
@@ -18,13 +14,9 @@ add_library(auto_aim OBJECT
     tracker.cpp
     voter.cpp
     shooter.cpp
+    backend.cpp
     yolo.cpp
-    yolos/yolov5.cpp
-    yolos/yolov8.cpp
-    yolos/yolo11.cpp
-    multithread/commandgener.cpp
-    multithread/mt_detector.cpp
     planner/planner.cpp
 )
 
-target_link_libraries(auto_aim io openvino::runtime tinympcstatic)
+target_link_libraries(auto_aim io openvino::runtime tinympcstatic nlohmann_json::nlohmann_json)
