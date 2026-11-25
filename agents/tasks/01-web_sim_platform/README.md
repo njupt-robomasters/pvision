@@ -98,6 +98,13 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 - 正式服务默认保存到 `configs/observation_workbench.local.yaml`。浏览器回归仍使用 `preview_fixture.py` 的临时 YAML。实车 UDP 缺少图像，方向键作用于浏览器模型预览；未连接实车。
 - 在 WSL 执行 `python3 -B web/build.py`、`python3 -B -m unittest discover -s agents/tasks/01-web_sim_platform -p '*_test.py'`，14 项通过。Windows Chrome 通过 `rig_smoke.cjs`、`observation_smoke.cjs`；覆盖 640 × 480 px 画布、水平视场角 90° / 25° 可见性变化、控制停止、跟随切换、曲线持续采集、保存重载、UDP 断流及 390 px 宽布局。
 
+## 第二版：回看、快捷台与会话设置
+
+- 首版基线 `0b584f6`。根页保留两个工作区；两图复用 `historyPlot`，选帧由 `seek` 统一提交，悬停只改变本图的临时光标。不同量纲独立纵轴；云台图读取期望角，缺少独立目标角的样本留空。
+- 快捷台复用单个 DOM 实例。仿真设置页停靠、跨页浮动；切源、失焦或退出手动输入会清理按键。实车源隐藏控制台与参数面板。
+- 移除本地配置文件的加载和写接口，旧文件不动。恢复默认值一次应用全部参数；刷新页面保留当前服务会话，服务重启恢复仓库默认值。
+- WSL 构建和 14 项单测通过。Chrome 两组回归覆盖双图多选、同帧读数、悬停保留相机帧、浮窗跨页、移动缩放、390 px 宽布局、实车只读、会话默认值。运行测试使用 `web/serve.py --port 8775 --telemetry-port 19875`；浏览器脚本的 `SIM_URL` 和 `TELEMETRY_PORT` 指向该服务。实车、EKF 和协议源码均未修改。
+
 ## 后续选型
 
 - Phase 1 的范围，以及“先调整识别”具体指哪一项：识别页面（选项卡 4）先做，还是先改识别算法本身

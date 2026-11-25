@@ -1,8 +1,6 @@
 import json
 import math
-import os
 import socket
-import tempfile
 import threading
 import time
 from collections import deque
@@ -13,7 +11,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = ROOT / "configs" / "observation_sim.yaml"
-SIM_CONFIG = ROOT / 'configs' / 'observation_workbench.local.yaml'
 FIELDS = {
     "manual_m_s": (0, None),
     "manual_rad_s": (0, None),
@@ -65,36 +62,6 @@ def load_defaults():
     return validate(yaml.safe_load(DEFAULTS.read_text(encoding='utf-8')))
 
 
-def load_sim_config(defaults, path=SIM_CONFIG):
-    if not path.exists():
-        return defaults.copy()
-    try:
-        saved = yaml.safe_load(path.read_text(encoding='utf-8'))
-    except yaml.YAMLError as error:
-        raise ValueError(f'本地仿真配置无法解析：{path}') from error
-    if not isinstance(saved, dict):
-        raise ValueError('本地仿真配置须为 YAML 映射')
-    return validate({**defaults, **saved})
-
-
-def save_sim_config(values, path=SIM_CONFIG):
-    content = yaml.safe_dump(validate(values), sort_keys=False, allow_unicode=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + '.', suffix='.tmp',
-                                     mode='w', encoding='utf-8', delete=False) as output:
-        tmp = Path(output.name)
-        try:
-            output.write(content)
-            output.flush()
-            os.fsync(output.fileno())
-        except OSError:
-            tmp.unlink(missing_ok=True)
-            raise
-    try:
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
-
-
 def drive_command(command):
     if not isinstance(command, dict) or not isinstance(command.get("action"), str):
         raise ValueError("操作格式有误")
@@ -122,8 +89,6 @@ def drive_command(command):
         axes = command['axes']
         if isinstance(axes, list) and len(axes) == 2 and all(type(value) is int and abs(value) <= 1 for value in axes):
             return command
-    if action == 'reload-settings' and command.keys() == {'action'}:
-        return command
     raise ValueError("操作或参数超出范围")
 
 

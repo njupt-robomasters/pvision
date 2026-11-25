@@ -1,7 +1,7 @@
 const KEY = 'potential.observation.panel.v1';
 const EDGE = 8;
 
-export function movablePanel(panel, handle, reset) {
+export function movablePanel(panel, handle) {
   const grip = panel.querySelector('#resize-sim');
   let position = null, drag = null, size = null, resizing = null;
   try {
@@ -11,7 +11,7 @@ export function movablePanel(panel, handle, reset) {
   } catch { position = null; }
 
   function place() {
-    if (panel.hidden) return;
+    if (panel.hidden || !panel.classList.contains('floating')) return;
     if (size) {
       panel.style.width = `${Math.min(Math.max(300, size.width), document.documentElement.clientWidth - EDGE * 2)}px`;
       panel.style.height = `${Math.min(Math.max(340, size.height), innerHeight - EDGE * 2)}px`;
@@ -74,11 +74,6 @@ export function movablePanel(panel, handle, reset) {
     if (!delta) return;
     event.preventDefault(); const bounds = panel.getBoundingClientRect();
     resize(bounds.width + delta[0], bounds.height + delta[1], bounds); persist();
-  };
-  reset.onclick = () => {
-    position = size = null; panel.classList.remove('sized');
-    for (const property of ['left', 'top', 'right', 'bottom', 'width', 'height']) panel.style.removeProperty(property);
-    persist();
   };
   new ResizeObserver(place).observe(panel);
   window.addEventListener('resize', place);

@@ -8,8 +8,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from observation import (FIELDS as SOURCE_FIELDS, SIM_CONFIG, Telemetry, drive_command, load_defaults,
-                         load_sim_config, save_sim_config, validate)
+from observation import FIELDS as SOURCE_FIELDS, Telemetry, drive_command, load_defaults
 from sim.session import ArmorObserver, Simulation
 from sim.world import FlatWorld
 
@@ -22,11 +21,10 @@ FIELDS = {
 
 
 class Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, defaults, simulation, telemetry, sim_config=SIM_CONFIG, **kwargs):
+    def __init__(self, *args, defaults, simulation, telemetry, **kwargs):
         self.defaults = defaults
         self.simulation = simulation
         self.telemetry = telemetry
-        self.sim_config = sim_config
         super().__init__(*args, directory=BUILD / "web-sim", **kwargs)
 
     def log_request(self, code="-", size="-"):
@@ -70,8 +68,7 @@ class Handler(SimpleHTTPRequestHandler):
             if self.defaults is None:
                 return self.observation_error(503, "当前服务仅接收遥测")
             return self.send_json(200, json.dumps(dict(fields=SOURCE_FIELDS, defaults=self.defaults,
-                                                       current=self.simulation.settings,
-                                                       path=str(self.sim_config))).encode())
+                                                       current=self.simulation.settings)).encode())
         if url.path == "/api/observation/sources":
             return self.send_json(200, json.dumps({"simulation": self.simulation is not None,
                                                    "telemetry": self.telemetry is not None}).encode())
@@ -107,7 +104,7 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/api/observation/settings":
             return self.observation_error(405, "仿真选项仅在会话内应用")
-        if path not in ("/api/observation/session", "/api/observation/sim-config"):
+        if path != "/api/observation/session":
             return self.send_error(404)
         if self.simulation is None:
             return self.observation_error(503, "当前服务仅接收遥测")
@@ -118,26 +115,18 @@ class Handler(SimpleHTTPRequestHandler):
             if not 0 < size <= 4096:
                 raise ValueError("请求长度超出范围")
             payload = json.loads(self.rfile.read(size))
-            data = ({'action': 'settings', 'values': validate(payload)} if path.endswith('/sim-config')
-                    else drive_command(payload))
+            data = drive_command(payload)
         except (ValueError, OverflowError) as error:
             return self.observation_error(400, str(error))
         try:
-            with self.simulation.condition:
-                if data['action'] == 'reload-settings':
-                    data = {'action': 'settings', 'values': load_sim_config(self.defaults, self.sim_config)}
-                if path.endswith('/sim-config'):
-                    if self.simulation.error:
-                        raise RuntimeError(self.simulation.error)
-                    save_sim_config(data['values'], self.sim_config)
-                epoch = self.simulation.update(data)
+            epoch = self.simulation.update(data)
             self.send_json(200, json.dumps({"epoch": epoch}).encode())
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
             self.log_error("observation: %s", error)
             self.observation_error(503, "仿真后端当前不可用")
 
 
-def main(sim_config=SIM_CONFIG):
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--telemetry-port", type=int)
@@ -152,10 +141,10 @@ def main(sim_config=SIM_CONFIG):
     try:
         if not options.telemetry_only:
             observer = ArmorObserver(BUILD / "observation_ekf")
-            simulation = Simulation(FlatWorld(), load_sim_config(defaults, sim_config), observer)
+            simulation = Simulation(FlatWorld(), defaults.copy(), observer)
         if options.telemetry_port:
             telemetry = Telemetry((options.telemetry_bind, options.telemetry_port))
-        handler = partial(Handler, defaults=defaults, simulation=simulation, telemetry=telemetry, sim_config=sim_config)
+        handler = partial(Handler, defaults=defaults, simulation=simulation, telemetry=telemetry)
         with ThreadingHTTPServer(("127.0.0.1", options.port), handler) as server:
             print(f'自瞄后端 http://127.0.0.1:{server.server_port}/', flush=True)
             server.serve_forever()

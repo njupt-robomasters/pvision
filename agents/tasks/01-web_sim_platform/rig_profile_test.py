@@ -6,7 +6,6 @@ import signal
 import socket
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
@@ -19,9 +18,8 @@ from sim.rig import VirtualRig
 
 
 @contextlib.contextmanager
-def service(profile, *extra):
-    bootstrap = "import sys; from pathlib import Path; import serve; serve.main(Path(sys.argv.pop(1)))"
-    proc = subprocess.Popen([sys.executable, '-B', '-c', bootstrap, str(profile), '--port', '0', *extra],
+def service(*extra):
+    proc = subprocess.Popen([sys.executable, '-B', 'serve.py', '--port', '0', *extra],
                             cwd=ROOT / 'web', stdout=subprocess.PIPE, text=True)
     try:
         if not select.select([proc.stdout], [], [], 5)[0]:
@@ -82,37 +80,29 @@ class RigTest(unittest.TestCase):
     def test_restart_and_read_only(self):
         vehicle = ROOT / 'configs' / 'sentry.yaml'
         before = vehicle.read_bytes()
-        with tempfile.TemporaryDirectory() as directory:
-            profile = Path(directory) / 'sim.yaml'
-            with service(profile) as query:
-                values = {**query('settings')['current'], 'rig_delay_s': .18, 'rig_accel_rad_s2': 2,
-                          'imu_noise_enabled': True, 'team_color': 'blue', 'camera_width_px': 960,
-                          'camera_height_px': 540, 'camera_hfov_deg': 85, 'rig_manual_deg_s': 50}
-                query('sim-config', values)
-                query('session', {'action': 'settings', 'values': {**values, 'camera_width_px': 320}})
-                query('session', {'action': 'reload-settings'})
-                self.assertEqual(query('settings')['current'], values)
-                frames = query('session')['frames']
-                self.assertEqual([frame['camera']['width'] for frame in frames], [704, 960, 320, 960])
+        defaults = load_defaults()
+        with service() as query:
+            values = {**defaults, 'camera_width_px': 960, 'camera_height_px': 540, 'team_color': 'blue'}
+            query('session', {'action': 'settings', 'values': values})
+            self.assertEqual(query('settings')['current'], values)
+            self.assertEqual([frame['camera']['width'] for frame in query('session')['frames']],
+                             [defaults['camera_width_px'], 960])
+            for endpoint, payload, expected in [('sim-config', values, 404), ('session', {'action': 'reload-settings'}, 400)]:
                 with self.assertRaises(HTTPError) as error:
-                    query('sim-config', {**values, 'rig_delay_s': -1})
-                self.assertEqual(error.exception.code, 400)
-            saved = profile.read_bytes()
-            with service(profile) as query:
-                self.assertEqual(query('settings')['current'], values)
-                frame = query('session')['frames'][0]
-                self.assertEqual(frame['team_color'], 'blue')
-                self.assertEqual((frame['camera']['width'], frame['camera']['height']), (960, 540))
-                self.assertNotEqual(frame['rig']['imu']['q_wxyz'], [1, 0, 0, 0])
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
-                udp.bind(('127.0.0.1', 0)); port = udp.getsockname()[1]
-            with service(profile, '--telemetry-only', '--telemetry-port', str(port)) as query:
-                self.assertFalse(query('sources')['simulation'])
-                for endpoint, payload in [('sim-config', values), ('session', {'action': 'rig', 'yaw_rad': 0, 'pitch_rad': 0})]:
-                    with self.assertRaises(HTTPError) as error:
-                        query(endpoint, payload)
-                    self.assertEqual(error.exception.code, 503)
-            self.assertEqual(saved, profile.read_bytes())
+                    query(endpoint, payload)
+                self.assertEqual(error.exception.code, expected)
+        with service() as query:
+            self.assertEqual(query('settings')['current'], defaults)
+            self.assertNotIn('path', query('settings'))
+            frame = query('session')['frames'][0]
+            self.assertEqual(frame['camera']['width'], defaults['camera_width_px'])
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+            udp.bind(('127.0.0.1', 0)); port = udp.getsockname()[1]
+        with service('--telemetry-only', '--telemetry-port', str(port)) as query:
+            self.assertFalse(query('sources')['simulation'])
+            with self.assertRaises(HTTPError) as error:
+                query('session', {'action': 'start'})
+            self.assertEqual(error.exception.code, 503)
         self.assertEqual(before, vehicle.read_bytes())
 
 
