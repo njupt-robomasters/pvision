@@ -47,9 +47,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path == '/rig.html':
+        if url.path in ('/index.html', '/observation.html', '/rig.html', '/response.html', '/settings.html'):
             self.send_response(302)
-            self.send_header('Location', '/response.html')
+            self.send_header('Location', '/')
             self.end_headers()
             return
         if url.path in ("/api/observation/session", "/api/observation/telemetry"):
@@ -70,7 +70,8 @@ class Handler(SimpleHTTPRequestHandler):
             if self.defaults is None:
                 return self.observation_error(503, "当前服务仅接收遥测")
             return self.send_json(200, json.dumps(dict(fields=SOURCE_FIELDS, defaults=self.defaults,
-                                                       current=self.simulation.settings)).encode())
+                                                       current=self.simulation.settings,
+                                                       path=str(self.sim_config))).encode())
         if url.path == "/api/observation/sources":
             return self.send_json(200, json.dumps({"simulation": self.simulation is not None,
                                                    "telemetry": self.telemetry is not None}).encode())
@@ -123,6 +124,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.observation_error(400, str(error))
         try:
             with self.simulation.condition:
+                if data['action'] == 'reload-settings':
+                    data = {'action': 'settings', 'values': load_sim_config(self.defaults, self.sim_config)}
                 if path.endswith('/sim-config'):
                     if self.simulation.error:
                         raise RuntimeError(self.simulation.error)
@@ -154,7 +157,7 @@ def main(sim_config=SIM_CONFIG):
             telemetry = Telemetry((options.telemetry_bind, options.telemetry_port))
         handler = partial(Handler, defaults=defaults, simulation=simulation, telemetry=telemetry, sim_config=sim_config)
         with ThreadingHTTPServer(("127.0.0.1", options.port), handler) as server:
-            print(f'视觉观测台 http://127.0.0.1:{server.server_port}/', flush=True)
+            print(f'自瞄后端 http://127.0.0.1:{server.server_port}/', flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass

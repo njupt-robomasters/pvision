@@ -22,12 +22,12 @@ function context(canvas, height = HEIGHT) {
   return ctx;
 }
 
-function background(ctx, height, top = "#122b39", bottom = "#274a55") {
+function background(ctx, height, top = "#122b39", bottom = "#274a55", width = WIDTH) {
   const gradient = ctx.createLinearGradient(0, 0, 0, height);
   gradient.addColorStop(0, top);
   gradient.addColorStop(1, bottom);
   ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, WIDTH, height);
+  ctx.fillRect(0, 0, width, height);
 }
 
 function path(ctx, points, fill, stroke, closed = true) {
@@ -42,15 +42,15 @@ function path(ctx, points, fill, stroke, closed = true) {
   if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); }
 }
 
-function field(ctx, project, minX, maxX, minY, maxY, step = 1) {
+function field(ctx, project, minX, maxX, minY, maxY, step = 1, projectPath = points => points.map(project)) {
   const corners = [[minX, minY, 0], [maxX, minY, 0], [maxX, maxY, 0], [minX, maxY, 0]];
-  path(ctx, corners.map(project), "#324742", "#6e8980");
   ctx.lineWidth = 1;
+  path(ctx, projectPath(corners), "#324742", "#6e8980");
   for (let forward = minX; forward <= maxX; forward += step) {
-    path(ctx, [[forward, minY, 0], [forward, maxY, 0]].map(project), null, "#496259", false);
+    path(ctx, projectPath([[forward, minY, 0], [forward, maxY, 0]], false), null, "#496259", false);
   }
   for (let left = minY; left <= maxY; left += step) {
-    path(ctx, [[minX, left, 0], [maxX, left, 0]].map(project), null, "#496259", false);
+    path(ctx, projectPath([[minX, left, 0], [maxX, left, 0]], false), null, "#496259", false);
   }
 }
 
@@ -111,8 +111,8 @@ function robot(faces, model, colors, plateColor, cameraOnly = false) {
     const angle = id * Math.PI / 2;
     const depth = radius + (id % 2) * radiusDelta;
     const top = plateZ + (id % 2) * heightDelta;
-    const center = transform([-depth * Math.cos(angle) + offsetForward,
-      -depth * Math.sin(angle) + offsetLeft, top]);
+    const center = transform([-depth * Math.cos(angle) + (id % 2 ? offsetForward : 0),
+      -depth * Math.sin(angle) + (id % 2 ? 0 : offsetLeft), top]);
     if (cameraOnly && Math.cos(yaw + angle) * center[0] + Math.sin(yaw + angle) * center[1] <= 0) continue;
     const panel = (halfWidth, halfHeight, depth, offset = 0) => [[-halfWidth, halfHeight], [halfWidth, halfHeight], [halfWidth, -halfHeight], [-halfWidth, -halfHeight]].map(([side, up]) =>
       [center[0] - (offset + side) * Math.sin(yaw + angle) - depth * Math.cos(yaw + angle),
@@ -126,11 +126,11 @@ function robot(faces, model, colors, plateColor, cameraOnly = false) {
   }
 }
 
-function drawFaces(ctx, faces, project) {
+function drawFaces(ctx, faces, projectPath) {
   const visible = [];
   for (const { points, color } of faces) {
-    const pixels = points.map(project);
-    if (pixels.every(Boolean)) visible.push({ pixels, color, depth: pixels.reduce((sum, point) => sum + point[2], 0) / pixels.length });
+    const pixels = projectPath(points);
+    if (pixels.length >= 3 && pixels.every(Boolean)) visible.push({ pixels, color, depth: pixels.reduce((sum, point) => sum + point[2], 0) / pixels.length });
   }
   ctx.lineWidth = .6;
   for (const { pixels, color } of visible.sort((first, second) => first.depth - second.depth)) {
@@ -155,16 +155,35 @@ function orbit(azimuth, elevation, origin, scale, centerY) {
 }
 
 export function drawCamera(canvas, camera, sample, arena) {
-  const ctx = context(canvas);
-  background(ctx, HEIGHT, '#122321', '#3e5750');
-  const project = ([forward, left, up]) => [camera.width / 2 - camera.focal * left / forward,
-    camera.height / 2 - camera.focal * (up - camera.z) / forward, -forward];
+  const {width, height, focal, basis, z} = camera;
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width; canvas.height = height;
+    canvas.style.setProperty('--camera-ratio', width / height);
+  }
+  const ctx = canvas.getContext('2d');
+  background(ctx, height, '#122321', '#3e5750', width);
+  const cameraPoint = ([forward, left, up]) => basis.map(axis => axis[0] * forward + axis[1] * left + axis[2] * (up - z));
+  const project = ([forward, left, up]) => [width / 2 - focal * left / forward,
+    height / 2 - focal * up / forward, -forward];
+  const near = .01;
+  const projectPath = (points, closed = true) => {
+    const local = points.map(cameraPoint), clipped = [];
+    for (const [index, current] of local.entries()) {
+      const previous = index ? local[index - 1] : closed ? local.at(-1) : null;
+      if (previous && (previous[0] >= near) !== (current[0] >= near)) {
+        const fraction = (near - previous[0]) / (current[0] - previous[0]);
+        clipped.push(previous.map((value, axis) => value + fraction * (current[axis] - value)));
+      }
+      if (current[0] >= near) clipped.push(current);
+    }
+    return clipped.map(project);
+  };
   const [minX, maxX, minY, maxY] = arena.bounds;
-  field(ctx, project, Math.max(1, minX), maxX, minY, maxY);
+  field(ctx, null, Math.max(1, minX), maxX, minY, maxY, 1, projectPath);
   const faces = [];
   const colors = livery(sample.team_color);
   robot(faces, sample.truth, colors.body, colors.lamp, true);
-  drawFaces(ctx, faces, project);
+  drawFaces(ctx, faces, projectPath);
   ctx.lineWidth = 2;
   const labels = sample.detections.map(({ id, corners }) => {
     path(ctx, corners, "#7dedc033", "#8ceac4");
@@ -175,13 +194,13 @@ export function drawCamera(canvas, camera, sample, arena) {
     const row = y - 12 - (index % 2) * 19;
     ctx.lineWidth = 1;
     path(ctx, [[x, y], [x, row + 2]], null, "#8ceac4", false);
-    label(ctx, `A${id + 1}`, Math.min(x - 9, WIDTH - 24), row, "#a0f6d3");
+    label(ctx, `A${id + 1}`, Math.min(x - 9, width - 24), Math.max(16, row), "#a0f6d3");
   });
   ctx.strokeStyle = '#a2b6a055'; ctx.lineWidth = 1;
-  for (const [x, y, dx, dy] of [[16, 16, 1, 1], [688, 16, -1, 1], [16, 384, 1, -1], [688, 384, -1, -1]]) {
+  for (const [x, y, dx, dy] of [[16, 16, 1, 1], [width - 16, 16, -1, 1], [16, height - 16, 1, -1], [width - 16, height - 16, -1, -1]]) {
     path(ctx, [[x + 12 * dx, y], [x, y], [x, y + 12 * dy]], null, '#adcbb288', false);
   }
-  label(ctx, `${camera.width} × ${camera.height}`, 31, 40, '#bacebf');
+  label(ctx, `${width} × ${height}`, 31, 40, '#bacebf');
 }
 
 export function drawArena(canvas, sample, view, camera, arena) {
@@ -197,12 +216,16 @@ export function drawArena(canvas, sample, view, camera, arena) {
     box(faces, [0.25, 0, camera.z / 2], [.42, .32, camera.z], (point) => point, ["#4d8887", "#69aaa3", "#89c8ba"]);
     const start = project([0, 0, camera.z]);
     const edge = 2 * camera.width / camera.focal;
-    for (const side of [-edge, edge]) path(ctx, [start, project([4, side, camera.z])], null, "#70bca6", false);
+    for (const side of [-edge, edge]) {
+      const end = camera.basis[0].map((value, axis) => 4 * value + side * camera.basis[1][axis]);
+      end[2] += camera.z;
+      path(ctx, [start, project(end)], null, "#70bca6", false);
+    }
     const colors = livery(sample.team_color);
     robot(faces, sample.truth, colors.body, colors.lamp);
   }
   const marker = sample.armor || sample.model;
-  drawFaces(ctx, faces, project);
+  drawFaces(ctx, faces, points => points.map(project));
   if (marker) {
     const [posX, posY, posZ] = marker;
     const [screenX, screenY] = project([posX, posY, posZ]);
@@ -213,11 +236,11 @@ export function drawArena(canvas, sample, view, camera, arena) {
   if (marker) label(ctx, '绿点 · 估计中心', 18, 377);
 }
 
-export function drawModel(canvas, model, teamColor) {
+export function drawModel(canvas, model, teamColor, view = [0, 0]) {
   const height = 310;
   const ctx = context(canvas, height);
   if (!model) { ctx.textAlign = 'center'; label(ctx, '等待完整模型状态', WIDTH / 2, 163, '#527466'); ctx.textAlign = 'left'; return; }
-  const project = orbit(0.85, 0.42, [0, 0, 0], 318, 245);
+  const project = orbit(0.85 + view[0], 0.42 + view[1], [0, 0, 0], 318, 245);
   for (let line = -3; line <= 3; line++) {
     path(ctx, [[line * .2, -.6, 0], [line * .2, .6, 0]].map(project), null, '#c4d4ca', false);
     path(ctx, [[-.6, line * .2, 0], [.6, line * .2, 0]].map(project), null, '#c4d4ca', false);
@@ -227,5 +250,5 @@ export function drawModel(canvas, model, teamColor) {
   const faces = [];
   const colors = livery(teamColor);
   robot(faces, [0, 0, model[2], ...model.slice(3)], colors.body, colors.lamp);
-  drawFaces(ctx, faces, project);
+  drawFaces(ctx, faces, points => points.map(project));
 }

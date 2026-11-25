@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "web"))
 from observation import Telemetry, load_defaults, validate
-from sim.world import CAMERA, FlatWorld, measurement_from_detections
+from sim.world import FlatWorld, camera_model, measurement_from_detections
 from sim.session import Simulation
 
 
@@ -50,7 +50,7 @@ class ObservationSettingsTest(unittest.TestCase):
         try:
             for elapsed in (2.96, 3, 3.52, 4):
                 sim.elapsed = elapsed
-                sim.record(world.observe(self.defaults))
+                sim.capture()
                 frame = sim.history[-1]
                 self.assertTrue(frame['detections'])
                 self.assertIsNone(frame['model'])
@@ -65,7 +65,7 @@ class ObservationSettingsTest(unittest.TestCase):
             with self.subTest(pose=pose):
                 world.pose = pose
                 synthetic_pose, detections = world.observe(self.defaults)[:2]
-                estimate = measurement_from_detections(detections, CAMERA, self.defaults)
+                estimate = measurement_from_detections(detections, camera_model(self.defaults), self.defaults)
                 self.assertIsNotNone(estimate)
                 for actual, recovered in zip(synthetic_pose, estimate):
                     self.assertAlmostEqual(recovered, actual, delta=.01)
@@ -85,7 +85,7 @@ class ObservationSettingsTest(unittest.TestCase):
             changed['edge_y_m'] - changed['edge_x_m'], changed['offset_x_m'], changed['offset_y_m'],
             changed['body_length_m'], changed['body_width_m'], changed['edge_x_m'],
         ])
-        estimate = measurement_from_detections(changed_detections, CAMERA, changed)
+        estimate = measurement_from_detections(changed_detections, camera_model(changed), changed)
         for actual, recovered in zip(changed_truth, estimate):
             self.assertAlmostEqual(actual, recovered, delta=.01)
 
@@ -93,11 +93,31 @@ class ObservationSettingsTest(unittest.TestCase):
         for changes in ({'body_length_m': .801}, {'offset_x_m': .051}, {'edge_x_m': 0},
                         {'edge_y_m': .401}, {'edge_y_m': .39, 'edge_x_m': .28}, {'radius_y_m': .3},
                         {'source_hz': 0}, {'source_hz': 20.5}, {'team_color': 'green'},
-                        {'body_width_m': .801}, {'mount_state': 'folded'}):
+                        {'body_width_m': .801}, {'mount_state': 'folded'}, {'camera_width_px': 640.5},
+                        {'camera_height_px': 100}, {'camera_hfov_deg': 180}, {'rig_manual_deg_s': 0}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 validate({**self.defaults, **changes})
         validate({**self.defaults, 'offset_y_m': -.05, 'edge_x_m': .4, 'edge_y_m': .3})
         validate({**self.defaults, 'body_length_m': .8, 'body_width_m': .8, 'radius_x_m': .39})
+
+    def test_rotated_camera_projection_and_inverse(self):
+        world = FlatWorld()
+        base = camera_model(self.defaults)
+        resized = camera_model({**self.defaults, 'camera_width_px': 1408, 'camera_height_px': 800})
+        self.assertEqual(resized['focal'], base['focal'] * 2)
+        for pose in ((.25, .12), (-.3, -.15), (.1, .36)):
+            with self.subTest(pose=pose):
+                camera = camera_model(self.defaults, pose)
+                truth, corners = world.observe(self.defaults, camera=camera)[:2]
+                estimate = measurement_from_detections(corners, camera, self.defaults)
+                self.assertTrue(corners)
+                for actual, recovered in zip(truth, estimate):
+                    self.assertAlmostEqual(actual, recovered, delta=.01)
+        wide = camera_model({**self.defaults, 'camera_hfov_deg': 90}, (.48, .1))
+        narrow = camera_model({**self.defaults, 'camera_hfov_deg': 25}, (.48, .1))
+        self.assertTrue(world.observe(self.defaults, camera=wide)[1])
+        self.assertFalse(world.observe(self.defaults, camera=narrow)[1])
+        self.assertFalse(world.observe(self.defaults, camera=camera_model(self.defaults, (math.pi, 0)))[1])
 
     def test_high_frequency_pause_and_reset(self):
         self.assertEqual(self.defaults['source_hz'], 120)
@@ -135,7 +155,7 @@ class ObservationSettingsTest(unittest.TestCase):
                 simulation.settings = {**settings, 'source_hz': 120 if index > 25 else 25}
                 simulation.frame += 1
                 simulation.elapsed += simulation.dt
-                simulation.record(simulation.world.observe(simulation.settings))
+                simulation.capture()
             self.assertEqual(estimator.interval, 1 / 120)
             self.assertGreater(simulation.history[0]['time'], 0)
             self.assertAlmostEqual(simulation.history[-1]['time'] - simulation.history[0]['time'], 30, delta=.04)

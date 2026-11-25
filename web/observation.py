@@ -26,6 +26,8 @@ FIELDS = {
     "offset_y_m": (-.05, .05), "offset_x_m": (-.05, .05),
     "edge_x_m": (0, .4), "edge_y_m": (0, .4),
     "corner_noise_px": (0, 20),
+    "camera_width_px": (160, 3840), "camera_height_px": (120, 2160),
+    "camera_hfov_deg": (15, 150), "rig_manual_deg_s": (1, 180),
     "rig_accel_rad_s2": (0.01, 1000), "rig_delay_s": (0, 5), "imu_sigma_rad": (0, 0.5),
 }
 
@@ -45,8 +47,10 @@ def validate(parameters):
             raise ValueError(f"{name} 超出允许范围")
     if parameters['team_color'] not in ('red', 'blue'):
         raise ValueError('仿真车颜色须为红或蓝')
-    if int(parameters['source_hz']) != parameters['source_hz']:
-        raise ValueError('数据频率需要整数 Hz')
+    integer_fields = ('source_hz', 'camera_width_px', 'camera_height_px')
+    for name in integer_fields:
+        if int(parameters[name]) != parameters[name]:
+            raise ValueError(f'{name} 须为整数')
     for radius, offset, size in [('radius_x_m', 'offset_x_m', 'body_length_m'), ('radius_y_m', 'offset_y_m', 'body_width_m')]:
         if not 0 < parameters[radius] < parameters[size] / 2 or abs(parameters[offset]) >= parameters[size] / 2:
             raise ValueError('模块中心须在车体轮廓内，半径须大于零')
@@ -54,7 +58,7 @@ def validate(parameters):
         raise ValueError('装甲下边缘须高于地面（S125）')
     if abs(parameters['edge_x_m'] - parameters['edge_y_m']) > .1 + 1e-12:
         raise ValueError('两组装甲下边缘高度差不能超过 0.10 m（S124）')
-    return {**parameters, 'source_hz': int(parameters['source_hz'])}
+    return {**parameters, **{name: int(parameters[name]) for name in integer_fields}}
 
 
 def load_defaults():
@@ -64,7 +68,13 @@ def load_defaults():
 def load_sim_config(defaults, path=SIM_CONFIG):
     if not path.exists():
         return defaults.copy()
-    return validate(yaml.safe_load(path.read_text(encoding='utf-8')))
+    try:
+        saved = yaml.safe_load(path.read_text(encoding='utf-8'))
+    except yaml.YAMLError as error:
+        raise ValueError(f'本地仿真配置无法解析：{path}') from error
+    if not isinstance(saved, dict):
+        raise ValueError('本地仿真配置须为 YAML 映射')
+    return validate({**defaults, **saved})
 
 
 def save_sim_config(values, path=SIM_CONFIG):
@@ -106,6 +116,14 @@ def drive_command(command):
         if all(finite_number(command[key]) and abs(command[key]) <= limit for key, limit in
                [('yaw_rad', math.pi), ('pitch_rad', math.pi / 2)]):
             return command
+    if action == 'rig-mode' and command.keys() == {'action', 'follow'} and type(command['follow']) is bool:
+        return command
+    if action == 'rig-drive' and command.keys() == {'action', 'axes'}:
+        axes = command['axes']
+        if isinstance(axes, list) and len(axes) == 2 and all(type(value) is int and abs(value) <= 1 for value in axes):
+            return command
+    if action == 'reload-settings' and command.keys() == {'action'}:
+        return command
     raise ValueError("操作或参数超出范围")
 
 

@@ -9,7 +9,8 @@ export const post = (path, data) => request(path, {method: 'POST', headers: {'Co
 
 export function selectSource(select, sources) {
   const modes = {sim: sources.simulation, live: sources.telemetry};
-  const preferred = new URL(location.href).searchParams.get('source');
+  let preferred;
+  try { preferred = localStorage.getItem('potential.source'); } catch {}
   for (const option of select.options) option.disabled = !modes[option.value];
   select.value = modes[preferred] ? preferred : modes.live ? 'live' : 'sim';
   select.disabled = !(modes.sim && modes.live);
@@ -17,14 +18,34 @@ export function selectSource(select, sources) {
 }
 
 export function reflectSource(source) {
-  const url = new URL(location.href);
-  url.searchParams.set('source', source);
-  history.replaceState(null, '', url);
-  for (const link of document.querySelectorAll('a[data-source-link]')) {
-    const target = new URL(link.href);
-    target.searchParams.set('source', source);
-    link.href = target;
+  try { localStorage.setItem('potential.source', source); } catch {}
+}
+
+export function tabs(list, onChange) {
+  const buttons = [...list.querySelectorAll('[role=tab]')];
+  function select(id, focus = false) {
+    for (const button of buttons) {
+      const selected = button.id === id;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      document.getElementById(button.getAttribute('aria-controls')).hidden = !selected;
+      if (selected && focus) button.focus({preventScroll: true});
+    }
+    onChange(id);
   }
+  for (const button of buttons) button.onclick = () => {
+    select(button.id);
+    document.getElementById(button.getAttribute('aria-controls')).focus({preventScroll: true});
+  };
+  list.onkeydown = event => {
+    const index = buttons.indexOf(event.target);
+    if (index < 0) return;
+    const offsets = {ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: buttons.length - 1};
+    if (!Object.hasOwn(offsets, event.key)) return;
+    event.preventDefault();
+    select(buttons[(offsets[event.key] + buttons.length) % buttons.length].id, true);
+  };
+  return select;
 }
 
 export function picker(container, entries, initial, select) {

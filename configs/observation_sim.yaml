@@ -14,6 +14,10 @@ offset_x_m: 0.0  # 左右模块共同向前偏移，m
 edge_x_m: 0.23  # 前后模块下边缘离地高度，m
 edge_y_m: 0.25  # 左右模块下边缘离地高度，m
 corner_noise_px: 0.0  # 合成装甲检测角点在图像横、纵方向的噪声标准差，px；0 表示无扰动
+camera_width_px: 704  # 仿真相机输出宽度，px
+camera_height_px: 400  # 仿真相机输出高度，px
+camera_hfov_deg: 64.3  # 水平视场角，deg；垂直视场角按画幅与方形像素计算
+rig_manual_deg_s: 30.0  # 键盘手动角速度，deg/s；偏航向左、俯仰向下为正
 rig_accel_rad_s2: 12.0  # 两轴虚拟支架各自的最大角加速度，rad/s²，演示默认值
 rig_delay_s: 0.08  # 手动设定值进入模型前的延迟，s，按仿真时钟计时
 imu_noise_enabled: false  # 是否扰动输出姿态；不修改滤波器噪声参数

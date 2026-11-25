@@ -19,12 +19,10 @@ def main():
                     "-o", OUTPUT.parent / "camera_rig"], check=True)
     subprocess.run([*compiler, SOURCE / "sim/observation.cpp", tools / "math_tools.cpp",
                     tools / "extended_kalman_filter.cpp", "-o", OUTPUT.parent / "observation_ekf"], check=True)
-    for name in ("response.html", "response.js", "settings.html", "settings.js", "workbench.js", "observation.css", "observation.js",
-                 "observation_scene.js", "observation_chart.js", "observation_drive.js", "observation_panel.js",
+    for name in ("index.html", "workbench.js", "observation.css", "observation.js",
+                 "observation_scene.js", "observation_chart.js", "observation_drive.js", "observation_rig_chart.js",
                  "observation_settings.js"):
         copyfile(SOURCE / name, OUTPUT / name)
-    for name in ("index.html", "observation.html"):
-        copyfile(SOURCE / "index.html", OUTPUT / name)
     for name in ("scene.json", "viewer.js"):
         (OUTPUT / name).unlink(missing_ok=True)
     print(f"Web 仿真已构建 · {OUTPUT}")

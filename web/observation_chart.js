@@ -51,7 +51,7 @@ export function drawSeries(canvas, frames, selected, series) {
   const ctx = canvas.getContext("2d");
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  const lines = series.map(({color, read}) => ({color, values: frames.map(read)}));
+  const lines = series.map(({color, read, dash = []}) => ({color, dash, values: frames.map(read)}));
   let minimum = Infinity, maximum = -Infinity;
   for (const {values} of lines) for (const value of values) if (Number.isFinite(value)) {
     minimum = Math.min(minimum, value); maximum = Math.max(maximum, value);
@@ -75,9 +75,9 @@ export function drawSeries(canvas, frames, selected, series) {
   if (!hasData) return false;
   ctx.fillText(`${start.toFixed(1)} s`, LEFT, height - 6);
   ctx.textAlign = 'right'; ctx.fillText(`${end.toFixed(1)} s`, right, height - 6); ctx.textAlign = 'left';
-  for (const [index, {color, values}] of lines.entries()) {
+  for (const {color, dash, values} of lines) {
     ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 2; ctx.beginPath();
-    ctx.setLineDash(index === 2 ? [4, 3] : []);
+    ctx.setLineDash(dash);
     let previous = false;
     values.forEach((value, sample) => {
       if (!Number.isFinite(value)) { previous = false; return; }

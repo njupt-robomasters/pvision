@@ -1,7 +1,8 @@
 const groups = {
   speeds: { manual_m_s: '手动平移 (m/s)', manual_rad_s: '手动自旋 (rad/s)', travel_m_s: '往复速度 (m/s)', travel_m: '单侧行程 (m)', spin_rad_s: '自动自旋 (rad/s)' },
   'source-fields': { source_hz: '数据频率 (Hz)', corner_noise_px: '检测角点噪声 σ (px)' },
-  'rig-fields': { rig_accel_rad_s2: '最大角加速度 (rad/s²)', rig_delay_s: '响应延迟 (s)', imu_sigma_rad: '输出姿态噪声 σ (rad)' },
+  'camera-fields': { camera_width_px: '输出宽度 (px)', camera_height_px: '输出高度 (px)', camera_hfov_deg: '水平视场角 (°)' },
+  'rig-fields': { rig_manual_deg_s: '键盘转速 (°/s)', rig_accel_rad_s2: '最大角加速度 (rad/s²)', rig_delay_s: '响应延迟 (s)', imu_sigma_rad: '输出姿态噪声 σ (rad)' },
   'mount-fields': { body_length_m: '车体总长 (m)', body_width_m: '车体总宽 (m)', radius_x_m: '前后板半径 (m)', radius_y_m: '左右板半径 (m)', offset_y_m: '前后板向左偏移 (m)', offset_x_m: '左右板向前偏移 (m)', edge_x_m: '前后板下边缘高度 (m)', edge_y_m: '左右板下边缘高度 (m)' },
 };
 
@@ -42,7 +43,7 @@ export function setupSettings(form, {fields, defaults}, current) {
       const [minimum, maximum] = fields[name];
       const label = document.createElement('label'); label.textContent = group === 'rig-fields' ? `${text} · 默认 ${defaults[name]}` : text;
       const input = document.createElement('input');
-      Object.assign(input, { name, type: 'number', value: current[name], step: name === 'source_hz' ? '1' : 'any', required: true });
+      Object.assign(input, { name, type: 'number', value: current[name], step: name === 'source_hz' || name.endsWith('_px') && group === 'camera-fields' ? '1' : 'any', required: true });
       if (minimum !== null) input.min = minimum;
       if (maximum !== null) input.max = maximum;
       if (group === 'speeds' && name !== 'travel_m') speedSteps(input);

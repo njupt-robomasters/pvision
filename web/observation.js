@@ -1,9 +1,9 @@
 import { drawArena, drawCamera, drawModel } from './observation_scene.js';
 import { channels, channelValue, chartSample, drawChart, nearestSample } from './observation_chart.js';
-import { movablePanel } from './observation_panel.js';
 import { createDrive } from './observation_drive.js';
+import { rigChart } from './observation_rig_chart.js';
 import { readSettings, setupSettings, setSettings } from './observation_settings.js';
-import { request, post, picker, selectSource, reflectSource } from './workbench.js';
+import { request, post, picker, selectSource, reflectSource, tabs } from './workbench.js';
 
 const get = (id) => document.getElementById(id);
 const form = get('settings');
@@ -11,16 +11,39 @@ const HOME = { azimuth: -.85, elevation: .48, zoom: 1, follow: true };
 const view = { ...HOME };
 const stores = { sim: { frames: [] }, live: { frames: [] } };
 const sim = stores.sim, live = stores.live;
-let cameraFrame, cameraSize;
+const painted = new WeakMap();
+const liveView = [0, 0];
+const rigKeys = new Set();
+const rigBindings = {ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
+const radians = degrees => degrees * Math.PI / 180;
+const degrees = angle => angle * 180 / Math.PI;
+let lastRig = '0,0', rigSent = 0, lastTick = performance.now();
 const liveStatus = { disabled: '服务未启用 UDP 接收', waiting: '正在等待 UDP 遥测', stale: '超过 1 s 未收到遥测', live: '正在接收 UDP 遥测' };
 let selected = null, ready = false, busy = false, defaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 const source = () => get('source').value;
 const active = () => stores[source()];
 const panelOpen = () => !get('simulator').hidden;
-const canDrive = () => source() === 'sim' && panelOpen() && !document.hidden && sim.running && sim.mode === 'manual' && !busy && selected === null;
+const canDrive = () => source() === 'sim' && panelOpen() && !document.hidden && sim.running && sim.mode === 'manual' && !busy;
+const canRig = () => source() === 'sim' && panelOpen() && !document.hidden && ready && !sim.rig_follow && !busy;
+const canLiveView = () => source() === 'live' && !document.hidden && !get('aim').hidden && !get('overview').hidden;
 const turns = [...document.querySelectorAll('[data-turn]')];
 const drive = createDrive(get('pad'), get('knob'), turns, canDrive);
-const placePanel = movablePanel(get('simulator'), get('move-sim'), get('reset-panel'));
+const drawRig = rigChart(visibleFrames, sample, seek, () => { selected = null; display(); });
+const changeTab = () => { drive.clear(); rigKeys.clear(); display(); };
+const mainTabs = tabs(get('workspace-tabs'), id => {
+  get('page-title').textContent = get(id).textContent; changeTab();
+});
+const aimTabs = tabs(get('aim-tabs'), changeTab);
+get('show-curves').onclick = () => { mainTabs('tab-aim'); aimTabs('tab-curves', true); };
+addEventListener('keydown', event => {
+  if (event.defaultPrevented || !Object.hasOwn(rigBindings, event.key) || !(canRig() || canLiveView()) ||
+      event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.('input, select, textarea, [contenteditable], [role=tab]')) return;
+  event.preventDefault();
+  if (!event.repeat) rigKeys.add(event.key);
+});
+addEventListener('keyup', event => rigKeys.delete(event.key));
+addEventListener('blur', () => rigKeys.clear());
+document.addEventListener('visibilitychange', () => { if (document.hidden) rigKeys.clear(); });
 let metric = 'x_m';
 picker(get('metric'), Object.entries(channels).map(([key, channel]) => [key, `${channel.label} (${channel.unit})`]), metric, key => { metric = key; display(); });
 const viewKey = 'potential.observation.view.v1';
@@ -65,15 +88,25 @@ function sample() {
 }
 
 function displayArena() {
-  if (!panelOpen() || !sim.frames.length) return;
-  const frame = source() === 'sim' ? sample() : sim.frames.at(-1);
-  if (frame) drawArena(get('arena'), frame, view, sim.camera, sim.arena);
+  if (!panelOpen()) return;
+  const frame = sim.frames.at(-1);
+  if (frame) drawArena(get('arena'), frame, view, frame.camera, sim.arena);
 }
 
 function showControls() {
-  if (!panelOpen()) return;
+  if (!panelOpen() || !ready) return;
   displayArena();
-  const frame = source() === 'sim' ? sample() : sim.frames.at(-1);
+  const frame = sim.frames.at(-1);
+  if (frame) {
+    paintCamera('sim-camera', frame);
+    const {width, height, hfov_deg} = frame.camera;
+    get('sim-camera-details').textContent = `${width} × ${height} px · 水平 ${hfov_deg}°`;
+    const [yaw, pitch] = frame.rig.pose_rad.map(degrees);
+    get('rig-pose').textContent = `实际姿态 · Yaw ${yaw.toFixed(2)}° / Pitch ${pitch.toFixed(2)}°`;
+  }
+  get('rig-follow').checked = Boolean(sim.rig_follow);
+  get('rig-mode').textContent = sim.rig_follow ? '跟随自瞄' : '手动';
+  for (const id of ['rig-yaw', 'rig-pitch', 'send-rig']) get(id).disabled = !canRig();
   get('motion').textContent = frame ? `${frame.metrics.speed_m_s.toFixed(2)} m/s · ${frame.metrics.spin_rad_s.toFixed(2)} rad/s` : '—';
   get('start').textContent = sim.running ? '暂停仿真' : '开始仿真';
   const simBar = document.querySelector('.sim-bar');
@@ -84,18 +117,41 @@ function showControls() {
   get('manual').hidden = sim.mode !== 'manual'; get('automatic').hidden = sim.mode !== 'auto';
   get('mode').value = sim.mode ?? 'manual';
   get('translate').checked = sim.translate; get('rotate').checked = sim.rotate;
-  for (const input of form.querySelectorAll('#speeds input')) {
-    if (input.validity.valid) input.parentElement.hidden = (sim.mode === 'manual') !== input.name.startsWith('manual_');
-  }
   get('pad').setAttribute('aria-disabled', String(!canDrive()));
   for (const button of turns) button.disabled = !canDrive();
 }
 
+function showConnectionError(message) {
+  get('status').textContent = message;
+  get('rig-chart-empty').textContent = message;
+  get('rig-chart-empty').hidden = false;
+  get('settings-status').textContent = message;
+}
+
+function paintCamera(id, frame) {
+  const canvas = get(id);
+  if (painted.get(canvas) === frame) return;
+  drawCamera(canvas, frame.camera, frame, sim.arena);
+  painted.set(canvas, frame);
+}
+
 function display() {
+  if (get('aim').hidden) { showControls(); return; }
   const frames = visibleFrames(), isSim = source() === 'sim';
   if (selected !== null && frames.length) selected = Math.max(selected, frames[0].id);
   const frame = sample();
   const reviewing = selected !== null;
+  if (!get('curves').hidden) {
+    drawRig({isSim, store: active(), reviewing});
+    const { label, unit } = channels[metric];
+    get('metric-unit').textContent = unit;
+    get('chart').setAttribute('aria-label', `${label}预测历史曲线，单位 ${unit}`);
+    get('chart-empty').hidden = drawChart(get('chart'), frames, frame, metric);
+    get('chart-empty').textContent = !isSim && frames.length ? '遥测未提供该分量的预测值' : '等待观测器输出预测';
+    const value = channelValue(frame, metric);
+    get('metric-value').textContent = Number.isFinite(value) ? `${value.toFixed(3)} ${unit} · ${frame.time.toFixed(2)} s` : '当前时刻无预测值';
+    return;
+  }
   const status = isSim ? sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停') : `${reviewing ? '回看中 · ' : ''}${liveStatus[live.status] ?? '正在连接遥测'}`;
   if (get('status').textContent !== status) get('status').textContent = status;
   get('signal').classList.toggle('active', isSim ? sim.running : live.status === 'live');
@@ -104,43 +160,48 @@ function display() {
     frame?.spin_estimate_rad_s != null && `估计转速 ${frame.spin_estimate_rad_s.toFixed(2)} rad/s`].filter(Boolean).join(' · ') || 'UDP / 只读接收';
   get('detections').textContent = frame?.armor_num != null ? `${frame.armor_num} 块装甲板` : '无观测';
   get('camera').hidden = !isSim; get('camera-empty').hidden = isSim;
-  if (isSim && frame) {
-    const canvas = get('camera');
-    const size = `${canvas.clientWidth}:${canvas.clientHeight}:${devicePixelRatio}`;
-    if (cameraFrame !== frame || cameraSize !== size) {
-      drawCamera(canvas, sim.camera, frame, sim.arena);
-      cameraFrame = frame; cameraSize = size;
-    }
-  }
+  get('live-preview-note').hidden = isSim;
+  if (isSim && frame) paintCamera('camera', frame);
   const model = frame?.model;
-  drawModel(get('model'), model, frame?.team_color);
+  drawModel(get('model'), model, frame?.team_color, isSim ? undefined : liveView);
   get('model-color').textContent = { red: '红方', blue: '蓝方' }[frame?.team_color] ?? '未上报';
   get('model-state').textContent = isSim ? (sim.observer ? '装甲角点 · C++ EKF' : '观测器未启动') : model ? '遥测估计' : '缺少状态';
   get('center').textContent = model ? model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ') : '—';
   get('heading').textContent = model ? model[3].toFixed(3) : '—';
   get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)}` : '—';
-  const { label, unit } = channels[metric];
-  get('metric-unit').textContent = unit;
-  get('chart').setAttribute('aria-label', `${label}预测历史曲线，单位 ${unit}`);
-  get('chart-empty').hidden = drawChart(get('chart'), frames, frame, metric);
-  get('chart-empty').textContent = !isSim && frames.length ? '遥测未提供该分量的预测值' : '等待观测器输出预测';
-  const value = channelValue(frame, metric);
-  get('metric-value').textContent = Number.isFinite(value) ? `${value.toFixed(3)} ${unit} · ${frame.time.toFixed(2)} s` : '当前时刻无预测值';
   get('timeline').min = frames[0]?.time ?? 0; get('timeline').max = frames.at(-1)?.time ?? 0; get('timeline').value = frame?.time ?? get('timeline').max;
   get('timeline').setAttribute('aria-valuetext', `${Number(get('timeline').value).toFixed(3)} s`);
   get('time').textContent = frame ? `${frame.time.toFixed(2)} / ${frames.at(-1).time.toFixed(2)} s` : '—';
   get('timeline').disabled = busy || frames.length < 2; get('return-live').disabled = busy || !reviewing;
-  showControls();
+}
+
+function rigAxes() {
+  const values = [0, 0];
+  for (const key of rigKeys) rigBindings[key].forEach((value, axis) => { values[axis] += value; });
+  return values;
 }
 
 async function poll() {
   try {
     if (busy) return;
-    if (ready && source() === 'sim') {
+    const now = performance.now(), dt = Math.min(.1, (now - lastTick) / 1000);
+    lastTick = now;
+    if (canLiveView() && rigKeys.size) {
+      const speed = get('live-view-speed');
+      const [yaw, pitch] = rigAxes().map(axis => axis * radians(speed.validity.valid ? speed.valueAsNumber : 30) * dt);
+      liveView[0] = (liveView[0] + yaw) % (2 * Math.PI);
+      liveView[1] = Math.max(-.25, Math.min(.95, liveView[1] + pitch));
+    }
+    if (ready) {
       const axes = canDrive() ? drive.axes() : [0, 0, 0];
       const key = axes.join(',');
       if (key !== lastCommand || (key !== '0,0,0' && performance.now() - lastDrive >= 100)) {
         await post('session', { action: 'drive', axes }); lastCommand = key; lastDrive = performance.now();
+      }
+      const rig = canRig() ? rigAxes() : [0, 0];
+      const keyRig = rig.join(',');
+      if (keyRig !== lastRig || (keyRig !== '0,0' && now - rigSent >= 100)) {
+        await post('session', {action: 'rig-drive', axes: rig}); lastRig = keyRig; rigSent = now;
       }
     }
     const reads = [];
@@ -148,54 +209,52 @@ async function poll() {
     if (ready && (source() === 'sim' || panelOpen())) reads.push(sync(sim));
     await Promise.all(reads);
     if (!busy) display();
-  } catch (error) { drive.clear(); get('status').textContent = `连接异常：${error.message}`; }
+  } catch (error) { drive.clear(); rigKeys.clear(); showConnectionError(`连接异常：${error.message}`); }
 }
 async function refresh() {
   polling = poll(); await polling;
-  setTimeout(refresh, source() === 'sim' || panelOpen() ? 40 : 160);
+  setTimeout(refresh, source() === 'sim' || panelOpen() || rigKeys.size ? 40 : 160);
 }
 
 function setBusy(value) {
   busy = value;
-  for (const id of ['start', 'reset', 'mode', 'translate', 'rotate', 'apply', 'defaults', 'send-rig']) get(id).disabled = value || !ready || source() !== 'sim';
+  for (const id of ['start', 'reset', 'mode', 'translate', 'rotate', 'apply', 'save', 'reload', 'defaults', 'rig-follow']) get(id).disabled = value || !ready || source() !== 'sim';
+  for (const id of ['rig-yaw', 'rig-pitch', 'send-rig']) get(id).disabled = !canRig();
   get('source').disabled = value || [...get('source').options].every(option => option.disabled || option.selected);
-  get('open-sim').disabled = value || !ready || source() !== 'sim';
+  get('sim-layout').inert = source() !== 'sim';
+  get('sim-source-note').hidden = source() === 'sim' || !ready;
 }
 async function change(action, options = {}) {
   if (busy || !ready || source() !== 'sim') return;
-  drive.clear(); setBusy(true);
+  drive.clear(); rigKeys.clear(); setBusy(true);
   let failure;
   try {
     await polling;
     await post('session', { action, ...options }); await sync(sim);
-    if (action === 'start' && source() === 'sim') selected = null;
   } catch (error) { failure = error; }
-  finally { setBusy(false); display(); if (failure) get(action === 'rig' ? 'rig-status' : 'settings-status').textContent = `操作失败：${failure.message}`; }
+  finally { setBusy(false); display(); if (failure) get(action.startsWith('rig') ? 'rig-status' : 'settings-status').textContent = `操作失败：${failure.message}`; }
   return !failure;
 }
 
-function togglePanel(open) {
-  drive.clear(); get('simulator').hidden = !open;
-  if (open) placePanel();
-  get('open-sim').setAttribute('aria-expanded', String(open));
-  get('open-sim').textContent = open ? '收起仿真面板 ↓' : '打开仿真面板 ↗';
-  get(open ? 'close-sim' : 'open-sim').focus({ preventScroll: true }); showControls();
-}
-get('open-sim').onclick = () => togglePanel(!panelOpen()); get('close-sim').onclick = () => togglePanel(false);
-addEventListener('keydown', (event) => { if (event.key === 'Escape' && panelOpen()) togglePanel(false); });
 get('source').onchange = async () => {
-  drive.clear(); lastCommand = '0,0,0'; selected = null;
-  if (source() === 'live') togglePanel(false);
+  drive.clear(); rigKeys.clear(); selected = null;
   reflectSource(source()); setBusy(true);
-  try { await polling; if (source() === 'sim') await prepareSim(); }
-  catch (error) { get('status').textContent = `仿真连接失败：${error.message}`; setBusy(false); return; }
+  try { await polling; await sync(active()); }
+  catch (error) { showConnectionError(`数据源连接失败：${error.message}`); setBusy(false); return; }
   setBusy(false); display();
 };
-get('rig-command').onsubmit = async event => {
-  event.preventDefault();
-  const inputs = event.currentTarget.elements;
-  if (await change('rig', {yaw_rad: inputs.yaw.valueAsNumber * Math.PI / 180, pitch_rad: inputs.pitch.valueAsNumber * Math.PI / 180})) {
-    get('rig-status').textContent = sim.running ? '设定值已送入虚拟云台' : '设定值已接收，开始仿真后推进';
+get('send-rig').onclick = async () => {
+  const yaw = get('rig-yaw'), pitch = get('rig-pitch');
+  if (!yaw.reportValidity() || !pitch.reportValidity()) return;
+  if (await change('rig', {yaw_rad: radians(yaw.valueAsNumber), pitch_rad: radians(pitch.valueAsNumber)})) {
+    get('rig-status').textContent = '手动角度已应用';
+  }
+};
+get('rig-follow').onchange = async event => {
+  if (await change('rig-mode', {follow: event.target.checked})) {
+    const [yaw, pitch] = sim.frames.at(-1).rig.pose_rad.map(degrees);
+    get('rig-yaw').value = yaw.toFixed(2); get('rig-pitch').value = pitch.toFixed(2);
+    get('rig-status').textContent = sim.rig_follow ? '跟随自瞄已启用' : '已恢复手动控制';
   }
 };
 get('start').onclick = () => change(sim.running ? 'pause' : 'start'); get('reset').onclick = () => change('reset');
@@ -232,41 +291,62 @@ get('orbit-left').onclick = () => { view.azimuth -= .25; displayArena(); }; get(
 get('orbit-focus').onclick = () => { view.follow = !view.follow; view.zoom = 1; get('orbit-focus').setAttribute('aria-pressed', String(view.follow)); displayArena(); };
 get('orbit-reset').onclick = () => { Object.assign(view, HOME); get('orbit-focus').setAttribute('aria-pressed', 'true'); displayArena(); };
 const observer = new ResizeObserver(display);
-for (const id of ['camera', 'arena', 'model', 'chart']) observer.observe(get(id));
+for (const id of ['arena', 'model', 'chart', 'rig-chart']) observer.observe(get(id));
 
-async function apply() {
+async function apply(save) {
   if (busy || source() !== 'sim') return;
-  const invalid = form.querySelector('input:invalid');
+  const invalid = form.querySelector('input[name]:invalid');
   if (invalid) {
     invalid.parentElement.hidden = false;
     if (invalid.closest('details')) invalid.closest('details').open = true;
     invalid.reportValidity(); return;
   }
   const values = readSettings(form);
-  setBusy(true);
+  rigKeys.clear(); drive.clear(); setBusy(true);
   try {
-    await polling; await post('session', { action: 'settings', values });
-    get('settings-status').textContent = '已应用到当前会话';
+    await polling;
+    if (save) await post('sim-config', values);
+    else await post('session', { action: 'settings', values });
+    await sync(sim);
+    get('settings-status').textContent = save ? '已应用并保存 · 服务重启后自动加载' : '已应用到当前会话';
   } catch (error) { get('settings-status').textContent = `失败：${error.message}`; }
-  finally { setBusy(false); }
+  finally { setBusy(false); display(); }
 }
-form.onsubmit = (event) => { event.preventDefault(); apply(); };
-form.oninput = () => { get('settings-status').textContent = '参数待应用'; };
+form.onsubmit = event => { event.preventDefault(); apply(event.submitter?.id === 'save'); };
+form.oninput = event => {
+  if (event.target.id === 'rig-yaw' || event.target.id === 'rig-pitch' || event.target.id === 'rig-follow') return;
+  get('settings-status').textContent = '参数待应用';
+  const {camera_width_px: width, camera_height_px: height, camera_hfov_deg: hfov} = form.elements;
+  if (width && [width, height, hfov].every(input => input.validity.valid)) {
+    get('camera-vfov').textContent = `对应垂直视场角 ${degrees(2 * Math.atan(height.valueAsNumber / width.valueAsNumber * Math.tan(radians(hfov.valueAsNumber) / 2))).toFixed(1)}°`;
+  }
+};
 get('defaults').onclick = () => { setSettings(form, defaults); get('settings-status').textContent = '默认值待应用'; };
+get('reload').onclick = async () => {
+  if (await change('reload-settings')) {
+    setSettings(form, sim.settings);
+    get('settings-status').textContent = '已重载磁盘配置';
+  }
+};
+for (const id of ['rig-yaw', 'rig-pitch']) get(id).onkeydown = event => {
+  if (event.key === 'Enter') { event.preventDefault(); get('send-rig').click(); }
+};
 
 async function prepareSim() {
   const settings = await request('settings');
-  if (!ready) {
-    defaults = settings.defaults;
-    setupSettings(form, settings, settings.current);
-    ready = true;
-  } else setSettings(form, settings.current);
+  defaults = settings.defaults;
+  setupSettings(form, settings, settings.current);
+  setSettings(form, settings.current);
+  get('settings-path').textContent = `保存位置：${settings.path}`;
+  get('settings-status').textContent = '';
+  ready = true;
   await sync(sim);
 }
 try {
   const sources = await request('sources');
   selectSource(get('source'), sources);
-  if (source() === 'sim') await prepareSim();
-  get('open-sim').hidden = !sources.simulation;
+  get('sim-layout').hidden = !sources.simulation;
+  get('sim-unavailable').hidden = sources.simulation;
+  if (sources.simulation) await prepareSim();
   setBusy(false); display(); refresh();
-} catch (error) { get('status').textContent = `无法启动：${error.message}`; }
+} catch (error) { showConnectionError(`无法启动：${error.message}`); }

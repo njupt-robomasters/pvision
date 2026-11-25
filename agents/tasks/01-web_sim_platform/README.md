@@ -91,6 +91,13 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 - 同一 0.5 rad 偏航阶跃，指令延迟 0.10 s，在 0.15 s 采样：角加速度上限 10 / 1 rad/s² 时分别得到 0.01275 / 0.00127 rad；上限 10 rad/s²、延迟 0 s 得到 0.11325 rad（`rig_profile_test.py`）。
 - 构建后在 WSL 运行 `python3 -B agents/tasks/01-web_sim_platform/rig_profile_test.py`，覆盖无噪四元数、模型限幅、延迟起动、真实服务重启及只读模式。浏览器验收使用独立测试服务 `python3 -B agents/tasks/01-web_sim_platform/preview_fixture.py --port 8775 --telemetry-port 19875`；运行 `observation_smoke.cjs` 和 `rig_smoke.cjs` 时设置 `SIM_URL`、`TELEMETRY_PORT`、`NODE_PATH`、`CHROME_PATH`。只在临时配置服务上设置 `TEST_TEMP_PROFILE=1` 以启用保存按钮检查。
 
+## 首版整改：根页、相机与跟踪曲线
+
+- 根地址 `/` 共用一次轮询和历史缓存，旧页面地址跳回根页。云台曲线读 `frames[].rig`，显示同帧期望、实际姿态、控制模式及误差；手动角度和键盘命令直接改变相机姿态，跟随复用 C++ 二阶模型。
+- `frames[].camera` 记录当帧宽高、焦距和相机基向量。角点投影、反算和浏览器绘制均使用这一相机模型；相机参数切换后历史帧按各自参数重绘。C++ 整车 EKF 源码保持不变。
+- 正式服务默认保存到 `configs/observation_workbench.local.yaml`。浏览器回归仍使用 `preview_fixture.py` 的临时 YAML。实车 UDP 缺少图像，方向键作用于浏览器模型预览；未连接实车。
+- 在 WSL 执行 `python3 -B web/build.py`、`python3 -B -m unittest discover -s agents/tasks/01-web_sim_platform -p '*_test.py'`，14 项通过。Windows Chrome 通过 `rig_smoke.cjs`、`observation_smoke.cjs`；覆盖 640 × 480 px 画布、水平视场角 90° / 25° 可见性变化、控制停止、跟随切换、曲线持续采集、保存重载、UDP 断流及 390 px 宽布局。
+
 ## 后续选型
 
 - Phase 1 的范围，以及“先调整识别”具体指哪一项：识别页面（选项卡 4）先做，还是先改识别算法本身

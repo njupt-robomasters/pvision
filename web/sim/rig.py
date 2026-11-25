@@ -37,6 +37,11 @@ class VirtualRig:
             self.pending.pop()
         self.pending.append((due, self.reference))
 
+    def position(self, yaw, pitch):
+        self.state[:] = (yaw, pitch, 0.0, 0.0)
+        self.reference = self.active = (yaw, pitch)
+        self.pending.clear()
+
     def advance(self, until, limit):
         if until > self.time and (any(self.active) or any(self.state)):
             load_step()(self.state, *self.active, limit, until - self.time)

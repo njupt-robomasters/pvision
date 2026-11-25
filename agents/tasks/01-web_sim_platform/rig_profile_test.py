@@ -86,8 +86,14 @@ class RigTest(unittest.TestCase):
             profile = Path(directory) / 'sim.yaml'
             with service(profile) as query:
                 values = {**query('settings')['current'], 'rig_delay_s': .18, 'rig_accel_rad_s2': 2,
-                          'imu_noise_enabled': True, 'team_color': 'blue'}
+                          'imu_noise_enabled': True, 'team_color': 'blue', 'camera_width_px': 960,
+                          'camera_height_px': 540, 'camera_hfov_deg': 85, 'rig_manual_deg_s': 50}
                 query('sim-config', values)
+                query('session', {'action': 'settings', 'values': {**values, 'camera_width_px': 320}})
+                query('session', {'action': 'reload-settings'})
+                self.assertEqual(query('settings')['current'], values)
+                frames = query('session')['frames']
+                self.assertEqual([frame['camera']['width'] for frame in frames], [704, 960, 320, 960])
                 with self.assertRaises(HTTPError) as error:
                     query('sim-config', {**values, 'rig_delay_s': -1})
                 self.assertEqual(error.exception.code, 400)
@@ -96,6 +102,7 @@ class RigTest(unittest.TestCase):
                 self.assertEqual(query('settings')['current'], values)
                 frame = query('session')['frames'][0]
                 self.assertEqual(frame['team_color'], 'blue')
+                self.assertEqual((frame['camera']['width'], frame['camera']['height']), (960, 540))
                 self.assertNotEqual(frame['rig']['imu']['q_wxyz'], [1, 0, 0, 0])
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
                 udp.bind(('127.0.0.1', 0)); port = udp.getsockname()[1]

@@ -2,16 +2,34 @@ import math
 import random
 
 
-CAMERA = {"width": 704, "height": 400, "focal": 560, "z": 0.85}
+CAMERA_HEIGHT = 0.85
 FLAT = {"id": "flat", "bounds": [0, 10, -4, 4], "units": "m", "axes": "forward,left,up"}
 START = (5.3, 0.0, 0.272, 0.22)
 PLATE_HALF_WIDTH = 0.088
 PLATE_HALF_HEIGHT = 0.042
 
 
+def camera_model(settings, pose=(0.0, 0.0)):
+    yaw, pitch = pose
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    width, height = settings['camera_width_px'], settings['camera_height_px']
+    hfov = settings['camera_hfov_deg']
+    focal = width / (2 * math.tan(math.radians(hfov) / 2))
+    return {'width': width, 'height': height, 'focal': focal, 'z': CAMERA_HEIGHT, 'hfov_deg': hfov,
+            'basis': ((cy * cp, sy * cp, -sp), (-sy, cy, 0), (cy * sp, sy * sp, cp))}
+
+
+def dot(first, second):
+    return sum(left * right for left, right in zip(first, second))
+
+
+def to_world(vector, camera):
+    return tuple(dot(vector, column) for column in zip(*camera['basis']))
+
+
 class FlatWorld:
     arena = FLAT
-    camera = CAMERA
 
     def __init__(self):
         self.reset()
@@ -22,7 +40,7 @@ class FlatWorld:
         self.travel_origin = None
         self.direction = 1
 
-    def advance(self, drive, settings, dt):
+    def advance(self, drive, settings, dt, camera=None):
         pos_x, pos_y, height, yaw = self.pose
         forward = left = turn = 0.0
         if drive["mode"] == "manual":
@@ -56,18 +74,19 @@ class FlatWorld:
         next_x = max(max(1.1, min_x + clearance), min(max_x - clearance, pos_x + forward * dt))
         next_y = max(min_y + clearance, min(max_y - clearance, pos_y + left * dt))
         self.pose = (next_x, next_y, height, math.remainder(yaw + turn * dt, math.tau))
-        return self.observe(settings, math.hypot(next_x - pos_x, next_y - pos_y) / dt, turn)
+        return self.observe(settings, math.hypot(next_x - pos_x, next_y - pos_y) / dt, turn, camera)
 
-    def observe(self, settings, speed=0.0, turn=0.0):
+    def observe(self, settings, speed=0.0, turn=0.0, camera=None):
+        camera = camera or camera_model(settings)
         pos_x, pos_y, _, yaw = self.pose
         pose = (pos_x, pos_y, settings['edge_x_m'] + PLATE_HALF_HEIGHT, yaw)
         self.pose = pose
-        detections = plate_pixels(pose, self.camera, settings)
+        detections = plate_pixels(pose, camera, settings)
         noise = settings['corner_noise_px']
         if noise:
             for detection in detections:
                 for corner in detection['corners']:
-                    for axis, extent in enumerate((self.camera['width'], self.camera['height'])):
+                    for axis, extent in enumerate((camera['width'], camera['height'])):
                         corner[axis] = round(max(0, min(extent - 1, corner[axis] + self.random.gauss(0, noise))), 3)
         return [*pose, *shape_from_settings(settings)], detections, speed, turn
 
@@ -101,10 +120,12 @@ def plate_pixels(pose, camera, settings):
         corners = []
         for side, up in ((-PLATE_HALF_WIDTH, PLATE_HALF_HEIGHT), (PLATE_HALF_WIDTH, PLATE_HALF_HEIGHT),
                          (PLATE_HALF_WIDTH, -PLATE_HALF_HEIGHT), (-PLATE_HALF_WIDTH, -PLATE_HALF_HEIGHT)):
-            forward, left = center_x - side * sine, center_y + side * cosine
-            top = height + height_delta + up
+            point = (center_x - side * sine, center_y + side * cosine, height + height_delta + up - camera['z'])
+            forward, left, top = (dot(point, axis) for axis in camera['basis'])
+            if forward <= .01:
+                break
             pixel_x = camera["width"] / 2 - camera["focal"] * left / forward
-            pixel_y = camera["height"] / 2 - camera["focal"] * (top - camera["z"]) / forward
+            pixel_y = camera["height"] / 2 - camera["focal"] * top / forward
             if not (0 <= pixel_x < camera["width"] and 0 <= pixel_y < camera["height"]):
                 break
             corners.append([round(pixel_x, 3), round(pixel_y, 3)])
@@ -139,21 +160,20 @@ def measurement_from_detections(detections, camera, settings):
         homography = _solve_linear(rows)
         if homography is None:
             continue
-        side_x, _, lateral, _, vertical_z, height, depth_side, _ = homography
-        scale = math.hypot(side_x, depth_side)
+        side_left, up_left, lateral, side_up, up_up, height, depth_side, depth_up = homography
+        scale = (math.hypot(depth_side, side_left, side_up) + math.hypot(depth_up, up_left, up_up)) / 2
         if scale <= 1e-9:
             continue
-        plate_yaw = math.atan2(-depth_side, side_x)
-        robot_heading = math.remainder(plate_yaw - plate_id * math.pi / 2, math.tau)
-        plate_x = 1 / scale
-        plate_y = lateral / scale
+        side_x, side_y, _ = to_world((depth_side, side_left, side_up), camera)
+        plate_yaw = math.atan2(-side_x, side_y)
+        plate_x, plate_y, plate_z = to_world((1 / scale, lateral / scale, height / scale), camera)
         robot_heading = math.remainder(plate_yaw - plate_id * math.pi / 2, math.tau)
         robot_radius, offset_forward, offset_left, height_delta = plate_geometry(settings, plate_id)
         center_x = (plate_x + robot_radius * math.cos(plate_yaw) - offset_forward * math.cos(robot_heading)
                     + offset_left * math.sin(robot_heading))
         center_y_world = (plate_y + robot_radius * math.sin(plate_yaw) - offset_forward * math.sin(robot_heading)
                           - offset_left * math.cos(robot_heading))
-        center_height = camera['z'] + height / scale - height_delta
+        center_height = camera['z'] + plate_z - height_delta
         measurements.append((center_x, center_y_world, center_height, robot_heading))
     if not measurements:
         return None
