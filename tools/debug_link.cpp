@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <stdexcept>
+#include <thread>
 
 #include "tools/logger.hpp"
 
@@ -42,8 +43,19 @@ DebugLink::DebugLink(int port)
   address.sin_family = AF_INET;
   address.sin_port = htons(static_cast<uint16_t>(port));
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  if (::bind(server_, reinterpret_cast<sockaddr *>(&address), sizeof(address)) != 0 ||
-      ::listen(server_, 1) != 0) {
+  // 旧进程退出需要时间释放端口，最多重试 10 次（每次 500ms）
+  constexpr int MAX_RETRIES = 10;
+  bool bound = false;
+  for (int i = 0; i < MAX_RETRIES; ++i) {
+    if (::bind(server_, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0) {
+      bound = true;
+      break;
+    }
+    if (i == 0)
+      tools::logger()->warn("[DebugLink] 端口 {} 被占用，等待释放...", port);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  }
+  if (!bound || ::listen(server_, 1) != 0) {
     ::close(server_);
     throw std::runtime_error("DebugLink: cannot listen on 127.0.0.1:" + std::to_string(port));
   }
