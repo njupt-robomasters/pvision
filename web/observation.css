@@ -118,9 +118,9 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 .console-head button { min-height: 28px; color: #f1f5f2; background: #34524f; border-color: #68827b; }
 .console-head button:not(:disabled):hover { background: #44615e; }
 .console-body { overflow: auto; }
-.console-grid { display: grid; grid-template-columns: 1fr 1fr; }
+.console-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
 .console-grid section { min-width: 0; }
-.console-grid section + section { border-left: 1px solid var(--line); }
+.console-grid section + section { border-top: 1px solid var(--line); }
 .console-grid .drive-head { border: 0; padding: 8px 12px 0; }
 .camera-controls { padding: 8px 12px; }
 .camera-controls .settings-actions { margin-block: 6px 3px; }
@@ -132,14 +132,23 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 #move-sim { cursor: move; }
 .console:not(.floating) :is(#resize-sim, #move-sim) { display: none; }
 @container (max-width: 560px) {
-  .console-grid { grid-template-columns: 1fr; }
-  .console-grid section + section { border-left: 0; border-top: 1px solid var(--line); }
   .console .sim-bar { grid-template-columns: 1fr auto; }
   .console #motion { grid-column: 1 / -1; text-align: left; }
 }
 @media (max-width: 750px) { .sim-layout #settings { grid-row: 1; } }
-.axis-title { margin: 6px 16px 3px; }
 .console.floating { --console-width: min(490px, calc(100vw - 16px)); width: var(--console-width); }
 .config-path { font: 12px/1.5 Consolas, monospace; overflow-wrap: anywhere; color: var(--muted); }
-#quick-speeds { margin: 6px 12px; padding-bottom: 4px; }
+.mode-picker { display: inline-flex; margin: 8px 12px 0; }
+.mode-picker button { border-radius: 0; min-width: 86px; }
+.mode-picker button:first-child { border-radius: 6px 0 0 6px; }
+.mode-picker button:last-child { border-radius: 0 6px 6px 0; margin-left: -1px; }
+.mode-picker button[aria-pressed=true] { background: #e3f2e8; border-color: #72a48a; color: #104339; font-weight: 650; z-index: 1; }
+.console-form { padding: 8px 12px; }
+.console-form :is(.manual, #automatic) { padding: 2px 0 8px; }
+.console-form .settings-actions { padding-top: 7px; }
+.console .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%,145px), 1fr)); }
+.camera-controls small, #rig-pose { display: block; }
+[data-rig-key], [data-turn] { touch-action: none; user-select: none; }
+#installation { margin: 10px 12px; }
+#mount-plan { max-width: 450px; }
 @media (max-width: 750px) { #sim-config-dock { grid-row: 1; } }

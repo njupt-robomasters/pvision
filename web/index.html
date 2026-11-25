@@ -30,14 +30,9 @@
         <div class="plot"><canvas id="chart" aria-label="运动预测历史曲线"></canvas><span id="chart-empty">等待预测样本</span></div>
         <div class="readout"><output id="metric-time"></output><div id="metric-value" class="readings"></div></div></section>
       <section class="card response-card"><div class="title"><h2>云台追踪</h2><span id="curve-source" class="badge">—</span></div>
-        <h3 class="axis-title">偏航 Yaw</h3>
-        <div id="rig-traces" class="picker" role="group" aria-label="角度通道"></div>
+        <div id="rig-traces" class="picker" role="group" aria-label="偏航与俯仰通道"></div>
         <div class="plot"><canvas id="rig-chart" aria-label="云台角度历史曲线"></canvas><span id="rig-chart-empty" class="plot-empty">等待样本</span></div>
-        <div class="readout"><output id="rig-time"></output><div id="rig-readings" class="readings"></div></div>
-        <h3 class="axis-title">俯仰 Pitch</h3><div id="pitch-traces" class="picker" role="group" aria-label="俯仰通道"></div>
-        <div class="plot"><canvas id="pitch-chart" aria-label="俯仰设定与反馈"></canvas><span id="pitch-empty" class="plot-empty"></span></div>
-        <div class="readout"><output id="pitch-time"></output><div id="pitch-readings" class="readings"></div></div></section>
-      <div id="aim-config-dock"></div>
+        <div class="readout"><output id="rig-time"></output><div id="rig-readings" class="readings"></div></div></section>
       <section id="live-profile" class="card instrument" hidden><h2>实车观测配置</h2><p id="live-origin" class="config-path"></p>
         <div class="actions"><label>回看窗口（s，默认 30） <select id="live-window"><option>5</option><option>15</option><option>30</option></select></label><button id="live-save">保存实车观测配置</button><output id="live-save-status" role="status"></output></div></section>
     </div>
@@ -51,24 +46,13 @@
     <section class="card"><div class="title"><h2>相机预览</h2><span id="sim-camera-details" class="badge">—</span></div><div class="feed"><canvas id="sim-camera" class="camera-output" width="704" height="400" aria-label="当前仿真相机帧"></canvas></div></section>
     <section class="card"><div class="scene"><div class="scene-meta"><span class="scene-title">3D 场地预览</span></div><canvas id="arena" width="704" height="400" aria-label="拖动旋转，滚轮缩放的 3D 场地预览"></canvas>
         <div class="orbit-buttons"><button id="orbit-focus" aria-pressed="true">跟车</button><button id="orbit-reset">视角复位</button></div></div>
+      <details id="installation"><summary>车体与装甲安装</summary><form id="mount" class="console-form" novalidate><canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、装甲安装中心和离地高度"></canvas><div class="fields" id="mount-fields"></div><p class="field-note">总长、总宽 ≤ 0.80 m；同轴横向偏移最大 ±0.05 m。下边缘离地 ≤ 0.40 m，高差 ≤ 0.10 m。</p><div class="settings-actions"><button type="submit" disabled>应用安装参数</button><output role="status"></output></div></form></details>
     </section>
     </div>
-    <div id="sim-config-dock"><form id="settings" class="card" novalidate><div class="settings-heading"><h2>仿真参数</h2><span class="badge">应用后生效</span></div><p id="sim-origin" class="config-path"></p>
-        <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC 全幅 1440 × 1080 px；水平 43.23° 暂按全幅和标定焦距 1817.31 px 换算。</p></details>
-        <details id="rig-settings"><summary>虚拟云台</summary><label><input id="rig-follow" type="checkbox" disabled> 跟随自瞄（会话即时）</label>
-          <div id="rig-fields" class="fields"></div><label><input type="checkbox" name="imu_noise_enabled"> 开启输出姿态噪声（默认关闭）</label>
-        </details>
-        <details id="speed-settings"><summary>手动驾驶</summary><div id="speeds" class="fields"></div></details>
-        <details id="auto-settings"><summary>自动驾驶</summary><div id="auto-speeds" class="fields"></div>
-        <div id="automatic" class="actions"><label><input id="translate" type="checkbox" checked> 往复平移（即时）</label><label><input id="rotate" type="checkbox" checked> 自旋（即时）</label></div></details>
-        <details id="source-settings"><summary>识别数据源</summary><div class="fields" id="source-fields"><label>装甲板灯色 · 默认红方<select name="team_color"><option value="red">红方</option><option value="blue">蓝方</option></select></label></div></details>
-        <details id="installation"><summary>车体与装甲安装</summary>
-          <canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、四块装甲安装中心和下边缘离地高度"></canvas>
-          <p class="field-note">整车总长、总宽各 ≤ 0.80 m（制作规范表 2-7、2-8）。</p>
-          <div class="fields" id="mount-fields"></div>
-          <p class="field-note">同轴两板共用横向偏移，最大 ±0.05 m（S121）。下边缘高于地面且 ≤ 0.40 m，高差 ≤ 0.10 m（S124、S125）。安装尺寸用于本图预览。</p>
-        </details>
-        <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用</button><button type="button" id="save-profile" disabled>应用并保存</button><button type="button" id="defaults" disabled>恢复默认值</button></div>
+    <div id="sim-config-dock"><form id="settings" class="card" novalidate><div class="settings-heading"><h2>仿真参数</h2><span class="badge">仅当前会话</span></div><p id="sim-origin" class="config-path"></p>
+        <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC：1440 × 1080，Bayer RG 8，全幅最高 249.1 fps；水平 43.23° 暂按全幅和标定焦距 1817.31 px 换算。</p></details>
+        <details id="rig-settings"><summary>云台</summary><label><input id="rig-follow" type="checkbox" disabled> 跟随自瞄</label><div id="rig-fields" class="fields"></div></details>
+        <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用</button><button type="button" id="defaults" title="恢复相机、云台和目标车辆的全部默认参数" disabled>恢复默认值</button></div>
         <output id="settings-status" role="status"></output>
       </form></div>
     </div>
@@ -77,12 +61,15 @@
   <aside id="quick-console" class="card console" aria-label="仿真快捷控制台" hidden>
     <div class="console-head"><h2>仿真快捷控制台</h2><div class="actions"><button id="move-sim" title="移动窗口" aria-label="移动窗口">✥</button><button id="dock-sim" title="展开为浮窗">弹出</button></div></div>
     <div class="console-body"><div class="sim-bar" data-running="false"><div class="sim-actions"><button id="start" class="primary" disabled>开始仿真</button><button id="reset" title="回到初始位姿并清空仿真历史" disabled>复位</button></div><div class="run-state"><i aria-hidden="true"></i><span id="run-label">已暂停</span></div><output id="motion">—</output></div>
-      <div class="console-grid"><section><div class="drive-head"><h3>目标车辆</h3><label><input id="mode" type="checkbox" disabled> 自动驾驶</label></div>
-        <div id="manual" class="manual"><div id="pad" aria-label="前后左右平移摇杆" aria-disabled="true"><i id="knob"></i></div><div><div class="actions"><button data-turn="1" disabled>⟲ 左旋</button><button data-turn="-1" disabled>⟳ 右旋</button></div><p>WASD 平移 · Q / E 旋转</p></div></div>
-        <details id="quick-speeds"><summary>手动驾驶参数</summary><div class="fields" id="quick-fields"></div><button id="quick-apply" disabled>应用手动参数</button><output id="quick-status" role="status"></output></details></section>
-      <section><div class="drive-head"><h3>虚拟相机云台</h3><output id="rig-mode" class="badge">手动</output></div>
+      <div class="console-grid"><section><div class="drive-head"><h3>目标车辆</h3><label>阵营 <select id="team-color" disabled><option value="red">红方</option><option value="blue">蓝方</option></select></label></div>
+        <div class="mode-picker" role="group" aria-label="目标车辆驾驶模式"><button data-mode="manual" aria-controls="manual" aria-pressed="false" disabled>手动驾驶</button><button data-mode="auto" aria-controls="auto" aria-pressed="false" disabled>自动驾驶</button></div>
+        <form id="manual" class="console-form" novalidate hidden><div class="manual"><div id="pad" aria-label="前后左右平移摇杆" aria-disabled="true"><i id="knob"></i></div><div><div class="actions"><button type="button" data-turn="1" disabled>⟲ 左旋</button><button type="button" data-turn="-1" disabled>⟳ 右旋</button></div><p>WASD 平移 · Q / E 旋转</p></div></div>
+          <div class="fields" id="speeds"></div><div class="settings-actions"><button type="submit" disabled>应用手动参数</button><output role="status"></output></div></form>
+        <form id="auto" class="console-form" novalidate hidden><div id="automatic" class="actions"><label><input id="translate" type="checkbox"> 往复平移</label><label><input id="rotate" type="checkbox"> 自旋</label></div><div class="fields" id="auto-speeds"></div><div class="settings-actions"><button type="submit" disabled>应用自动参数</button><output role="status"></output></div></form>
+      </section>
+      <section><div class="drive-head"><h3>云台</h3><output id="rig-mode" class="badge">手动</output></div>
         <div class="camera-controls"><div class="fields"><label>偏航 · 左转 (°)<input id="rig-yaw" type="number" value="0" min="-180" max="180" step="any" required></label><label>俯仰 · 低头 (°)<input id="rig-pitch" type="number" value="0" min="-90" max="90" step="any" required></label></div>
-        <div class="settings-actions"><button id="send-rig" disabled>设定角度</button><small>← → 偏航 · ↑ ↓ 俯仰</small></div><output id="rig-pose"></output></div></section></div></div>
+        <div class="settings-actions"><button id="send-rig" disabled>设定绝对角度</button><button data-rig-key="ArrowLeft" title="按住向左转" disabled>← 左转</button><button data-rig-key="ArrowRight" title="按住向右转" disabled>右转 →</button></div><small>← → 偏航 · ↑ ↓ 俯仰 · <span id="rig-speed"></span></small><output id="rig-pose"></output></div></section></div></div>
     <div class="console-foot"><output id="rig-status" role="status"></output><button id="resize-sim" title="调整窗口尺寸" aria-label="调整窗口尺寸">⤡</button></div>
   </aside>
 </body>

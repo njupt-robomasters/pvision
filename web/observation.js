@@ -14,6 +14,10 @@ const stores = { sim: { frames: [] }, live: { frames: [] } };
 const sim = stores.sim, live = stores.live;
 const painted = new WeakMap();
 const rigKeys = new Set();
+const heldRigButtons = new Map();
+const rigButtons = [...document.querySelectorAll('[data-rig-key]')];
+const modeButtons = [...document.querySelectorAll('[data-mode]')];
+const configForms = [form, get('manual'), get('auto'), get('mount')];
 const rigBindings = {ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
 const radians = degrees => degrees * Math.PI / 180;
 const degrees = angle => angle * 180 / Math.PI;
@@ -31,16 +35,12 @@ const drive = createDrive(get('pad'), get('knob'), turns, canDrive);
 const palette = ['#1766a1', '#13755b', '#985113', '#8240a0', '#ae4051', '#586099', '#53651b'];
 const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek,
   specs: Object.entries(channels).map(([key, spec], index) => ({...spec, key, color: palette[index], initial: index === 0, read: frame => channelValue(frame, key)}))});
-const yawPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels(0), visibleFrames, seek});
-const pitchPlot = historyPlot({canvas: get('pitch-chart'), picker: get('pitch-traces'), readings: get('pitch-readings'), clock: get('pitch-time'), empty: get('pitch-empty'), specs: rigChannels(1), visibleFrames, seek});
-const clearHover = () => [prediction, yawPlot, pitchPlot].forEach(plot => plot.clearHover());
+const rigPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels, visibleFrames, seek});
+const clearHover = () => [prediction, rigPlot].forEach(plot => plot.clearHover());
 const panel = get('quick-console');
 const place = movablePanel(panel, get('move-sim'));
 function layoutConsole() {
   const available = ready && source() === 'sim';
-  const configParent = get(panelOpen() ? 'sim-config-dock' : 'aim-config-dock');
-  if (form.parentElement !== configParent) configParent.append(form);
-  form.hidden = !available;
   get('live-profile').hidden = source() !== 'live';
   const parent = floating ? document.body : get('console-dock');
   if (panel.parentElement !== parent) parent.append(panel);
@@ -53,12 +53,12 @@ function layoutConsole() {
   if (floating) place();
 }
 function toggleConsole() {
-  floating = !floating; drive.clear(); rigKeys.clear(); layoutConsole(); display();
+  floating = !floating; clearControls(); layoutConsole(); display();
   (floating || panelOpen() ? get('dock-sim') : get('open-console')).focus({preventScroll: true});
 }
 get('open-console').onclick = get('dock-sim').onclick = toggleConsole;
 tabs(get('workspace-tabs'), id => {
-  get('page-title').textContent = get(id).textContent; drive.clear(); rigKeys.clear();
+  get('page-title').textContent = get(id).textContent; clearControls();
   clearHover(); layoutConsole(); display();
 });
 addEventListener('keydown', event => {
@@ -69,8 +69,16 @@ addEventListener('keydown', event => {
   if (!event.repeat) rigKeys.add(event.key);
 });
 addEventListener('keyup', event => rigKeys.delete(event.key));
-addEventListener('blur', () => rigKeys.clear());
-document.addEventListener('visibilitychange', () => { if (document.hidden) rigKeys.clear(); });
+function clearControls() { drive.clear(); rigKeys.clear(); heldRigButtons.clear(); }
+for (const button of rigButtons) {
+  button.onpointerdown = event => {
+    if (event.button !== 0 || !canRig()) return;
+    button.setPointerCapture(event.pointerId); heldRigButtons.set(event.pointerId, button.dataset.rigKey);
+  };
+  button.onpointerup = button.onpointercancel = button.onlostpointercapture = event => heldRigButtons.delete(event.pointerId);
+}
+addEventListener('blur', clearControls);
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearControls(); });
 const viewKey = 'potential.observation.view.v1';
 let simWindow = '30', liveWindow = '30';
 try {
@@ -136,7 +144,8 @@ function showControls() {
   }
   get('rig-follow').checked = Boolean(sim.rig_follow);
   get('rig-mode').textContent = sim.rig_follow ? '跟随自瞄' : '手动';
-  for (const id of ['rig-yaw', 'rig-pitch', 'send-rig']) get(id).disabled = !canRig();
+  get('rig-speed').textContent = `${sim.settings.rig_manual_deg_s} °/s`;
+  for (const item of [get('rig-yaw'), get('rig-pitch'), get('send-rig'), ...rigButtons]) item.disabled = !canRig();
   get('motion').textContent = frame ? `${frame.metrics.speed_m_s.toFixed(2)} m/s · ${frame.metrics.spin_rad_s.toFixed(2)} rad/s` : '—';
   get('start').textContent = sim.running ? '暂停仿真' : '开始仿真';
   const simBar = document.querySelector('.sim-bar');
@@ -144,8 +153,13 @@ function showControls() {
   get('start').dataset.running = String(sim.running);
   get('start').setAttribute('aria-pressed', String(sim.running));
   get('run-label').textContent = sim.running ? '运行中' : '已暂停';
-  get('manual').hidden = sim.mode !== 'manual';
-  get('mode').checked = sim.mode === 'auto';
+  for (const button of modeButtons) {
+    const selectedMode = button.dataset.mode === sim.mode;
+    button.setAttribute('aria-pressed', String(selectedMode)); get(button.dataset.mode).hidden = !selectedMode;
+  }
+  if (get('team-color').value !== sim.settings.team_color) {
+    get('team-color').value = sim.settings.team_color; get('team-color').dispatchEvent(new Event('input'));
+  }
   get('translate').checked = sim.translate; get('rotate').checked = sim.rotate;
   get('pad').setAttribute('aria-disabled', String(!canDrive()));
   for (const button of turns) button.disabled = !canDrive();
@@ -174,7 +188,7 @@ function display() {
   const reviewing = selected !== null;
   const plotState = {frames, selected: frame, reviewing};
   prediction.draw({...plotState, emptyText: isSim ? '等待观测器输出预测' : '遥测未提供所选预测值'});
-  for (const plot of [yawPlot, pitchPlot]) plot.draw({...plotState, emptyText: '所选角度暂无上报值'});
+  rigPlot.draw({...plotState, emptyText: '所选角度暂无上报值'});
   get('curve-source').textContent = isSim ? `仿真 · ${frame?.rig.mode === 'follow' ? '跟随' : '手动'}设定 / 虚拟姿态` : '实车 UDP · 有效指令 / IMU 反馈';
   const status = isSim ? sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停') : `${reviewing ? '回看中 · ' : ''}${liveStatus[live.status] ?? '正在连接遥测'}`;
   if (get('status').textContent !== status) get('status').textContent = status;
@@ -200,7 +214,7 @@ function display() {
 
 function rigAxes() {
   const values = [0, 0];
-  for (const key of rigKeys) rigBindings[key].forEach((value, axis) => { values[axis] += value; });
+  for (const key of new Set([...rigKeys, ...heldRigButtons.values()])) rigBindings[key].forEach((value, axis) => { values[axis] += value; });
   return values;
 }
 
@@ -225,7 +239,7 @@ async function poll() {
     if (ready && source() === 'sim') reads.push(sync(sim));
     await Promise.all(reads);
     if (!busy) display();
-  } catch (error) { drive.clear(); rigKeys.clear(); showConnectionError(`连接异常：${error.message}`); }
+  } catch (error) { clearControls(); showConnectionError(`连接异常：${error.message}`); }
 }
 async function refresh() {
   polling = poll(); await polling;
@@ -234,28 +248,30 @@ async function refresh() {
 
 function setBusy(value) {
   busy = value;
-  for (const id of ['start', 'reset', 'mode', 'translate', 'rotate', 'apply', 'quick-apply', 'save-profile', 'defaults', 'rig-follow']) get(id).disabled = value || !ready || source() !== 'sim';
+  const locked = value || !ready || source() !== 'sim';
+  for (const id of ['start', 'reset', 'team-color', 'translate', 'rotate', 'defaults', 'rig-follow']) get(id).disabled = locked;
+  for (const button of [...modeButtons, ...configForms.map(group => group.querySelector('[type=submit]'))]) button.disabled = locked;
   get('live-save').disabled = value || source() !== 'live';
-  for (const id of ['rig-yaw', 'rig-pitch', 'send-rig']) get(id).disabled = !canRig();
+  for (const item of [get('rig-yaw'), get('rig-pitch'), get('send-rig'), ...rigButtons]) item.disabled = !canRig();
   get('source').disabled = value || [...get('source').options].every(option => option.disabled || option.selected);
   get('sim-layout').hidden = source() !== 'sim' || !ready;
   layoutConsole();
   get('sim-source-note').hidden = source() === 'sim' || !ready;
 }
-async function change(action, options = {}) {
+async function change(action, options = {}, status = get('rig-status')) {
   if (busy || !ready || source() !== 'sim') return;
-  drive.clear(); rigKeys.clear(); setBusy(true);
+  clearControls(); setBusy(true);
   let failure;
   try {
     await polling;
     await post('session', { action, ...options }); await sync(sim);
   } catch (error) { failure = error; }
-  finally { setBusy(false); display(); if (failure) get(action.startsWith('rig') ? 'rig-status' : 'settings-status').textContent = `操作失败：${failure.message}`; }
+  finally { setBusy(false); display(); if (failure) status.textContent = `操作失败：${failure.message}`; }
   return !failure;
 }
 
 get('source').onchange = async () => {
-  drive.clear(); rigKeys.clear(); selected = null;
+  clearControls(); selected = null;
   floating = false; clearHover(); get('view-window').value = source() === 'live' ? liveWindow : simWindow;
   lastCommand = '0,0,0'; lastRig = '0,0';
   reflectSource(source()); setBusy(true);
@@ -293,8 +309,10 @@ get('timeline').onkeydown = (event) => {
   const index = frames.findIndex(frame => frame.id >= current);
   if (index >= 0) seek(frames[Math.max(0, Math.min(frames.length - 1, index + directions[event.key]))].id);
 };
-const changeMode = () => change('mode', { mode: get('mode').checked ? 'auto' : 'manual', translate: get('translate').checked, rotate: get('rotate').checked });
-for (const id of ['mode', 'translate', 'rotate']) get(id).onchange = changeMode;
+const changeMode = mode => change('mode', {mode, translate: get('translate').checked, rotate: get('rotate').checked});
+for (const button of modeButtons) button.onclick = () => { if (sim.mode !== button.dataset.mode) changeMode(button.dataset.mode); };
+for (const id of ['translate', 'rotate']) get(id).onchange = () => changeMode(sim.mode);
+get('team-color').onchange = () => change('patch-settings', {values: {team_color: get('team-color').value}});
 
 const arena = get('arena');
 arena.onpointerdown = (event) => { if (event.isPrimary && event.button === 0) { arena.setPointerCapture(event.pointerId); pointer = [event.clientX, event.clientY]; } };
@@ -309,49 +327,37 @@ arena.addEventListener('wheel', (event) => { event.preventDefault(); view.zoom =
 get('orbit-focus').onclick = () => { view.follow = !view.follow; view.zoom = 1; get('orbit-focus').setAttribute('aria-pressed', String(view.follow)); displayArena(); };
 get('orbit-reset').onclick = () => { Object.assign(view, HOME); get('orbit-focus').setAttribute('aria-pressed', 'true'); displayArena(); };
 const observer = new ResizeObserver(display);
-for (const id of ['arena', 'model', 'chart', 'rig-chart', 'pitch-chart']) observer.observe(get(id));
+for (const id of ['arena', 'model', 'chart', 'rig-chart']) observer.observe(get(id));
 
 function showOrigin(id, profile) {
   get(id).textContent = `配置来源：${profile.origin} · 保存位置：${profile.path}`;
 }
-async function apply(restore = false, save = false) {
-  if (busy || source() !== 'sim') return;
-  const invalid = form.querySelector('input[name]:invalid');
-  if (invalid && !restore) {
-    invalid.parentElement.hidden = false;
-    if (invalid.closest('details')) invalid.closest('details').open = true;
-    invalid.reportValidity(); return;
-  }
-  const values = restore ? defaults : readSettings(form);
-  rigKeys.clear(); drive.clear(); setBusy(true);
-  try {
-    await polling;
-    if (save) showOrigin('sim-origin', await post('profile/sim', values));
-    else await post('session', { action: 'settings', values });
-    await sync(sim);
-    if (restore) setSettings(form, sim.settings);
-    get('settings-status').textContent = restore ? '已恢复默认值' : save ? '已应用并保存' : '已应用到当前会话';
-  } catch (error) { get('settings-status').textContent = `失败：${error.message}`; }
-  finally { setBusy(false); display(); }
+for (const group of configForms) {
+  const status = group.querySelector('output[role=status]');
+  group.oninput = event => { if (event.target.name) status.textContent = '参数待应用'; };
+  group.onsubmit = async event => {
+    event.preventDefault();
+    const invalid = group.querySelector('[name]:invalid');
+    if (invalid) {
+      const details = invalid.closest('details'); if (details) details.open = true;
+      invalid.reportValidity(); return;
+    }
+    if (await change('patch-settings', {values: readSettings(group)}, status)) status.textContent = '已应用到当前会话';
+  };
 }
-form.onsubmit = event => { event.preventDefault(); apply(); };
-form.oninput = event => {
-  if (['rig-follow', 'rotate', 'translate'].includes(event.target.id)) return;
-  get('settings-status').textContent = '参数待应用';
+form.addEventListener('input', () => {
   const {camera_width_px: width, camera_height_px: height, camera_hfov_deg: hfov} = form.elements;
   if (width && [width, height, hfov].every(input => input.validity.valid)) {
     get('camera-vfov').textContent = `对应垂直视场角 ${degrees(2 * Math.atan(height.valueAsNumber / width.valueAsNumber * Math.tan(radians(hfov.valueAsNumber) / 2))).toFixed(1)}°`;
   }
-};
-get('defaults').onclick = () => apply(true);
-get('save-profile').onclick = () => apply(false, true);
-get('quick-apply').onclick = async () => {
-  const values = {...sim.settings};
-  for (const input of get('quick-fields').querySelectorAll('input')) {
-    if (!input.reportValidity()) return;
-    values[input.dataset.mirror] = input.valueAsNumber;
+});
+get('defaults').onclick = async () => {
+  if (await change('settings', {values: defaults}, get('settings-status'))) {
+    for (const group of configForms) {
+      setSettings(group, sim.settings); group.querySelector('output[role=status]').textContent = '';
+    }
+    get('settings-status').textContent = '已恢复默认值';
   }
-  get('quick-status').textContent = await change('settings', {values}) ? '已应用手动参数' : '应用失败';
 };
 get('live-window').onchange = event => {
   get('view-window').value = liveWindow = event.target.value; display();
@@ -372,12 +378,12 @@ for (const id of ['rig-yaw', 'rig-pitch']) get(id).onkeydown = event => {
 async function prepareSim() {
   const settings = await request('settings');
   defaults = settings.defaults;
-  showOrigin('sim-origin', settings);
-  setupSettings(form, settings, settings.current);
+  get('sim-origin').textContent = `默认值：${settings.origin}`;
+  setupSettings(settings);
   setSettings(form, settings.current);
   get('settings-status').textContent = '';
-  ready = true;
   await sync(sim);
+  ready = true;
 }
 try {
   const sources = await request('sources');

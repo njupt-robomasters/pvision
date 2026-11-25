@@ -35,17 +35,15 @@ def finite_number(value):
 
 
 def validate(parameters):
-    if not isinstance(parameters, dict) or parameters.keys() != FIELDS.keys() | {"team_color", "imu_noise_enabled"}:
+    if not isinstance(parameters, dict) or parameters.keys() != FIELDS.keys() | {"team_color"}:
         raise ValueError("仿真参数字段有误")
-    if type(parameters['imu_noise_enabled']) is not bool:
-        raise ValueError('姿态噪声开关须为布尔值')
     for name, (minimum, maximum) in FIELDS.items():
         value = parameters[name]
         if not finite_number(value) or (minimum is not None and value < minimum) or (maximum is not None and value > maximum):
             raise ValueError(f"{name} 超出允许范围")
     if parameters['team_color'] not in ('red', 'blue'):
         raise ValueError('仿真车颜色须为红或蓝')
-    integer_fields = ('source_hz', 'camera_width_px', 'camera_height_px')
+    integer_fields = ('camera_width_px', 'camera_height_px')
     for name in integer_fields:
         if int(parameters[name]) != parameters[name]:
             raise ValueError(f'{name} 须为整数')
@@ -80,6 +78,9 @@ def drive_command(command):
             return command
     if action == "settings" and command.keys() == {"action", "values"}:
         return {"action": action, "values": validate(command["values"])}
+    if action == 'patch-settings' and command.keys() == {'action', 'values'}:
+        if isinstance(command['values'], dict) and command['values']:
+            return command
     if action == 'rig' and command.keys() == {'action', 'yaw_rad', 'pitch_rad'}:
         if all(finite_number(command[key]) and abs(command[key]) <= limit for key, limit in
                [('yaw_rad', math.pi), ('pitch_rad', math.pi / 2)]):

@@ -93,7 +93,7 @@ class ObservationSettingsTest(unittest.TestCase):
     def test_rule_template_limits(self):
         for changes in ({'body_length_m': .801}, {'offset_x_m': .051}, {'edge_x_m': 0},
                         {'edge_y_m': .401}, {'edge_y_m': .39, 'edge_x_m': .28}, {'radius_y_m': .3},
-                        {'source_hz': 0}, {'source_hz': 20.5}, {'team_color': 'green'},
+                        {'source_hz': 0}, {'imu_sigma_rad': -0.1}, {'team_color': 'green'},
                         {'body_width_m': .801}, {'mount_state': 'folded'}, {'camera_width_px': 640.5},
                         {'camera_height_px': 100}, {'camera_hfov_deg': 180}, {'rig_manual_deg_s': 0}):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
@@ -121,7 +121,8 @@ class ObservationSettingsTest(unittest.TestCase):
         self.assertFalse(world.observe(self.defaults, camera=camera_model(self.defaults, (math.pi, 0)))[1])
 
     def test_high_frequency_pause_and_reset(self):
-        self.assertEqual(self.defaults['source_hz'], 120)
+        self.assertEqual(self.defaults['source_hz'], 249.1)
+        self.assertEqual(validate({**self.defaults, 'source_hz': 20.5})['source_hz'], 20.5)
         sim = Simulation(FlatWorld(), validate({**self.defaults, 'source_hz': 1_000_000}))
         try:
             sim.update(dict(action='start'))

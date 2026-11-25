@@ -7,10 +7,12 @@ function feedback(rig, axis) {
     : Math.asin(Math.max(-1, Math.min(1, 2 * (scalar * pitch - yaw * roll))));
 }
 
-export function rigChannels(axis) {
-  return [['setpoint', '设定值', '#985113', rig => rig?.setpoint_rad?.[axis]],
-    ['feedback', '实际反馈', '#1766a1', rig => feedback(rig, axis)]].map(([key, label, color, read]) => ({
-    key, label, color, unit: '°', digits: 2, initial: true, missing: '无数据',
+export const rigChannels = [['yaw', '偏航', '#985113', '#1766a1'], ['pitch', '俯仰', '#8240a0', '#13755b']]
+  .flatMap(([axis, name, targetColor, feedbackColor], index) => [
+    ['feedback', '反馈', feedbackColor, rig => feedback(rig, index)],
+    ['setpoint', '设定', targetColor, rig => rig?.setpoint_rad?.[index]],
+  ].map(([channel, label, color, read]) => ({
+    key: `${axis}_${channel}`, label: `${name}${label}`, color, dash: channel === 'setpoint' ? [5, 3] : [],
+    unit: '°', digits: 2, initial: true, missing: '无数据',
     read(frame) { const angle = read(frame?.rig); if (Number.isFinite(angle)) return angle * 180 / Math.PI; },
-  }));
-}
+  })));

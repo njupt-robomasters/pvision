@@ -6,6 +6,7 @@ import threading
 import time
 from collections import deque
 
+from observation import validate
 from sim.world import camera_model, measurement_from_detections
 from sim.rig import VirtualRig
 
@@ -202,9 +203,10 @@ class Simulation:
                     self.next_step = time.monotonic() + self.dt
                 self.rig_axes = command['axes']
                 self.rig_expires = time.monotonic() + LEASE
-            elif action == "settings":
-                frequency_changed = self.settings['source_hz'] != command['values']['source_hz']
-                self.settings = command["values"]
+            elif action in ('settings', 'patch-settings'):
+                values = command['values'] if action == 'settings' else validate({**self.settings, **command['values']})
+                frequency_changed = self.settings['source_hz'] != values['source_hz']
+                self.settings = values
                 if frequency_changed and self.running:
                     self.next_step = time.monotonic() + self.dt
                 self.capture_paused()

@@ -55,7 +55,7 @@ class VirtualRig:
             self.active = target
         self.advance(timestamp, limit)
         yaw, pitch = self.state[:2]
-        sigma = settings['imu_sigma_rad'] if settings['imu_noise_enabled'] else 0
+        sigma = settings['imu_sigma_rad']
         measured = [angle + self.random.gauss(0, sigma) if sigma else angle for angle in (yaw, pitch)]
         return {'reference_rad': self.reference, 'pose_rad': [yaw, pitch],
                 'imu': {'timestamp_s': timestamp, 'q_wxyz': quaternion(*measured)}}

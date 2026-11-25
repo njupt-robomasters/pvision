@@ -78,7 +78,8 @@ class RigTest(unittest.TestCase):
         for item in (rig, clean):
             item.command(.2, -.3, 0)
         for timestamp in (.01, .05, .5, 1.3):
-            sample = rig.sample(timestamp, {**defaults, 'imu_noise_enabled': True})
+            self.assertEqual(defaults['imu_sigma_rad'], 0)
+            sample = rig.sample(timestamp, {**defaults, 'imu_sigma_rad': .01})
             noiseless = clean.sample(timestamp, defaults)
             self.assertEqual(sample['pose_rad'], noiseless['pose_rad'])
             self.assertEqual(sample['imu']['timestamp_s'], timestamp)
@@ -110,33 +111,41 @@ class RigTest(unittest.TestCase):
             self.assertEqual(query('settings')['current'], values)
             self.assertEqual([frame['camera']['width'] for frame in query('session')['frames']],
                              [defaults['camera_width_px'], 960])
-            for endpoint, payload, expected in [('sim-config', values, 404), ('session', {'action': 'reload-settings'}, 400)]:
+            for endpoint, payload, expected in [('profile/sim', values, 404), ('session', {'action': 'reload-settings'}, 400)]:
                 with self.assertRaises(HTTPError) as error:
                     query(endpoint, payload)
                 self.assertEqual(error.exception.code, expected)
         with service(*args) as query:
             self.assertEqual(query('settings')['current'], defaults)
-            self.assertEqual(Path(query('settings')['path']).parent, Path(directory))
+            self.assertNotIn('path', query('settings'))
+            self.assertEqual(list(Path(directory).iterdir()), [])
             frame = query('session')['frames'][0]
             self.assertEqual(frame['camera']['width'], defaults['camera_width_px'])
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
             udp.bind(('127.0.0.1', 0)); port = udp.getsockname()[1]
         combined = [*args, '--telemetry-port', str(port)]
-        legacy = Path(directory) / 'observation_sim.local.yaml'
-        legacy.write_text('camera_width_px: 640\nmanual_rad_s: 4.0\n', encoding='utf-8')
+        old_files = [Path(directory) / name for name in ('observation_sim.local.yaml', 'observation_workbench.local.yaml')]
+        old_contents = 'camera_width_px: 640\nmanual_rad_s: 4.0\n'
+        for path in old_files:
+            path.write_text(old_contents, encoding='utf-8')
         with service(*combined) as query:
-            self.assertEqual(query('settings')['current']['camera_width_px'], 640)
-            self.assertEqual(query('settings')['current']['manual_turn_rad_s'], 4)
-            self.assertEqual(query('settings')['origin'], str(legacy))
-            self.assertEqual(query('profile/sim', values)['saved'], values)
+            self.assertEqual(query('settings')['current'], defaults)
+            self.assertEqual(query('settings')['origin'], str(ROOT / 'configs' / 'observation_sim.yaml'))
+            query('session', {'action': 'patch-settings', 'values': {'source_hz': 120.5}})
+            query('session', {'action': 'patch-settings', 'values': {'team_color': 'blue'}})
+            with self.assertRaises(HTTPError) as invalid:
+                query('session', {'action': 'patch-settings', 'values': {'imu_sigma_rad': -1}})
+            self.assertEqual(invalid.exception.code, 400)
+            self.assertEqual(query('settings')['current'], {**defaults, 'source_hz': 120.5, 'team_color': 'blue'})
             self.assertEqual(query('profile/live', {'window_s': 5})['saved'], {'window_s': 5})
             with self.assertRaises(HTTPError) as invalid:
                 query('profile/live', values)
             self.assertEqual(invalid.exception.code, 400)
         with service(*combined) as query:
-            self.assertEqual(query('settings')['current'], values)
+            self.assertEqual(query('settings')['current'], defaults)
             self.assertEqual(query('profile/live')['saved'], {'window_s': 5})
-            self.assertNotEqual(query('settings')['path'], query('profile/live')['path'])
+            for path in old_files:
+                self.assertEqual(path.read_text(encoding='utf-8'), old_contents)
         with service('--telemetry-only', *combined) as query:
             self.assertFalse(query('sources')['simulation'])
             with self.assertRaises(HTTPError) as error:

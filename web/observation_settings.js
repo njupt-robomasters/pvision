@@ -1,9 +1,8 @@
 const groups = {
   speeds: { manual_m_s: '最大平移速度 (m/s)', manual_rad_s: '最大车体角速度 (rad/s)', manual_turn_rad_s: 'Q/E 请求转速 (rad/s)' },
   'auto-speeds': { travel_m_s: '往复速度 (m/s)', travel_m: '单侧行程 (m)', spin_rad_s: '自动自旋 (rad/s)' },
-  'source-fields': { source_hz: '数据频率 (Hz)', corner_noise_px: '检测角点噪声 σ (px)' },
-  'camera-fields': { camera_width_px: '输出宽度 (px)', camera_height_px: '输出高度 (px)', camera_hfov_deg: '水平视场角 (°)' },
-  'rig-fields': { rig_manual_deg_s: '键盘转速 (°/s)', rig_accel_rad_s2: '最大角加速度 (rad/s²)', rig_delay_s: '响应延迟 (s)', imu_sigma_rad: '输出姿态噪声 σ (rad)' },
+  'camera-fields': { camera_width_px: '输出宽度 (px)', camera_height_px: '输出高度 (px)', camera_hfov_deg: '水平视场角 (°)', source_hz: '采样帧率 (fps)', corner_noise_px: '角点噪声 σ (px，0 关闭)' },
+  'rig-fields': { rig_manual_deg_s: '手动转速 (°/s)', rig_accel_rad_s2: '最大角加速度 (rad/s²)', rig_delay_s: '响应延迟 (s)', imu_sigma_rad: '姿态噪声 σ (rad，0 关闭)' },
   'mount-fields': { body_length_m: '车体总长 (m)', body_width_m: '车体总宽 (m)', radius_x_m: '前后板半径 (m)', radius_y_m: '左右板半径 (m)', offset_y_m: '前后板向左偏移 (m)', offset_x_m: '左右板向前偏移 (m)', edge_x_m: '前后板下边缘高度 (m)', edge_y_m: '左右板下边缘高度 (m)' },
 };
 
@@ -25,43 +24,30 @@ function speedSteps(input) {
 }
 
 export function readSettings(form) {
-  return {...Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, form.elements[name].type === 'number' ? Number(value) : value])), imu_noise_enabled: form.elements.imu_noise_enabled.checked};
+  return Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, Number(value)]));
 }
 
 export function setSettings(form, values) {
-  for (const [name, value] of Object.entries(values)) {
-    if (typeof value === 'boolean') form.elements[name].checked = value;
-    else form.elements[name].value = value;
-  }
+  for (const input of form.querySelectorAll('[name]')) input.value = values[input.name];
   form.dispatchEvent(new Event('input'));
-  for (const input of document.querySelectorAll('[data-mirror]')) input.value = form.elements[input.dataset.mirror].value;
 }
 
-export function setupSettings(form, {fields, defaults}, current) {
-  form.elements.team_color.value = current.team_color;
-  form.elements.imu_noise_enabled.checked = current.imu_noise_enabled;
+export function setupSettings({fields, defaults, current}) {
   for (const [group, labels] of Object.entries(groups)) {
     for (const [name, text] of Object.entries(labels)) {
       const [minimum, maximum] = fields[name];
       const label = document.createElement('label'); label.textContent = `${text} · 默认 ${defaults[name]}`;
       const input = document.createElement('input');
-      Object.assign(input, { name, type: 'number', value: current[name], step: name === 'source_hz' || name.endsWith('_px') && group === 'camera-fields' ? '1' : 'any', required: true });
+      Object.assign(input, { name, type: 'number', value: current[name], step: ['camera_width_px', 'camera_height_px'].includes(name) ? '1' : 'any', required: true });
       if (minimum !== null) input.min = minimum;
       if (maximum !== null) input.max = maximum;
       if (['speeds', 'auto-speeds'].includes(group) && name !== 'travel_m') speedSteps(input);
       label.append(input); document.getElementById(group).append(label);
-      if (group === 'speeds') {
-        const twin = label.cloneNode(true), mirror = twin.querySelector('input');
-        mirror.removeAttribute('name'); mirror.dataset.mirror = name;
-        speedSteps(mirror);
-        input.addEventListener('input', () => { mirror.value = input.value; });
-        mirror.addEventListener('input', () => { input.value = mirror.value; input.dispatchEvent(new Event('input', {bubbles: true})); });
-        document.getElementById('quick-fields').append(twin);
-      }
     }
   }
   const canvas = document.getElementById('mount-plan');
   if (!canvas) return;
+  const form = document.getElementById('mount');
   const draw = () => {
     if (!canvas.clientWidth) return;
     const values = readSettings(form);
@@ -74,7 +60,8 @@ export function setupSettings(form, {fields, defaults}, current) {
     ctx.fillRect(x - width / 2, y - length / 2, width, length);
     ctx.strokeRect(x - width / 2, y - length / 2, width, length);
     ctx.beginPath(); ctx.moveTo(x - 7, y); ctx.lineTo(x + 7, y); ctx.moveTo(x, y - 7); ctx.lineTo(x, y + 7); ctx.stroke();
-    ctx.fillStyle = values.team_color === 'blue' ? '#246bc1' : '#b93940';
+    const color = document.getElementById('team-color').value === 'blue' ? '#246bc1' : '#b93940';
+    ctx.fillStyle = color;
     for (const sign of [-1, 1]) {
       ctx.fillRect(x - values.offset_y_m * scale - 9, y + sign * values.radius_x_m * scale - 2, 18, 4);
       ctx.fillRect(x + sign * values.radius_y_m * scale - 2, y - values.offset_x_m * scale - 9, 4, 18);
@@ -87,11 +74,12 @@ export function setupSettings(form, {fields, defaults}, current) {
     for (const [column, height, title] of [[241, values.edge_x_m, '前后板'], [305, values.edge_y_m, '左右板']]) {
       const row = ground - scale * height;
       ctx.fillStyle = '#c6d7cf'; ctx.fillRect(column - 2, row, 4, ground - row);
-      ctx.fillStyle = values.team_color === 'blue' ? '#246bc1' : '#b93940'; ctx.fillRect(column - 10, row - 2, 20, 3);
+      ctx.fillStyle = color; ctx.fillRect(column - 10, row - 2, 20, 3);
       ctx.fillStyle = '#38564b'; ctx.fillText(`${Math.round(height * 1000)} mm`, column - 20, row - 8); ctx.fillText(title, column - 17, 151);
     }
   };
   form.addEventListener('input', draw);
+  document.getElementById('team-color').addEventListener('input', draw);
   document.getElementById('installation').addEventListener('toggle', draw);
   new ResizeObserver(draw).observe(canvas);
 }

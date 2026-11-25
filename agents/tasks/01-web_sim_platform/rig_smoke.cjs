@@ -72,7 +72,7 @@ async function run() {
       await page.fill('[name="camera_height_px"]', String(height));
       await page.fill('[name="camera_hfov_deg"]', String(hfov));
       await page.click('#apply');
-      await page.getByText('已应用到当前会话', {exact: true}).waitFor();
+      await page.locator('#settings-status').filter({hasText: '已应用到当前会话'}).waitFor();
       assert.deepEqual(await camera.evaluate(canvas => [canvas.width, canvas.height]), [width, height]);
       const bounds = await camera.boundingBox();
       assert.ok(Math.abs(bounds.width / bounds.height - width / height) < .01);
@@ -85,7 +85,8 @@ async function run() {
     assert.notEqual(await image(), wide);
     await applyCamera(640, 480, 90);
     await page.fill('[name="rig_manual_deg_s"]', '45'); await page.click('#apply');
-    await page.getByText('已应用到当前会话', {exact: true}).waitFor();
+    await page.locator('#settings-status').filter({hasText: '已应用到当前会话'}).waitFor();
+    assert.match(await page.textContent('#rig-speed'), /45 °\/s/);
     await page.keyboard.down('ArrowRight');
     await waitForRig(frame => frame.rig.pose_rad[0] < manual.rig.pose_rad[0] - .12);
     await page.keyboard.up('ArrowRight');
@@ -101,6 +102,12 @@ async function run() {
     await delay(180);
     assert.equal((await latest()).id, blurred.id);
     await page.keyboard.up('ArrowUp');
+    const left = page.locator('[data-rig-key="ArrowLeft"]');
+    await left.hover(); await page.mouse.down();
+    await waitForRig(frame => frame.rig.pose_rad[0] > blurred.rig.pose_rad[0] + .09);
+    await page.mouse.up(); await delay(160);
+    const afterPress = await latest(); await delay(180);
+    assert.equal((await latest()).id, afterPress.id);
     await page.click('#dock-sim');
     const floating = page.locator('#quick-console.floating');
     await floating.waitFor();
@@ -111,6 +118,10 @@ async function run() {
     assert.ok((await floating.boundingBox()).x < boxBefore.x);
     await page.click('#tab-aim');
     assert.equal(await floating.isVisible(), true);
+    assert.equal(await page.isVisible('#settings'), false);
+    assert.deepEqual(await page.locator('#settings summary').allTextContents(), ['相机', '云台']);
+    await page.selectOption('#team-color', 'blue');
+    await waitForRig(frame => frame.team_color === 'blue');
     assert.equal(await page.locator('input[type=range]').count(), 1);
     await page.click('#start');
     await waitForRig(frame => frame.time > blurred.time + .4);
@@ -125,11 +136,13 @@ async function run() {
     await page.click('#metric [data-key="vx_m_s"]');
     await page.click('#metric [data-key="spin_rad_s"]');
     assert.equal(await page.locator('#metric-value span').count(), 3);
-    assert.equal(await page.locator('#rig-traces button, #pitch-traces button').count(), 4);
-    assert.match(await page.textContent('#rig-readings'), /设定值 27\.00°实际反馈 27\.00°/);
-    assert.match(await page.textContent('#pitch-readings'), /设定值 6\.00°实际反馈 6\.00°/);
-    await page.click('#pitch-traces [data-key="feedback"]');
-    assert.doesNotMatch(await page.textContent('#pitch-readings'), /实际反馈/);
+    assert.equal(await page.locator('.response-card canvas').count(), 1);
+    assert.equal(await page.locator('#rig-traces button').count(), 4);
+    for (const value of ['偏航设定 27.00°', '偏航反馈 27.00°', '俯仰设定 6.00°', '俯仰反馈 6.00°']) {
+      assert.ok((await page.textContent('#rig-readings')).includes(value));
+    }
+    await page.click('#rig-traces [data-key="pitch_feedback"]');
+    assert.doesNotMatch(await page.textContent('#rig-readings'), /俯仰反馈/);
     const chart = page.locator('#chart');
     await chart.hover({position: {x: 180, y: 45}});
     assert.match(await readClock('#metric-time'), /悬停/);
@@ -166,7 +179,7 @@ async function run() {
     await page.fill('[name="camera_width_px"]', '10');
     await page.click('#defaults'); await page.getByText('已恢复默认值', {exact: true}).waitFor();
     assert.equal(Number(await page.inputValue('[name="camera_width_px"]')), (await state()).camera.width);
-    assert.equal(await page.locator('#save, #reload, #rig-timeline, #tab-settings, #aim-tabs').count(), 0);
+    assert.equal(await page.locator('#save-profile, #source-settings, #aim #settings, [name="imu_noise_enabled"]').count(), 0);
     const writes = [];
     page.on('request', request => { if (request.method() !== 'GET') writes.push(request.url()); });
     await page.selectOption('#source', 'live');

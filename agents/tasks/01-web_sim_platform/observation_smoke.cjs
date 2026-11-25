@@ -33,7 +33,7 @@ async function waitForFrame(predicate) {
 async function run() {
   assert.equal((await fetch(new URL("/scene.json", base))).status, 404);
   const { defaults } = await (await api("settings")).json();
-  assert.equal(defaults.source_hz, 120);
+  assert.equal(defaults.source_hz, 249.1);
   const values = (await session()).settings;
   try {
     assert.equal((await post("session", { action: "drive", axes: [2, 0, 0] })).status, 400);
@@ -106,6 +106,7 @@ async function run() {
       assert.equal(await page.isVisible('#simulator'), false);
       const showSim = () => page.click('#tab-sim');
       const showOverview = () => page.click('#tab-aim');
+      assert.equal(await page.locator('#aim form').count(), 0);
       await showSim();
       await page.click("#reset");
       await showOverview();
@@ -132,12 +133,13 @@ async function run() {
       await page.mouse.up();
       await page.locator("#motion").filter({ hasText: /0\.00 m\/s · 0\.0/ }).waitFor();
       const speed = page.locator('[name="manual_m_s"]');
-      await page.click('#speed-settings summary');
-      await page.click('#quick-speeds summary');
-      await page.fill('[data-mirror="manual_rad_s"]', '4');
-      assert.equal(await page.inputValue('[name="manual_rad_s"]'), '4');
-      await page.click('#quick-apply');
-      await page.getByText('已应用手动参数').waitFor();
+      const applyGroup = async id => {
+        await page.click(`#${id} [type="submit"]`);
+        await page.locator(`#${id} output[role="status"]`).filter({hasText: '已应用到当前会话'}).waitFor();
+      };
+      assert.equal(await page.locator('#settings [name="manual_m_s"], [data-mirror]').count(), 0);
+      await page.fill('[name="manual_rad_s"]', '4');
+      await applyGroup('manual');
       assert.equal((await session()).settings.manual_rad_s, 4);
       await speed.press('ArrowUp'); assert.equal(await speed.inputValue(), '2.1');
       await speed.press('ArrowDown'); assert.equal(await speed.inputValue(), '2');
@@ -145,14 +147,14 @@ async function run() {
       await page.waitForFunction(() => document.querySelector('[name="manual_m_s"]').value === '2.1');
       assert.equal(await speed.getAttribute('max'), null);
       await speed.fill('0.75');
-      assert.equal(await page.inputValue('[data-mirror="manual_m_s"]'), '0.75');
-      await page.click('#apply');
-      await page.getByText('已应用到当前会话', {exact: true}).waitFor();
+      await applyGroup('manual');
       await page.keyboard.down('KeyW');
       await page.locator('#motion').filter({ hasText: /0\.75 m\/s/ }).waitFor();
       await page.keyboard.up('KeyW');
-      await page.click('#auto-settings summary');
-      await page.locator('#mode').check();
+      await speed.fill('1.25');
+      await page.click('[data-mode="auto"]');
+      await page.locator('[data-mode="auto"][aria-pressed="true"]').waitFor();
+      assert.equal(await page.isVisible('#manual'), false);
       await page.locator("#motion").filter({ hasText: /3\.00 rad\/s/ }).waitFor();
       await page.locator("#translate").uncheck();
       await page.locator("#motion").filter({ hasText: /0\.00 m\/s · 3\.00/ }).waitFor();
@@ -161,14 +163,15 @@ async function run() {
       await waitForFrame((frame) => frame.metrics.speed_m_s > .1 && frame.metrics.spin_rad_s === 0);
       await page.locator('[name="travel_m_s"]').fill('0.8');
       await page.locator('[name="travel_m"]').fill('0.25');
-      await page.click('#apply');
+      await applyGroup('auto');
+      assert.equal((await session()).settings.manual_m_s, .75);
       await page.locator('#motion').filter({hasText: /0\.80 m\/s/}).waitFor();
       await showOverview();
       const beginId = (await session()).frames.at(-1).id;
-      await waitForFrame(frame => frame.id >= beginId + 160);
+      await waitForFrame(frame => frame.id >= beginId + 340);
       const movement = (await session()).frames.filter(frame => frame.id > beginId);
       const steps = movement.slice(1).map((frame, index) => frame.truth[1] - movement[index].truth[1]);
-      assert.ok(steps.some(step => step > .005) && steps.some(step => step < -.005));
+      assert.ok(steps.some(step => step > 0) && steps.some(step => step < 0));
       assert.ok(movement.every(frame => frame.truth[0] === movement[0].truth[0]));
       await page.locator("#timeline").fill("0");
       await page.getByText("回看中 · 仿真仍在运行").waitFor();
@@ -200,17 +203,16 @@ async function run() {
       assert.equal(await image("#arena"), arenaBefore, '场地视角复位后恢复相同的暂停画面');
       await page.click('#start'); await showOverview();
       await page.click("#return-live");
-      await page.getByText("实时仿真 · 120 Hz").waitFor();
+      await page.getByText(`实时仿真 · ${defaults.source_hz} Hz`).waitFor();
       await page.locator("#chart").click({ position: { x: 10, y: 50 } }); await showOverview();
       await page.getByText("回看中 · 仿真仍在运行").waitFor();
       assert.match(await page.locator("#time").textContent(), /^0\.00 \/ /);
       await page.click("#return-live");
 
       await showSim();
-      await page.click('#source-settings summary');
+      await page.click('#camera-settings summary');
       assert.equal(await page.locator('[name="dropout_start_s"], [name="dropout_s"], [name="heading_noise_rad"]').count(), 0);
       await page.locator('[name="corner_noise_px"]').fill('2.5');
-      await page.locator('[name="team_color"]').selectOption('blue');
       const rate = page.locator('[name="source_hz"]');
       assert.equal(await rate.getAttribute('max'), null);
       await rate.fill('240');
@@ -225,11 +227,14 @@ async function run() {
       const beforeHeight = await image('#mount-plan');
       await page.locator('[name="edge_y_m"]').fill('0.39');
       assert.notEqual(await image('#mount-plan'), beforeHeight);
-      await page.click('#apply');
-      await page.locator('#settings-status').filter({hasText: 'S124'}).waitFor();
+      await page.click('#mount [type="submit"]');
+      await page.locator('#mount output').filter({hasText: 'S124'}).waitFor();
       await page.locator('[name="edge_y_m"]').fill('0.30');
-      await page.click("#apply");
-      await page.getByText('已应用到当前会话', {exact: true}).waitFor();
+      await applyGroup('mount');
+      assert.equal((await session()).settings.corner_noise_px, 0);
+      await applyGroup('settings');
+      await page.selectOption('#team-color', 'blue');
+      await waitForFrame(frame => frame.team_color === 'blue');
       await showOverview();
       await page.locator('#model-color').filter({hasText: '蓝方'}).waitFor();
       const changed = (await session()).frames;
@@ -244,7 +249,7 @@ async function run() {
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }, changed.filter(frame => frame.team_color === 'red').at(-1).time);
       await page.locator('#model-color').filter({hasText: '红方'}).waitFor();
-      assert.match(await page.locator('#telemetry').textContent(), /120 Hz/);
+      assert.match(await page.locator('#telemetry').textContent(), /240 Hz/);
       await page.locator('#timeline').press('ArrowRight');
       await page.locator('#model-color').filter({hasText: '蓝方'}).waitFor();
       assert.match(await page.locator('#telemetry').textContent(), /240 Hz/);
@@ -288,8 +293,8 @@ async function run() {
       sendTelemetry({armor_num: 2, is_detect: true, cmd_yaw_deg: 10, cmd_pitch_deg: -3, imu_yaw: 7,
         prediction: {y_m: -0.375, vx_m_s: -3, vy_m_s: 4, spin_rad_s: -1.2}, x: 1, y: 0, z: .3, a: 90, r: .25, l: .04, h: .03});
       await page.locator('#metric-value').filter({hasText: /-1\.200 rad\/s/}).waitFor();
-      assert.match(await page.textContent('#rig-readings'), /设定值 10\.00°实际反馈 7\.00°/);
-      assert.match(await page.textContent('#pitch-readings'), /设定值 -3\.00°实际反馈 无数据/);
+      const readings = await page.textContent('#rig-readings');
+      for (const value of ['偏航设定 10.00°', '偏航反馈 7.00°', '俯仰设定 -3.00°', '俯仰反馈 无数据']) assert.ok(readings.includes(value));
       await showOverview();
       assert.equal(await page.locator('#heading').textContent(), '1.571');
       await page.click('#metric [data-key="planar_m_s"]');

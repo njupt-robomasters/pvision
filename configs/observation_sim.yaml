@@ -4,7 +4,7 @@ manual_turn_rad_s: 3.0  # Q/E 或旋转按钮请求的车体转速，rad/s，受
 travel_m_s: 2.0  # 自动往复平移速度，m/s，沿场地 Y 轴
 travel_m: 1.4  # 合成机器人自动横向摆幅，m，沿场地 Y 轴
 spin_rad_s: 3.0  # 自动自旋角速度，rad/s，逆时针为正
-source_hz: 120  # 仿真目标采样频率，Hz，正整数
+source_hz: 249.1  # 相机采样帧率，fps；MV-CS016-10UC 在 1440×1080、Bayer RG 8 下的标称最高值
 team_color: red  # 仿真车阵营灯色，red 或 blue
 body_length_m: 0.60  # 含保险杠的整车长度，m
 body_width_m: 0.58  # 含保险杠的整车宽度，m
@@ -21,5 +21,4 @@ camera_hfov_deg: 43.23  # 暂用水平视场角，deg；按全幅宽度和 calib
 rig_manual_deg_s: 30.0  # 键盘手动角速度，deg/s；偏航向左、俯仰向下为正
 rig_accel_rad_s2: 12.0  # 两轴虚拟支架各自的最大角加速度，rad/s²，演示默认值
 rig_delay_s: 0.08  # 手动设定值进入模型前的延迟，s，按仿真时钟计时
-imu_noise_enabled: false  # 是否扰动输出姿态；不修改滤波器噪声参数
-imu_sigma_rad: 0.01  # 开启时每轴独立输出角度噪声标准差，rad，演示值
+imu_sigma_rad: 0.0  # 输出姿态各轴的噪声标准差，rad；0 表示无扰动，不修改滤波器参数

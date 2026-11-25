@@ -5,8 +5,6 @@ from pathlib import Path
 
 import yaml
 
-from observation import DEFAULTS, load_defaults, validate
-
 
 def validate_live(values):
     if not isinstance(values, dict) or values.keys() != {'window_s'}:
@@ -16,32 +14,26 @@ def validate_live(values):
     return dict(values)
 
 
-class Profile:
-    def __init__(self, directory, source):
+class LiveProfile:
+    def __init__(self, directory):
         self.lock = threading.Lock()
-        simulation = source == 'sim'
-        self.defaults = load_defaults() if simulation else {'window_s': 30}
-        self.validate = validate if simulation else validate_live
-        self.path = directory / ('observation_workbench.local.yaml' if simulation else 'observation_live.local.yaml')
-        self.origin = str(DEFAULTS) if simulation else '内置实车观测默认值'
+        self.defaults = {'window_s': 30}
+        self.path = directory / 'observation_live.local.yaml'
+        self.origin = '内置实车观测默认值'
         self.saved = self.defaults.copy()
-        legacy = directory / 'observation_sim.local.yaml'
-        path = legacy if simulation and not self.path.exists() and legacy.exists() else self.path
-        if path.exists():
-            values = yaml.safe_load(path.read_text(encoding='utf-8'))
+        if self.path.exists():
+            values = yaml.safe_load(self.path.read_text(encoding='utf-8'))
             if not isinstance(values, dict):
-                raise ValueError(f'{path} 须为 YAML 映射')
-            if simulation and 'manual_rad_s' in values:
-                values.setdefault('manual_turn_rad_s', values['manual_rad_s'])
-            self.saved = self.validate({**self.defaults, **values})
-            self.origin = str(path)
+                raise ValueError(f'{self.path} 须为 YAML 映射')
+            self.saved = validate_live({**self.defaults, **values})
+            self.origin = str(self.path)
 
     def describe(self):
         with self.lock:
             return dict(defaults=self.defaults, saved=self.saved, origin=self.origin, path=str(self.path))
 
     def save(self, values):
-        checked = self.validate(values)
+        checked = validate_live(values)
         with self.lock:
             with tempfile.NamedTemporaryFile(dir=self.path.parent, prefix=self.path.name + '.', suffix='.tmp',
                                              mode='w', encoding='utf-8', delete=False) as stream:
