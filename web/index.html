@@ -250,7 +250,11 @@
       <section><div class="drive-head"><h3>云台</h3><label><input id="rig-follow" type="checkbox" disabled> 跟随自瞄</label></div>
         <div class="camera-controls"><div class="manual"><div id="rig-pad" class="joystick" role="group" aria-label="云台方向：抬头、低头、左转、右转" aria-disabled="true"><i></i></div><div class="rig-directions"><span>↑ 抬头</span><span>↓ 低头</span><span>← 左转</span><span>→ 右转</span></div></div>
           <div class="fields rig-readback"><label>当前偏航（°，左正）<input id="rig-yaw" data-axis="yaw_rad" type="number" placeholder="—" title="输入偏航角，留空保持" min="-180" max="180" step="any" disabled></label><label>当前俯仰（°，下正）<input id="rig-pitch" data-axis="pitch_rad" type="number" placeholder="—" title="输入俯仰角，留空保持" min="-90" max="90" step="any" disabled></label></div>
-          <div class="fields" id="rig-speed"></div></div></section></div></div>
+          <div class="fields" id="rig-speed"></div>
+          <div class="fields" id="shooter-quick">
+            <label title="上报弹速 · 快捷台覆盖仿真设置页的值">上报弹速 (m/s) <input name="bullet_speed_m_s" type="number" min="0" max="40" step="any" disabled></label>
+            <label title="拨弹频率 · 快捷台覆盖仿真设置页的值">拨弹频率 (发/s) <input name="fire_rate_hz" type="number" min="0.1" max="50" step="any" disabled></label>
+          </div></div></section></div></div>
         <div class="console-foot"><output id="rig-status" role="status"></output>
           <div class="shots-summary" id="shots-summary" hidden>
             <canvas id="shots-canvas" width="180" height="120" aria-label="命中散点（板面坐标）"></canvas>

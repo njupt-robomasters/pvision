@@ -20,7 +20,7 @@ const sim = stores.sim, live = stores.live;
 const painted = new WeakMap();
 const modeButtons = [...document.querySelectorAll('[data-mode]')];
 const configForms = [form];
-const quickGroups = [get('manual'), get('auto'), get('rig-speed')];
+const quickGroups = [get('manual'), get('auto'), get('rig-speed'), get('shooter-quick')];
 const angleInputs = [get('rig-yaw'), get('rig-pitch')];
 let angleWrite = Promise.resolve();
 const selectionModes = {none: '无选板', straight: '直瞄', spin: '旋转', mpc: 'MPC 规划'};
