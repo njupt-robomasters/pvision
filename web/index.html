@@ -99,8 +99,10 @@
     </div>
     <div id="sim-config-dock"><form id="settings" class="card" novalidate><div class="settings-heading"><h2>仿真参数</h2><span class="badge">仅当前会话</span></div><p id="sim-origin" class="config-path"></p>
         <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC：1440 × 1080，Bayer RG 8，全幅最高 249.1 fps；水平 43.23° 暂按全幅和标定焦距 1817.31 px 换算。</p></details>
+        <details id="camera-mount-settings"><summary>相机安装偏移</summary><div id="camera-mount-fields" class="fields"></div><div class="fields"><label class="check-field"><input type="checkbox" name="extrinsic_from_truth" id="extrinsic_from_truth"> 外参取真值（关闭则用配置文件 R/t_camera2gimbal 练习手眼标定）</label></div></details>
         <details id="rig-settings"><summary>云台</summary><div id="rig-fields" class="fields"></div></details>
-        <details id="shooter-settings"><summary>发射机构</summary><div id="shooter-fields" class="fields"></div><p class="field-note">下位机上报弹速进入车端 Aimer；散布和枪管偏差只作用于仿真弹丸，用来练习标定 yaw / pitch 补偿。弹道与 tools/trajectory.cpp 相同，不计空气阻力。</p></details>
+        <details id="shooter-settings"><summary>发射机构</summary><div id="shooter-fields" class="fields"></div><p class="field-note">下位机上报弹速进入车端 Aimer；散布和枪管偏差只作用于仿真弹丸，用来练习标定 yaw / pitch 补偿。</p></details>
+        <details id="bullet-physics-settings"><summary>弹丸物理</summary><div id="bullet-physics-fields" class="fields"></div><p class="field-note">2027 规则：17 mm 弹丸直径 16.8 mm、质量 3.2 g，初速上限 25 m/s。drag_coefficient = 0 时不计空气阻力。</p></details>
         <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用</button><button type="button" id="defaults" title="恢复仿真设置页及快捷台的默认参数" disabled>恢复默认值</button></div>
         <output id="settings-status" role="status"></output>
       </form></div>

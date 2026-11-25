@@ -222,7 +222,7 @@ export function drawCamera(canvas, camera, sample, arena) {
     ctx.strokeStyle = sample.aim.shoot ? '#ff6b5b' : '#f9cf49'; ctx.lineWidth = 2 * unit;
     ctx.beginPath(); ctx.arc(aimPixel[0], aimPixel[1], 9 * unit, 0, Math.PI * 2); ctx.stroke();
   }
-  ctx.fillStyle = '#ffb45c';
+  ctx.fillStyle = '#50e080';
   for (const bullet of sample.shots?.bullets ?? []) {
     const pixel = toPixel(bullet);
     if (pixel) { ctx.beginPath(); ctx.arc(pixel[0], pixel[1], 3.5 * unit, 0, Math.PI * 2); ctx.fill(); }
@@ -269,13 +269,13 @@ export function drawArena(canvas, sample, view, camera, arena) {
     ctx.strokeStyle = sample.aim.shoot ? '#ff6b5b' : '#f9cf49'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(screenX, screenY, 7, 0, Math.PI * 2); ctx.stroke();
   }
-  ctx.fillStyle = '#ffb45c';
+  ctx.fillStyle = '#50e080';
   for (const bullet of sample.shots?.bullets ?? []) {
     const [screenX, screenY] = project(bullet);
     ctx.beginPath(); ctx.arc(screenX, screenY, 3, 0, Math.PI * 2); ctx.fill();
   }
   label(ctx, `${view.follow ? '跟车视角' : '全场视角'}  /  ${maxX - minX} × ${maxY - minY} m`, 18, 68);
-  if (marker) label(ctx, `绿点 · 估计中心${aimPoint ? '  黄圈 · 瞄准点' : ''}${sample.shots?.bullets?.length ? '  橙点 · 弹丸' : ''}`, 18, 377);
+  if (marker) label(ctx, `绿点 · 估计中心${aimPoint ? '  黄圈 · 瞄准点' : ''}${sample.shots?.bullets?.length ? '  绿弹 · 弹丸' : ''}`, 18, 377);
 }
 
 export function drawModel(canvas, model, teamColor, view = [0, 0]) {
