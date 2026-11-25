@@ -122,21 +122,15 @@ source /opt/intel/openvino_2024.4.0/setupvars.sh
 > cmake -S . -B build -DOpenVINO_DIR=/opt/intel/openvino_2024.6.0/runtime/cmake/
 > ```
 
-### 相机 SDK（海康 MVS + 迈德威视 MVSDK，两个都要）
+### 相机 SDK（海康 MVS）
 
-厂商 SDK 未入库（授权限制）。`io/CMakeLists.txt` 无条件链接 `MvCameraControl` 和 `MVSDK`，
-即使只用海康相机，也要提供迈德威视的库。
+海康 MVS SDK 未入库（授权限制）。`io/CMakeLists.txt` 优先使用系统安装的 MVS（默认 `/opt/MVS`，可用 `-DHIKROBOT_SDK_ROOT=` 覆盖），该路径不存在时回退到 `io/hikrobot/include/` + `io/hikrobot/lib/amd64/`。
 
-- **海康**：优先使用系统安装的 MVS（默认 `/opt/MVS`，可用 `-DHIKROBOT_SDK_ROOT=` 覆盖，读 `include/` 和 `lib/64/`）。
-  该路径不存在时回退到 `io/hikrobot/include/` + `io/hikrobot/lib/amd64/`。
-- **迈德威视**：只认 `io/mindvision/include/` + `io/mindvision/lib/amd64/`（arm 为 `lib/arm64/`）。
-  上游仓库 [sp_vision_25](https://github.com/TongjiSuperPower/sp_vision_25) 的同名目录带有这两份文件，可直接复制。
+从海康官网下载 MVS Linux deb 包安装：
 
 ```bash
-# 海康：安装官网 MVS deb 包后应出现 /opt/MVS/include/MvCameraControl.h
+# 安装后应出现：
 ls /opt/MVS/include/MvCameraControl.h
-# 迈德威视：从上游仓库复制
-cp -r <sp_vision_25>/io/mindvision/{include,lib} io/mindvision/
 ```
 
 ### udev（串口软链）

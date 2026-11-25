@@ -63,12 +63,6 @@ cmd_install_deps() {
         echo "    安装后应出现 /opt/MVS/include/MvCameraControl.h"
         echo "    （仅编译 C++ 主程序需要，Web 仿真不需要）"
     fi
-    if [[ -f "$ROOT/io/mindvision/include/CameraApi.h" ]]; then
-        echo "[ok] 迈德威视 MVSDK 头文件已就位"
-    else
-        echo "[!] 未检测到迈德威视 MVSDK（io/mindvision/include/CameraApi.h）"
-        echo "    从上游 sp_vision_25 仓库复制 io/mindvision/{include,lib} 即可"
-    fi
     echo "────────────────────────────────────────────────────────────"
 }
 
