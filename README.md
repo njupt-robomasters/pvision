@@ -180,40 +180,31 @@ ctest --test-dir build --output-on-failure
 - 逐帧数据写入 `logs/aim.csv`（每次启动覆盖）。
 - 每帧以 JSON 经 UDP 发到 `plotter_host:plotter_port`（当前 `192.168.1.230:9870`），用 PlotJuggler 的 UDP Server（JSON）接收画曲线。
 
-### 脚本管理
+### 脚本管理（scripts/sp.sh）
 
-| 脚本 | 作用 |
-|---|---|
-| `./start.sh` | 后台启动，日志追加到 `logs/sentry_minipc.log`，记录 PID |
-| `./stop.sh` | 停止主程序和 watchdog |
-| `./watchdog.sh` | 崩溃后 2 s 自动重启，直接前台运行；通常由 autostart.sh 调起 |
+```bash
+bash scripts/sp.sh build       # 编译 C++ 和 Web 仿真前端
+bash scripts/sp.sh start       # 前台启动自瞄（Ctrl+C 停止）
+bash scripts/sp.sh start-web   # 前台启动调试台（Ctrl+C 停止）
+bash scripts/sp.sh stop        # 停止后台自瞄和调试台
+bash scripts/sp.sh status      # 查看运行状态
+```
 
-`start.sh` 在启动前会检查：
-- `build/sentry_minipc` 是否存在（未编译则提示）；
-- `/dev/c_board` 是否存在（下位机未接时打印警告，仍会启动）；
-- 海康相机是否被 `lsusb` 检测到（VID `2bdf`）。
+`start` 读取 `configs/default_config` 中记录的配置路径（该文件不存在则回退 `configs/sentry.yaml`），修改其内容即可切换配置，无需改脚本。
 
 ---
 
-## 自启动
+## 自启动（systemd）
 
-用 `autostart.sh` 配合 crontab 实现开机自动拉起 watchdog：
+用 `scripts/sp.sh install` 注册 systemd 服务和 sudo 规则，开机自动拉起自瞄和调试台：
 
 ```bash
-# 编辑 crontab
-crontab -e
-# 添加以下行（替换为实际路径）
-@reboot /home/<user>/sp_cdc/autostart.sh
+bash scripts/sp.sh install    # 注册并立即启动（需要 sudo）
+bash scripts/sp.sh status     # 查看服务状态
+bash scripts/sp.sh uninstall  # 删除服务和 sudo 规则
 ```
 
-`autostart.sh` 等待 5 s（等网络/设备就绪）后，用 `screen` 在后台拉起 `watchdog.sh`，
-screen session 日志写到 `logs/<时间戳>.screenlog`。
-
-查看 watchdog 是否在运行：
-```bash
-screen -ls          # 看是否有 detached session
-ps aux | grep sentry_minipc
-```
+注册后服务名为 `sp-aim`（自瞄）和 `sp-web`（调试台），日志分别写入 `logs/aim.log` 和 `logs/web.log`，崩溃后 2–3 s 自动重启。sudo 规则只放行这两条 `systemctl restart` 和 `systemctl reboot`，供调试台页面触发。
 
 ---
 

@@ -33,7 +33,9 @@ def main():
     for name in ('index.html', 'workbench.js', 'observation.css', 'observation.js',
                  'observation_scene.js', 'observation_chart.js', 'observation_drive.js',
                  'observation_rig_chart.js', 'observation_settings.js', 'observation_panel.js',
-                 'observation_aim_profile.js', 'observation_fire_chart.js'):
+                 'observation_aim_profile.js', 'observation_fire_chart.js',
+                 'observation_calibration.js', 'observation_system.js',
+                 'observation_frontend_profile.js'):
         copyfile(SOURCE / name, OUTPUT / name)
     for name in ('scene.json', 'viewer.js', 'observation_rig_profile.js'):
         (OUTPUT / name).unlink(missing_ok=True)

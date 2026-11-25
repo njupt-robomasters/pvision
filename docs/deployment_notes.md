@@ -8,7 +8,7 @@
 | # | 问题 | 后果 | 处理 |
 | --- | --- | --- | --- |
 | 1 | 不确定车上用的是原版 `assets/yolov5.xml`、0526 还是深大模型 | 颜色顺序不对时红蓝反转，**可能打己方** | 所有配置默认 `yolov5_color_order: blue_red_gray_purple`（对应原版模型）。上车后按第 4 节第 2 步实测确认 |
-| 2 | `autostart.sh` 调用的 `watchdog.sh` 不在仓库里，且路径写死为 `~/Desktop/sp_vision_25/` | 开机自启直接失败 | 补上 `watchdog.sh`，或把 `autostart.sh` 改成直接启动主程序；路径改成车上实际目录 |
+| 2 | 旧 `autostart.sh`/`watchdog.sh` 已移除 | — | 改用 `bash scripts/sp.sh install` 注册 systemd 服务，服务崩溃自动重启，无需 screen/watchdog |
 | 3 | `configs/example.yaml` 缺 `min_spin_speed`、`decision_speed` | 用它启动会在 Aimer 构造时抛异常退出 | 不要用 `example.yaml` 上车；以 `standard3.yaml` / `standard4.yaml` / `sentry.yaml` 等为模板 |
 | 4 | 标定分辨率缩放（`Solver::set_image_size`）目前只在测试中调用，主程序没有接入 | 运行分辨率与标定分辨率不同时 PnP 距离错误 | 保证相机输出分辨率与标定时一致；如需不同分辨率，先在主程序接入 `set_image_size` |
 
@@ -59,11 +59,11 @@ cd build && ctest --output-on-failure   # 必须 7/7 通过
 
 ## 5. 开机自启
 
-1. 处理第 1 节第 2 项（`watchdog.sh` 和路径）。
-2. `chmod +x autostart.sh`，安装 `screen`。
-3. 在 `~/.config/autostart/` 下创建 `.desktop` 文件，`Exec=` 指向 `autostart.sh` 的绝对路径。
-4. 日志写在 `logs/`，确认目录存在且磁盘空间足够；定期清理。
-5. 重启 NUC，确认程序自动起来、日志正常写入。
+1. 在仓库根目录执行 `bash scripts/sp.sh install`（需要 sudo），注册 `sp-aim` 和 `sp-web` 两个 systemd 服务并立即启动。
+2. `bash scripts/sp.sh status` 确认两个服务均 active。
+3. 日志写在 `logs/aim.log` 和 `logs/web.log`，确认目录存在且磁盘空间足够；定期清理。
+4. 重启机器，确认服务自动拉起、日志正常写入。
+5. 如需卸载，执行 `bash scripts/sp.sh uninstall`。
 
 ## 6. 赛场注意事项
 
