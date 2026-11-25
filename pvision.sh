@@ -37,7 +37,7 @@ cmd_install_deps() {
     echo "[install-deps] 安装系统依赖..."
     sudo apt-get update -qq
     sudo apt-get install -y \
-        build-essential cmake git \
+        build-essential cmake git ccache mold \
         libopencv-dev libfmt-dev libeigen3-dev \
         libspdlog-dev libyaml-cpp-dev nlohmann-json3-dev \
         libceres-dev libusb-1.0-0-dev screen \
