@@ -218,3 +218,13 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 #sys-action-status { display: block; min-height: 18px; padding: 0 16px 10px; color: var(--muted); font-size: 11px; }
 .sys-status-card .title { padding: 12px 16px 0; }
 .sys-actions-card .title { padding: 12px 16px 0; }
+
+/* ---- 识别参数侧栏（frontend-profile） ---- */
+#fe-groups details summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#fe-groups summary small { color: var(--muted); font-weight: 400; font-size: 11px; font-family: Consolas, monospace; }
+#fe-groups label.dirty input { border-color: #d6a72a; background: #fffaea; }
+#fe-groups .check-field { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; color: var(--pine); font-weight: 600; }
+#fe-groups .check-field input { width: auto; min-height: 0; }
+#fe-status { display: block; min-height: 18px; margin-top: 2px; color: var(--muted); font-size: 11px; }
+#config-select-panel select { flex: 1; min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
+#fe-config-default { font: 12px/1.5 Consolas, monospace; color: var(--muted); display: block; margin-top: 4px; overflow-wrap: anywhere; }

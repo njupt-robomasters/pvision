@@ -5,6 +5,7 @@ import { rigChannels } from './observation_rig_chart.js';
 import { movablePanel } from './observation_panel.js';
 import { setupAimProfile } from './observation_aim_profile.js';
 import { setupSystem } from './observation_system.js';
+import { setupFrontendProfile } from './observation_frontend_profile.js';
 import { fireChannels } from './observation_fire_chart.js';
 import { readSettings, setupSettings, setSettings } from './observation_settings.js';
 import { request, post, selectSource, reflectSource, tabs } from './workbench.js';
@@ -31,6 +32,7 @@ let selected = null, ready = false, busy = false, defaults, environmentDefaults,
 const source = () => get('source').value;
 const showAimProfile = setupAimProfile(get('aim-profile'));
 const showSystem = setupSystem(get('system'));
+const showFrontendProfile = setupFrontendProfile(get('frontend-profile'));
 const active = () => stores[source()];
 const panelOpen = () => !get('simulator').hidden;
 const consoleOpen = () => source() === 'sim' && ready && (panelOpen() || floating) && !document.hidden;
@@ -320,8 +322,9 @@ function setBusy(value) {
   updateRigInputs();
   get('source').disabled = value || [...get('source').options].every(option => option.disabled || option.selected);
   get('view-window').disabled = value;
-  get('live-profile').hidden = source() !== 'live';
+  get('live-profile')?.remove?.();  // 旧 UDP 遥测面板已移除
   showAimProfile(source() === 'sim' && ready);
+  showFrontendProfile(ready ? source() : null);
   get('sim-layout').hidden = source() !== 'sim' || !ready;
   layoutConsole();
   get('sim-source-note').hidden = source() === 'sim' || !ready;
@@ -483,12 +486,6 @@ get('defaults').onclick = async () => {
     get('settings-status').textContent = '已恢复默认值';
   }
 };
-const liveProfileButtons = {apply: get('live-apply'), save: get('live-save'), reload: get('live-reload')};
-let liveProfileBusy = false;
-function lockLiveProfile(locked) {
-  liveProfileBusy = locked;
-  for (const btn of Object.values(liveProfileButtons)) if (btn) btn.disabled = locked;
-}
 async function loadLiveStatus() {
   // 实车数据源切换时更新 UI 状态（遥测通过 sync(live) 轮询获取）
 }

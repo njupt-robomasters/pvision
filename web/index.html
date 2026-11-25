@@ -41,18 +41,30 @@
             <dl class="param-index"><div><dt>MPC 规划</dt><dd>use_mpc、fire_thresh、轴加速度与权重；sentry.yaml 当前 use_mpc: false</dd></div><div><dt>左右枪偏航</dt><dd>left/right_yaw_offset 仅双枪射击模式读取，哨兵主循环未调用</dd></div><div><dt>全向感知</dt><dd>decider 决策模式</dd></div></dl>
           </details>
         </form>
-        <div id="live-profile" hidden>
-          <details id="plotter-settings"><summary>UDP 遥测发送</summary>
-            <div class="fields"><label>目的 IPv4 <input id="plotter-host" type="text" spellcheck="false" required disabled></label><label>目的端口 <input id="plotter-port" type="number" min="1" max="65535" step="1" required disabled></label></div>
-            <div class="actions profile-actions">
-              <button id="live-apply" type="button" class="primary" disabled>应用</button>
-              <button id="live-save" type="button" title="写入当前已应用的配置" disabled>写入文件</button>
-              <button id="live-reload" type="button" title="从磁盘重新读取并覆盖表单草稿" disabled>从文件重载</button>
+        <div id="frontend-profile" hidden>
+          <!-- 配置文件选择 -->
+          <details id="config-select-panel" open>
+            <summary>配置文件</summary>
+            <div class="fields">
+              <label>当前配置
+                <select id="fe-config-select" disabled></select>
+              </label>
             </div>
-            <output id="live-save-status" role="status">正在读取配置</output>
-            <p class="field-note">发送端启动配置 · 接收端监听保持不变</p>
-            <p id="live-origin" class="config-path"></p>
+            <div class="actions profile-actions">
+              <button id="fe-config-set-default" type="button" title="将当前配置设为开机默认" disabled>设为默认</button>
+            </div>
+            <output id="fe-config-default" class="config-path"></output>
           </details>
+          <!-- 识别/ROI/相机参数 -->
+          <form id="fe-form" novalidate>
+            <div id="fe-groups"></div>
+            <div class="actions profile-actions">
+              <button id="fe-apply" type="submit" class="primary" disabled>应用</button>
+              <button id="fe-save" type="button" title="把当前已应用的参数写回配置文件" disabled>保存</button>
+              <button id="fe-reload" type="button" title="从配置文件重新读取，覆盖当前草稿" disabled>重新加载</button>
+            </div>
+            <output id="fe-status" role="status">正在读取</output>
+          </form>
         </div>
       </aside>
       <div class="curve-stack" id="curves">
