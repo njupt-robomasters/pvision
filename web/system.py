@@ -1,6 +1,6 @@
 ﻿"""小电脑维护：服务状态、重启服务、重启小电脑。
 
-服务由 aim.sh install 注册为 systemd 的 aim（自瞄 + 调试台）。
+服务由 pvision.sh install 注册为 systemd 的 aim（自瞄 + 调试台）。
 重启命令经 sudo -n 执行，install 会写入只放行这几条命令的 /etc/sudoers.d/aim。
 """
 import os
@@ -54,5 +54,5 @@ def run(action):
         return
     result = subprocess.run(command, capture_output=True, text=True, timeout=20)
     if result.returncode:
-        raise RuntimeError(result.stderr.strip() or '执行失败；确认已运行 aim.sh install')
+        raise RuntimeError(result.stderr.strip() or '执行失败；确认已运行 pvision.sh install')
 

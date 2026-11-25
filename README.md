@@ -35,8 +35,8 @@
 **车载机器**（已完成构建和安装）：
 
 ```bash
-bash aim.sh run       # 前台同时启动自瞄和调试台，Ctrl+C 一起结束
-bash aim.sh start     # 通过 systemd 后台启动（需已运行 aim.sh install）
+bash pvision.sh run       # 前台同时启动自瞄和调试台，Ctrl+C 一起结束
+bash pvision.sh start     # 通过 systemd 后台启动（需已运行 pvision.sh install）
 ```
 
 **本地预览**（开发机 / WSL，无相机无串口）：先安装 `g++`、`pkg-config`、`libeigen3-dev`、`libopencv-dev`、`libyaml-cpp-dev`、`libspdlog-dev`、`libfmt-dev`、`python3`、`python3-yaml`，然后：
@@ -177,14 +177,14 @@ ctest --test-dir build --output-on-failure
 - 逐帧数据写入 `logs/aim.csv`（每次启动覆盖）。
 - 通过 DebugLink（`127.0.0.1:9871`）向调试台实时推送遥测、图像和标定帧，调试台未连接时自动跳过。
 
-### 脚本管理（aim.sh）
+### 脚本管理（pvision.sh）
 
 ```bash
-bash aim.sh build       # 编译 C++ 和 Web 仿真前端
-bash aim.sh run         # 前台同时启动自瞄和调试台（Ctrl+C 一起结束）
-bash aim.sh start       # 通过 systemd 启动自瞄和调试台
-bash aim.sh stop        # 通过 systemd 停止自瞄和调试台
-bash aim.sh status      # 查看运行状态
+bash pvision.sh build       # 编译 C++ 和 Web 仿真前端
+bash pvision.sh run         # 前台同时启动自瞄和调试台（Ctrl+C 一起结束）
+bash pvision.sh start       # 通过 systemd 启动自瞄和调试台
+bash pvision.sh stop        # 通过 systemd 停止自瞄和调试台
+bash pvision.sh status      # 查看运行状态
 ```
 
 `run` 读取 `configs/default_config` 中记录的配置路径（该文件不存在则回退 `configs/sentry.yaml`），修改其内容即可切换配置，无需改脚本。
@@ -193,12 +193,12 @@ bash aim.sh status      # 查看运行状态
 
 ## 自启动（systemd）
 
-用 `aim.sh install` 注册 systemd 服务和 sudo 规则，开机自动拉起自瞄和调试台：
+用 `pvision.sh install` 注册 systemd 服务和 sudo 规则，开机自动拉起自瞄和调试台：
 
 ```bash
-bash aim.sh install    # 注册并立即启动（需要 sudo）
-bash aim.sh status     # 查看服务状态
-bash aim.sh uninstall  # 删除服务和 sudo 规则
+bash pvision.sh install    # 注册并立即启动（需要 sudo）
+bash pvision.sh status     # 查看服务状态
+bash pvision.sh uninstall  # 删除服务和 sudo 规则
 ```
 
 注册后服务名为 `aim`，日志写入 `logs/vision.log`，崩溃后 3 s 自动重启。sudo 规则只放行 `systemctl restart aim` 和 `systemctl reboot`，供调试台页面触发。

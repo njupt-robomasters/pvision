@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# aim.sh — 自瞄 + 调试台启停与系统服务管理
-# 用法：aim.sh {install-deps|build|run|start|stop|status|install|uninstall}
+# pvision.sh — 自瞄 + 调试台启停与系统服务管理
+# 用法：pvision.sh {install-deps|build|run|start|stop|status|install|uninstall}
 #   install-deps  安装系统依赖和 OpenVINO
 #   build         编译 C++ 目标和 Web 仿真
 #   run           前台同时启动自瞄和调试台（Ctrl+C 一起结束）
@@ -102,7 +102,7 @@ cmd_run() {
 
 cmd_start() {
     if ! command -v systemctl &>/dev/null; then
-        echo "[start] 没有 systemd，请用 aim.sh run 前台运行"
+        echo "[start] 没有 systemd，请用 pvision.sh run 前台运行"
         exit 1
     fi
     sudo systemctl start "$SERVICE"
@@ -192,7 +192,7 @@ case "${1:-}" in
         echo "  install-deps  安装系统依赖和 OpenVINO 2024.4"
         echo "  build         编译 C++ 和 Web 仿真"
         echo "  run           前台同时启动自瞄和调试台（Ctrl+C 一起结束）"
-        echo "  start         通过 systemd 启动（需已运行 aim.sh install）"
+        echo "  start         通过 systemd 启动（需已运行 pvision.sh install）"
         echo "  stop          通过 systemd 停止"
         echo "  status        查看运行状态"
         echo "  install       注册 systemd 服务和 sudo 规则（需要 sudo）"
