@@ -85,6 +85,7 @@ cmd_run() {
     local ip; ip="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | grep -v '^127\.' | head -1)"
     echo "[$ts] [aim] 启动自瞄 + 调试台（Ctrl+C 停止）"
     echo "[$ts] [aim] 配置文件：$cfg"
+    echo "[$ts] [web] 调试台 http://${ip:-0.0.0.0}:8766/"
     # 自瞄进程：崩溃时打印简洁错误，不输出 core dump 路径
     (ulimit -c 0; exec "$AIM_BIN" "$cfg") &
     AIM_PID=$!
@@ -96,7 +97,6 @@ cmd_run() {
      if [[ $code -ne 0 && $code -ne 130 && $code -ne 143 ]]; then
          echo "[$(date '+%Y-%m-%d %H:%M:%S')] [aim] 自瞄进程退出（code=$code），调试台继续运行"
      fi) &
-    echo "[$ts] [web] 调试台 http://${ip:-0.0.0.0}:8766/"
     wait $WEB_PID
 }
 
