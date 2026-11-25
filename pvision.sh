@@ -15,12 +15,7 @@ set -euo pipefail
 SCRIPT="$(realpath "${BASH_SOURCE[0]}")"
 ROOT="$(realpath "$(dirname "$SCRIPT")")"
 LOG_DIR="$ROOT/logs"
-# 构建目录：优先用 WSL 原生路径（比 /mnt/e 快 5-10 倍）；不在 WSL 下则回落到仓库内 build/
-if [[ -d /home ]] && grep -qi microsoft /proc/version 2>/dev/null; then
-    BUILD="${XDG_CACHE_HOME:-$HOME/.cache}/pvision_build"
-else
-    BUILD="$ROOT/build"
-fi
+BUILD="$ROOT/build"
 
 AIM_BIN="$BUILD/pvision"
 WEB_SERVE="$ROOT/web/serve.py"
