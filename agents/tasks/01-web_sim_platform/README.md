@@ -136,7 +136,25 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 - 基线 `45353f6`。实车观测配置区分页面草稿、已应用值和磁盘值；「应用」只更新会话，「写入文件」保存已应用值，「从文件重载」只替换草稿。写入限 `window_s`、`plotter_host`、`plotter_port`。控制类参数保持只读索引，仿真参数继续在独立页管理。
 - WSL Web 构建、18 项 Python 单测及两组 Chrome 回归通过。覆盖重启恢复、外部修改文件后重载、坏文件保留当前值、写入时跳过未应用草稿、1280 px 左右布局与 390 px 上下布局。截图在 `agents/tmp/web_sim/parameter-layout-*.png`。
 
+## 第七版后续：独立调参与合成回放
+
+- 基线 `27124b6`。时间轴旁共用 5 / 15 / 30 s 控件，浏览器按数据源记忆，旧实车 `window_s` 仅作初始值。UDP 发送配置入口限定于实车来源；服务按实车配置请求延迟读取，损坏的配置不影响仿真启动和会话应用。
+- `rig_delay_s`、`rig_accel_rad_s2` 由虚拟云台消费；`review_plate_order`、`review_marker_offset_px`、`review_visible_frames` 只影响合成回放记录。选板结果与参考标记不进入云台跟随，跟随仍使用 EKF 中心。未实现发射状态机、弹丸、轨迹或装甲板碰撞。
+- WSL 执行 `python3 -B web/build.py`、`python3 -B -m unittest discover -s agents/tasks/01-web_sim_platform -p '*_test.py'`，构建与 20 项回归通过。约 0.161 s 处，延迟 0 / 0.8 s 的虚拟俯仰为 0.02215 / 0 rad；延迟 0 s、角加速度上限从 12 降到 0.1 rad/s² 后为 0.00123 rad。
+- `review_profile_smoke.cjs` 对同一合成场景检查草稿隔离与三次独立应用：A1 → A4，偏差 −81.016 → −105.016 px，可见性等待 → 通过。设 `TEST_TEMP_PROFILE=1`、`TEST_RIG_PROFILE_DIR` 指向预览服务的临时 `--rig-profile-dir`。验证坏文件保留草稿、保存只写当前值，并重启服务确认 `rig-local.yaml` 的五个值以及首帧输出恢复。截图在 `agents/tmp/web_sim/review-desktop.png` 和 `agents/tmp/web_sim/review-mobile.png`。
+- 同一 WSL 构建通过 `observation_smoke.cjs` 与 `rig_smoke.cjs`：覆盖双源回看、UDP 断流、合成场景和虚拟云台原有操作。测试 UDP 只在本机回环使用。
+
 ## 后续选型
 
 - Phase 1 的范围，以及“先调整识别”具体指哪一项：识别页面（选项卡 4）先做，还是先改识别算法本身
 - 前端框架选 Svelte 还是 Vue
+
+## 第八版：车端火控接入与自瞄参数
+
+- 基线 `27124b6`（加上一轮未提交改动）。`web/sim/aim_backend.cpp` 链接 `tasks/auto_aim` 的 armor/solver/target/tracker/aimer/shooter 与 `tools` 的 EKF、弹道，按 `src/sentry_minipc.cpp` 顺序处理合成角点；替换原 `web/sim/observation.cpp` 简化 EKF 和 `web/sim/review.py` 占位回放。日志改走 stderr（桥接内自定义 `tools::logger()`），stdout 只走 JSON。
+- 坐标：车端世界系原点在云台中心，仿真相机位于转轴中心、离地 0.85 m，`sim/session.py` 加回高度换到场地系。相机外参取理想光学系 → 云台系，内参由仿真画幅和视场角生成，零畸变。
+- 实测（`aim_backend_probe.py`，WSL，8 s，249.1 Hz，云台跟随）：sentry.yaml 原补偿（yaw −0.7°、pitch −1°）打 5.05 m 静止靶 1 / 58 发命中，补偿清零后 72 / 78；自旋 3 / 6 rad/s 命中 21 / 60、10 / 67，估计视在角速度 3.03 / 6.00 rad/s、半径 0.24 m。横移 1 m/s 时云台延迟 0 s、低速延迟 0.015 s 仅 4 / 61，低速延迟改 0.1 s 后 46 / 60；默认虚拟云台偏航 1.2 Hz、ζ 0.55 的斜坡滞后约 0.15 s，是延迟补偿需求的主因。
+- 车端 Solver 对合成角点：位置误差 < 1 cm；正视 50° 内板朝向误差 < 0.03 rad，斜视板偏 7–13°，侧视出现一次 158° 翻转（`observation_settings_test.py`）。
+- 回归：WSL `python3 -B web/build.py`、`python3 -B -m unittest discover -s agents/tasks/01-web_sim_platform -p '*_test.py'` 20 项通过。服务 `web/serve.py --port 8781 --telemetry-port 19881 --profile-dir <临时> --aim-profile-dir <临时>`，Windows Chrome 运行 `aim_profile_smoke.cjs`（`TEST_TEMP_PROFILE=1`、`TEST_AIM_PROFILE`）、`observation_smoke.cjs`、`rig_smoke.cjs` 均通过；`NODE_PATH` 为 `agents/tmp/web_sim/node_modules`。截图在 `agents/tmp/aim_sim/aim-desktop.png`、`aim-mobile.png`、`sidebar.png`。
+- 未接入：MPC 规划（`use_mpc: false`）、左右枪偏航、全向感知；空气阻力；车端 `to_now=true` 的实时处理耗时。
+- 参数文件（2026-11-25 用户确认）：仿真单独维护 `configs/sim_aim.yaml`（入库，车端自瞄参数 + 6 项虚拟云台参数，虚拟云台参数从 `observation_sim.yaml` 移入，`load_defaults` 合并）。替换原 `configs/web_aim_profiles/aim-*.yaml` 多文件与启动默认索引；网页动作为应用 / 保存（逐行替换值，保留注释与键序）/ 重新加载 / 导入车端（sentry.yaml 自瞄参数作草稿）。仓库值与 sentry.yaml 相同，yaw / pitch 补偿清零。`serve.py --aim-profile` 指定文件；端口被占用时提示 `ss -ltnp`。回归：WSL 单测 20 项通过（`aim_profiles_test.py` 改为单文件），Windows Chrome `aim_profile_smoke.cjs`（`TEST_AIM_PROFILE` 指向临时副本）、`observation_smoke.cjs`、`rig_smoke.cjs` 各在新起服务上通过；同一服务连续跑 `observation_smoke.cjs` 会因会话状态残留失败，需每次重启服务。

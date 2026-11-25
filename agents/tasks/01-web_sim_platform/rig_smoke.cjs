@@ -145,7 +145,7 @@ async function run() {
     await page.uncheck('#rig-follow');
     await page.waitForFunction(() => !document.querySelector('#rig-yaw').disabled);
     assert.equal(await page.isVisible('#settings'), false);
-    assert.deepEqual(await page.locator('#settings summary').allTextContents(), ['相机', '云台']);
+    assert.deepEqual(await page.locator('#settings summary').allTextContents(), ['相机', '云台', '发射机构']);
     await page.selectOption('#team-color', 'blue');
     await waitForRig(frame => frame.team_color === 'blue');
     assert.equal(await page.locator('input[type=range]').count(), 1);
@@ -178,7 +178,7 @@ async function run() {
     assert.deepEqual(axisTest[0].left, axisTest[1].left); assert.notDeepEqual(axisTest[0].right, axisTest[1].right);
     assert.deepEqual(axisTest[0].right, axisTest[2].right); assert.notDeepEqual(axisTest[0].left, axisTest[2].left);
     await page.selectOption('[data-scale="rad/s"]', '4'); assert.equal(await page.inputValue('#timeline'), selected);
-    assert.equal(await page.locator('.response-card canvas').count(), 1);
+    assert.equal(await page.locator('.response-card:has(#rig-traces) canvas').count(), 1);
     assert.equal(await page.locator('#rig-traces button').count(), 4);
     for (const value of ['偏航设定 27.00°', '偏航反馈 27.00°', '俯仰设定 6.00°', '俯仰反馈 6.00°']) {
       assert.ok((await page.textContent('#rig-readings')).includes(value));

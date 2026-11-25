@@ -131,7 +131,9 @@ class RigTest(unittest.TestCase):
         with service(*args) as query:
             self.assertEqual(query('settings')['current'], defaults)
             self.assertNotIn('path', query('settings'))
-            self.assertEqual(query('profile/live')['current'], query('profile/live')['defaults'])
+            with self.assertRaises(HTTPError) as unavailable:
+                query('profile/live')
+            self.assertEqual(unavailable.exception.code, 503)
             self.assertEqual(list(Path(directory).iterdir()), [])
             frame = query('session')['frames'][0]
             self.assertEqual(frame['camera']['width'], defaults['camera_width_px'])
@@ -178,13 +180,41 @@ class RigTest(unittest.TestCase):
             self.assertEqual(error.exception.code, 503)
         self.assertEqual(before, vehicle.read_bytes())
 
+    def test_invalid_udp_profile_isolated_from_simulation(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        profile = directory / 'observation_live.local.yaml'
+        contents = b'plotter_port: [\n'
+        profile.write_bytes(contents)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as trap:
+            trap.bind(('127.0.0.1', 0))
+            trap.settimeout(.2)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
+                receiver.bind(('127.0.0.1', 0))
+                port = receiver.getsockname()[1]
+            with service('--profile-dir', str(directory), '--telemetry-port', str(port)) as query:
+                with self.assertRaises(HTTPError) as invalid:
+                    query('profile/live')
+                self.assertEqual(invalid.exception.code, 400)
+                self.assertIn(profile.name, json.load(invalid.exception)['error'])
+                values = {'source_hz': 120}
+                query('session', {'action': 'patch-settings', 'values': values})
+                with self.assertRaises(HTTPError) as rejected:
+                    query('session', {'action': 'patch-settings', 'values': {'plotter_port': trap.getsockname()[1]}})
+                self.assertEqual(rejected.exception.code, 400)
+                self.assertEqual(query('session')['frames'][-1]['source_hz'], 120)
+                self.assertEqual(profile.read_bytes(), contents)
+                self.assertEqual(query('telemetry')['frames'], [])
+                with self.assertRaises(TimeoutError):
+                    trap.recvfrom(65535)
+
     def test_live_profile_validation_and_migration(self):
         from observation_profiles import LiveProfile
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (directory / 'observation_live.local.yaml').write_text('window_s: 15\n', encoding='utf-8')
         live = LiveProfile(directory)
+        loaded = live.describe()
         expected = {**live.defaults, 'window_s': 15}
-        self.assertEqual(live.saved, expected)
+        self.assertEqual(loaded['saved'], expected)
         for fields in ({'plotter_host': 'localhost'}, {'plotter_host': 0}, {'plotter_port': 65536},
                        {'plotter_port': True}, {'mode': 0}, {'select_mode': 'spin'}):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
@@ -192,12 +222,13 @@ class RigTest(unittest.TestCase):
         self.assertEqual(live.saved, expected)
         live.update({'action': 'apply', 'values': live.defaults})
         live.update({'action': 'save'})
-        self.assertEqual(LiveProfile(directory).saved, live.defaults)
+        self.assertEqual(LiveProfile(directory).describe()['saved'], live.defaults)
 
     def test_live_profile_reload_reads_disk_without_applying(self):
         from observation_profiles import LiveProfile
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         live = LiveProfile(directory)
+        live.describe()
         live.path.write_text('window_s: 5\nplotter_host: 127.0.0.1\nplotter_port: 19883\n', encoding='utf-8')
         loaded = live.update({'action': 'reload'})
         self.assertEqual(loaded['saved'], {'window_s': 5, 'plotter_host': '127.0.0.1', 'plotter_port': 19883})

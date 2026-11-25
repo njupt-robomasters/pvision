@@ -11,6 +11,12 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULTS = ROOT / "configs" / "observation_sim.yaml"
+SIM_PROFILE = ROOT / "configs" / "sim_aim.yaml"  # 仿真火控参数（车端自瞄参数 + 虚拟云台）
+RIG_FIELDS = {"rig_delay_s": (0, 5), "rig_accel_rad_s2": (0.01, 1000),
+              "rig_yaw_hz": (0.2, 30), "rig_yaw_damping": (0.1, 2), "rig_pitch_hz": (0.2, 30), "rig_pitch_damping": (0.1, 2)}
+SHOOTER_FIELDS = {"bullet_speed_m_s": (0, 40), "bullet_speed_sigma_m_s": (0, 5),
+                  "fire_rate_hz": (0.1, 50), "shot_spread_deg": (0, 5),
+                  "muzzle_yaw_bias_deg": (-5, 5), "muzzle_pitch_bias_deg": (-5, 5)}
 FIELDS = {
     "manual_m_s": (0, None),
     "manual_rad_s": (0, None),
@@ -25,7 +31,8 @@ FIELDS = {
     "corner_noise_px": (0, 20),
     "camera_width_px": (160, 3840), "camera_height_px": (120, 2160),
     "camera_hfov_deg": (15, 150), "rig_manual_rad_s": (0, math.pi),
-    "rig_accel_rad_s2": (0.01, 1000), "rig_delay_s": (0, 5), "imu_sigma_rad": (0, 0.5),
+    "imu_sigma_rad": (0, 0.5),
+    **RIG_FIELDS, **SHOOTER_FIELDS,
 }
 
 
@@ -33,19 +40,27 @@ def finite_number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def validate(parameters):
-    if not isinstance(parameters, dict) or parameters.keys() != FIELDS.keys() | {"team_color"}:
-        raise ValueError("仿真参数字段有误")
-    for name, (minimum, maximum) in FIELDS.items():
+def validate_numeric(parameters, fields):
+    for name, (minimum, maximum) in fields.items():
         value = parameters[name]
         if not finite_number(value) or (minimum is not None and value < minimum) or (maximum is not None and value > maximum):
             raise ValueError(f"{name} 超出允许范围")
+
+
+def normalize_integers(values, integer_fields):
+    for name in integer_fields:
+        if int(values[name]) != values[name]:
+            raise ValueError(f'{name} 须为整数')
+    return {**values, **{name: int(values[name]) for name in integer_fields}}
+
+
+def validate(parameters):
+    if not isinstance(parameters, dict) or parameters.keys() != FIELDS.keys() | {"team_color"}:
+        raise ValueError("仿真参数字段有误")
+    validate_numeric(parameters, FIELDS)
     if parameters['team_color'] not in ('red', 'blue'):
         raise ValueError('仿真车颜色须为红或蓝')
-    integer_fields = ('camera_width_px', 'camera_height_px')
-    for name in integer_fields:
-        if int(parameters[name]) != parameters[name]:
-            raise ValueError(f'{name} 须为整数')
+    parameters = normalize_integers(parameters, ('camera_width_px', 'camera_height_px'))
     for radius, offset, size in [('radius_x_m', 'offset_x_m', 'body_length_m'), ('radius_y_m', 'offset_y_m', 'body_width_m')]:
         if not 0 < parameters[radius] < parameters[size] / 2 or abs(parameters[offset]) >= parameters[size] / 2:
             raise ValueError('模块中心须在车体轮廓内，半径须大于零')
@@ -53,11 +68,14 @@ def validate(parameters):
         raise ValueError('装甲下边缘须高于地面（S125）')
     if abs(parameters['edge_x_m'] - parameters['edge_y_m']) > .1 + 1e-12:
         raise ValueError('两组装甲下边缘高度差不能超过 0.10 m（S124）')
-    return {**parameters, **{name: int(parameters[name]) for name in integer_fields}}
+    return parameters
 
 
-def load_defaults():
-    return validate(yaml.safe_load(DEFAULTS.read_text(encoding='utf-8')))
+def load_defaults(profile=SIM_PROFILE):
+    """仿真设置默认值：observation_sim.yaml 加上仿真火控参数文件里的虚拟云台参数。"""
+    values = yaml.safe_load(DEFAULTS.read_text(encoding='utf-8'))
+    rig = yaml.safe_load(profile.read_text(encoding='utf-8'))
+    return validate({**values, **{key: rig.get(key) for key in RIG_FIELDS}})
 
 
 def drive_command(command):
@@ -178,6 +196,7 @@ class Telemetry:
             "rig": rig or None, "armor_num": count,
             "state": data.get("state") if isinstance(data.get("state"), str) else None,
             "select_mode": data.get("select_mode") if data.get("select_mode") in ('none', 'straight', 'spin', 'mpc') else None,
+            "fire": data.get('is_fire') if type(data.get('is_fire')) is bool else None,
             "armor": values(("armor_x", "armor_y", "armor_z")) if count and count > 0 else None,
             "spin_estimate_rad_s": spin_rad_s,
             "model": model,

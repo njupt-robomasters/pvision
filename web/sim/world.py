@@ -5,9 +5,16 @@ import random
 CAMERA_HEIGHT = 0.85
 FLAT = {"id": "flat", "bounds": [0, 10, -4, 4], "units": "m", "axes": "forward,left,up"}
 START = (5.3, 0.0, 0.272, 0.22)
-PLATE_HALF_WIDTH = 0.088
-PLATE_HALF_HEIGHT = 0.042
-
+# 小装甲灯条端点：间距 135 mm、灯条长 56 mm，与 tasks/auto_aim/solver.cpp:14-16 的 PnP 模型一致
+LIGHTBAR_HALF_SPAN = 0.0675
+LIGHTBAR_HALF_LENGTH = 0.028
+# 装甲板上沿向车体中心后仰 15°，与 Solver::reproject_armor（solver.cpp:143）的假设一致
+ARMOR_TILT = math.radians(15)
+# 受击面按小装甲模块外形估算：宽 140 mm、高 125 mm；模块中心离下边缘半个高度
+PLATE_HALF_WIDTH = 0.070
+PLATE_HALF_HEIGHT = 0.0625
+# 合成检测的兵种：3 号步兵（YOLOv5 数字 id 3），小装甲
+ROBOT_NUMBER = 3
 
 def camera_model(settings, pose=(0.0, 0.0)):
     yaw, pitch = pose
@@ -22,10 +29,6 @@ def camera_model(settings, pose=(0.0, 0.0)):
 
 def dot(first, second):
     return sum(left * right for left, right in zip(first, second))
-
-
-def to_world(vector, camera):
-    return tuple(dot(vector, column) for column in zip(*camera['basis']))
 
 
 class FlatWorld:
@@ -106,21 +109,39 @@ def plate_geometry(settings, plate):
     return radius, offset_forward, offset_left, height_delta
 
 
-def plate_pixels(pose, camera, settings):
+def plate_frames(pose, settings):
+    """Return each plate's center, horizontal tangent (toward the viewer's left) and tilted up axis."""
     pos_x, pos_y, height, yaw = pose
-    detected = []
+    frames = []
     for plate in range(4):
         angle = yaw + plate * math.pi / 2
         cosine, sine = math.cos(angle), math.sin(angle)
         radius, offset_forward, offset_left, height_delta = plate_geometry(settings, plate)
-        center_x = pos_x - radius * cosine + offset_forward * math.cos(yaw) - offset_left * math.sin(yaw)
-        center_y = pos_y - radius * sine + offset_forward * math.sin(yaw) + offset_left * math.cos(yaw)
-        if cosine * center_x + sine * center_y <= 0:
+        center = (pos_x - radius * cosine + offset_forward * math.cos(yaw) - offset_left * math.sin(yaw),
+                  pos_y - radius * sine + offset_forward * math.sin(yaw) + offset_left * math.cos(yaw),
+                  height + height_delta)
+        tangent = (-sine, cosine, 0.0)
+        up = (math.sin(ARMOR_TILT) * cosine, math.sin(ARMOR_TILT) * sine, math.cos(ARMOR_TILT))
+        normal = (-math.cos(ARMOR_TILT) * cosine, -math.cos(ARMOR_TILT) * sine, math.sin(ARMOR_TILT))
+        frames.append({'id': plate, 'center': center, 'tangent': tangent, 'up': up, 'normal': normal})
+    return frames
+
+
+def plate_pixels(pose, camera, settings):
+    """Project the light-bar endpoints of every plate facing the camera.
+
+    Corners follow the detector order: top-left, top-right, bottom-right, bottom-left in the image.
+    """
+    detected = []
+    origin = (0.0, 0.0, camera['z'])
+    for plate in plate_frames(pose, settings):
+        center, tangent, up, normal = plate['center'], plate['tangent'], plate['up'], plate['normal']
+        if dot(normal, [center[axis] - origin[axis] for axis in range(3)]) >= 0:
             continue
         corners = []
-        for side, up in ((-PLATE_HALF_WIDTH, PLATE_HALF_HEIGHT), (PLATE_HALF_WIDTH, PLATE_HALF_HEIGHT),
-                         (PLATE_HALF_WIDTH, -PLATE_HALF_HEIGHT), (-PLATE_HALF_WIDTH, -PLATE_HALF_HEIGHT)):
-            point = (center_x - side * sine, center_y + side * cosine, height + height_delta + up - camera['z'])
+        for side, lift in ((LIGHTBAR_HALF_SPAN, LIGHTBAR_HALF_LENGTH), (-LIGHTBAR_HALF_SPAN, LIGHTBAR_HALF_LENGTH),
+                           (-LIGHTBAR_HALF_SPAN, -LIGHTBAR_HALF_LENGTH), (LIGHTBAR_HALF_SPAN, -LIGHTBAR_HALF_LENGTH)):
+            point = [center[axis] + side * tangent[axis] + lift * up[axis] - origin[axis] for axis in range(3)]
             forward, left, top = (dot(point, axis) for axis in camera['basis'])
             if forward <= .01:
                 break
@@ -130,72 +151,22 @@ def plate_pixels(pose, camera, settings):
                 break
             corners.append([round(pixel_x, 3), round(pixel_y, 3)])
         if len(corners) == 4:
-            detected.append({"id": plate, "corners": corners})
+            detected.append({"id": plate["id"], "corners": corners})
     return detected
 
 
-def measurement_from_detections(detections, camera, settings):
-    """Recover a compact pose measurement from the visible plate corners.
-
-    The observer receives only the same corner data that the camera pipeline
-    exposes.  The inverse uses the known synthetic plate width and camera
-    intrinsics; it intentionally leaves the EKF to smooth pixel noise.
-    """
-    if not detections:
-        return None
-    measurements = []
-    for detection in detections:
-        plate_id = detection['id']
-        if type(plate_id) is not int or not 0 <= plate_id < 4 or len(detection['corners']) != 4:
+def plate_hit(start, end, plates):
+    """Return the id of the first plate whose strike face the segment crosses from the front."""
+    best = None
+    for plate in plates:
+        center, normal = plate['center'], plate['normal']
+        before = dot(normal, [start[axis] - center[axis] for axis in range(3)])
+        after = dot(normal, [end[axis] - center[axis] for axis in range(3)])
+        if before <= 0 or after > 0:
             continue
-        image_points = detection['corners']
-        local_points = ((-PLATE_HALF_WIDTH, PLATE_HALF_HEIGHT), (PLATE_HALF_WIDTH, PLATE_HALF_HEIGHT),
-                        (PLATE_HALF_WIDTH, -PLATE_HALF_HEIGHT), (-PLATE_HALF_WIDTH, -PLATE_HALF_HEIGHT))
-        rows = []
-        for (side, up), (pixel_x, pixel_y) in zip(local_points, image_points):
-            horizontal = (camera['width'] / 2 - pixel_x) / camera['focal']
-            vertical = (camera['height'] / 2 - pixel_y) / camera['focal']
-            rows.append(([side, up, 1, 0, 0, 0, -horizontal * side, -horizontal * up], horizontal))
-            rows.append(([0, 0, 0, side, up, 1, -vertical * side, -vertical * up], vertical))
-        homography = _solve_linear(rows)
-        if homography is None:
-            continue
-        side_left, up_left, lateral, side_up, up_up, height, depth_side, depth_up = homography
-        scale = (math.hypot(depth_side, side_left, side_up) + math.hypot(depth_up, up_left, up_up)) / 2
-        if scale <= 1e-9:
-            continue
-        side_x, side_y, _ = to_world((depth_side, side_left, side_up), camera)
-        plate_yaw = math.atan2(-side_x, side_y)
-        plate_x, plate_y, plate_z = to_world((1 / scale, lateral / scale, height / scale), camera)
-        robot_heading = math.remainder(plate_yaw - plate_id * math.pi / 2, math.tau)
-        robot_radius, offset_forward, offset_left, height_delta = plate_geometry(settings, plate_id)
-        center_x = (plate_x + robot_radius * math.cos(plate_yaw) - offset_forward * math.cos(robot_heading)
-                    + offset_left * math.sin(robot_heading))
-        center_y_world = (plate_y + robot_radius * math.sin(plate_yaw) - offset_forward * math.sin(robot_heading)
-                          - offset_left * math.cos(robot_heading))
-        center_height = camera['z'] + plate_z - height_delta
-        measurements.append((center_x, center_y_world, center_height, robot_heading))
-    if not measurements:
-        return None
-    reference_heading = measurements[0][3]
-    aligned = [(x, y, z, reference_heading + math.remainder(heading - reference_heading, math.tau))
-               for x, y, z, heading in measurements]
-    return [sum(item[axis] for item in aligned) / len(aligned) for axis in range(4)]
-
-
-def _solve_linear(rows):
-    matrix = [list(coefficients) + [value] for coefficients, value in rows]
-    for column in range(len(matrix)):
-        pivot = max(range(column, len(matrix)), key=lambda row: abs(matrix[row][column]))
-        if abs(matrix[pivot][column]) <= 1e-12:
-            return None
-        matrix[column], matrix[pivot] = matrix[pivot], matrix[column]
-        divisor = matrix[column][column]
-        matrix[column] = [value / divisor for value in matrix[column]]
-        for row in range(len(matrix)):
-            if row == column:
-                continue
-            factor = matrix[row][column]
-            matrix[row] = [value - factor * pivot_value
-                           for value, pivot_value in zip(matrix[row], matrix[column])]
-    return [row[-1] for row in matrix]
+        fraction = before / (before - after)
+        point = [start[axis] + fraction * (end[axis] - start[axis]) - center[axis] for axis in range(3)]
+        if (abs(dot(point, plate['tangent'])) <= PLATE_HALF_WIDTH
+                and abs(dot(point, plate['up'])) <= PLATE_HALF_HEIGHT and (best is None or fraction < best[0])):
+            best = (fraction, plate['id'])
+    return None if best is None else best[1]

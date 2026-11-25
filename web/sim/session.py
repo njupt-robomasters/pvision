@@ -1,57 +1,36 @@
-import json
 import math
-import select
-import subprocess
 import threading
 import time
 from collections import deque
 
-from observation import validate
-from sim.world import camera_model, measurement_from_detections
+from aim_params import TRACKER_FIELDS
+from observation import RIG_FIELDS, validate
+from sim.aim import Shots
 from sim.rig import VirtualRig
+from sim.world import PLATE_HALF_HEIGHT, camera_model, plate_frames
 
 HISTORY_SECONDS = 30
 HISTORY_SAMPLES = 16384
 LEASE = 0.35
+CAMERA_FIELDS = ('camera_width_px', 'camera_height_px', 'camera_hfov_deg')
 
 
-class ArmorObserver:
-    def __init__(self, binary):
-        self.process = subprocess.Popen([binary], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-
-    def send(self, line):
-        self.process.stdin.write((line + "\n").encode())
-        self.process.stdin.flush()
-        if not select.select([self.process.stdout], [], [], 0.5)[0]:
-            raise TimeoutError("EKF 响应超时")
-        return json.loads(self.process.stdout.readline())
-
-    def reset(self):
-        self.send("reset")
-
-    def observe(self, measurement, dt):
-        fields = [dt, int(measurement is not None), *(measurement or [])]
-        return self.send(" ".join(map(str, fields)))
-
-    def close(self):
-        try:
-            self.process.stdin.close()
-        except BrokenPipeError:
-            pass
-        try:
-            self.process.wait(timeout=0.5)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            self.process.wait()
-        self.process.stdout.close()
+def field_point(point, lift):
+    """车端世界系（原点在云台中心）→ 场地系。"""
+    return [point[0], point[1], point[2] + lift, *point[3:]]
 
 
 class Simulation:
-    def __init__(self, world, settings, observer=None):
+    def __init__(self, world, settings, aim, backend=None):
         self.world = world
-        self.observer = observer
+        self.backend = backend
         self.settings = settings
+        self.aim = aim
+        if backend:
+            backend.configure(aim, camera_model(settings), True)
         self.rig = VirtualRig()
+        self.shots = Shots()
+        self.last_command = None
         self.history = deque(maxlen=HISTORY_SAMPLES)
         self.condition = threading.Condition()
         self.running = False
@@ -79,35 +58,71 @@ class Simulation:
                   else self.world.observe(self.settings, camera=camera))
         self.record(sample, dt, rig, camera)
 
+    def fire_control(self, detections, rig, lift):
+        """车端 Solver → Tracker → Aimer → Shooter 的一帧输出，换算到场地系并附开火判定的中间量。"""
+        result = self.backend.frame(self.elapsed, rig['imu']['q_wxyz'], self.settings['bullet_speed_m_s'],
+                                    self.settings['team_color'], detections)
+        command, target = result['command'], result['target']
+        aim = {'state': result['state'], 'select_mode': result['select_mode'], 'control': command['control'],
+               'shoot': command['shoot'], 'command_rad': [command['yaw'], command['pitch']] if command['control'] else None,
+               'bullet_speed_m_s': result['bullet_speed'],
+               'aim_point': field_point(result['aim_point'], lift) if result['aim_point'] else None,
+               'observed': [field_point([*item['xyz'], item['yaw']], lift) for item in result['observed']]}
+        if target:
+            x = target['x']
+            # Shooter 按目标中心水平距离选容差（shooter.cpp:27），并比较当前云台偏航与上一帧指令
+            distance = math.hypot(x[0], x[2])
+            tolerance = self.aim['second_tolerance'] if distance > self.aim['judge_distance'] else self.aim['first_tolerance']
+            aim.update(target=target['name'], converged=target['converged'], jumped=target['jumped'],
+                       armors=[field_point(item, lift) for item in target['armors']],
+                       omega_apparent_rad_s=target['omega_apparent'], delay_s=target['delay_s'],
+                       threshold_rad_s=self.aim['apparent_speed_threshold'],
+                       distance_m=distance, tolerance_deg=tolerance)
+            if self.last_command is not None:
+                aim['yaw_error_deg'] = abs(math.degrees(math.remainder(result['gimbal'][0] - self.last_command[0], math.tau)))
+                if command['control']:
+                    aim['command_jump_deg'] = abs(math.degrees(math.remainder(command['yaw'] - self.last_command[0], math.tau)))
+        self.last_command = (command['yaw'], command['pitch']) if target else None
+        prediction = result['prediction']
+        return result, aim, target and [target['x'][index] for index in (0, 2, 4, 6, 8, 9, 10)], prediction and {
+            'x_m': prediction[0], 'y_m': prediction[2], 'z_m': prediction[4] + lift,
+            'vx_m_s': prediction[1], 'vy_m_s': prediction[3], 'spin_rad_s': prediction[7]}
+
     def record(self, sample, dt, rig, camera):
         truth, detections, speed, turn = sample
-        measurement = measurement_from_detections(detections, camera, self.settings)
-        result = self.observer.observe(measurement, self.dt if dt is None else dt) if self.observer else {}
-        estimate = result.get('estimate')
-        model = [*estimate, *truth[4:]] if estimate is not None else None
+        lift = camera['z']
+        aim, model, prediction = {}, None, None
+        if self.backend:
+            result, aim, state, prediction = self.fire_control(detections, rig, lift)
+            if state:
+                x, y, z, heading, radius, delta, height = state
+                model = [x, y, z + lift, heading, radius, delta, height, 0, 0, *truth[9:11], z + lift - PLATE_HALF_HEIGHT]
         yaw, pitch = rig['pose_rad']
-        aim = None
-        if estimate is not None and all(map(math.isfinite, estimate[:3])):
-            forward, left, up = estimate[:3]
-            distance = math.hypot(forward, left)
-            if distance > .01:
-                aim = [yaw + math.remainder(math.atan2(left, forward) - yaw, math.tau),
-                       math.atan2(camera['z'] - up, distance)]
-        reference = aim if self.rig_follow else rig['reference_rad']
-        if self.running and self.rig_follow and aim is not None:
-            self.rig.command(*aim, self.settings['rig_delay_s'])
+        command = None
+        if aim.get('command_rad'):
+            command = [yaw + math.remainder(aim['command_rad'][0] - yaw, math.tau), aim['command_rad'][1]]
+        if self.running and self.rig_follow and command is not None:
+            self.rig.command(*command, self.settings['rig_delay_s'])
+        reference = command if self.rig_follow else rig['reference_rad']
         rig.update(mode='follow' if self.rig_follow else 'manual', setpoint_rad=self.rig.reference,
-                   aim_rad=aim, reference_rad=reference,
+                   aim_rad=command, reference_rad=reference,
                    error_rad=[math.remainder(reference[0] - yaw, math.tau), reference[1] - pitch]
                    if reference is not None else None)
+        shots = {'fired': 0, 'hits': [], 'misses': []}
+        if dt is not None:
+            shots['hits'], shots['misses'] = self.shots.advance(dt, plate_frames(self.world.pose, self.settings))
+            if aim.get('shoot'):
+                shots['fired'] = self.shots.fire(self.elapsed, (0.0, 0.0, lift), rig['pose_rad'], self.settings)
+        shots.update(totals=dict(self.shots.totals), bullets=self.shots.positions())
         metrics = {"speed_m_s": speed, "spin_rad_s": turn, "detections": len(detections)}
         self.history.append({
             "id": self.frame, "time": self.elapsed, "truth": truth, "model": model,
-            "rig": rig, "camera": camera,
+            "rig": rig, "camera": camera, "aim": aim or None, "shots": shots,
+            "state": aim.get('state'), "select_mode": aim.get('select_mode'),
             "team_color": self.settings["team_color"],
             "source_hz": self.settings["source_hz"],
-            "detections": detections, "armor_num": len(detections), "prediction": result.get('prediction'),
-            "updated": bool(self.observer and measurement is not None), "metrics": metrics,
+            "detections": detections, "armor_num": len(detections), "prediction": prediction,
+            "metrics": metrics,
         })
         while self.history[-1]['time'] - self.history[0]['time'] > HISTORY_SECONDS + 1e-8:
             self.history.popleft()
@@ -169,10 +184,12 @@ class Simulation:
                 self.rig_axes = [0, 0]
             elif action == "reset":
                 self.rig = VirtualRig()
+                self.shots = Shots()
+                self.last_command = None
                 self.axes = [0, 0, 0]
                 self.rig_axes = [0, 0]
-                if self.observer:
-                    self.observer.reset()
+                if self.backend:
+                    self.backend.reset()
                 self.world.reset()
                 self.frame = 0
                 self.elapsed = 0.0
@@ -203,9 +220,21 @@ class Simulation:
                     self.next_step = time.monotonic() + self.dt
                 self.rig_axes = command['axes']
                 self.rig_expires = time.monotonic() + LEASE
+            elif action == 'profile':
+                aim = {key: value for key, value in command['values'].items() if key not in RIG_FIELDS}
+                values = validate({**self.settings, **{key: command['values'][key] for key in RIG_FIELDS}})
+                if self.backend:
+                    # 车端构造函数做最终校验；失败时抛 ValueError，旧参数继续生效
+                    self.backend.configure(aim, camera_model(values),
+                                           any(aim[key] != self.aim[key] for key in TRACKER_FIELDS))
+                self.aim = aim
+                self.settings = values
+                self.capture_paused()
             elif action in ('settings', 'patch-settings'):
                 values = command['values'] if action == 'settings' else validate({**self.settings, **command['values']})
                 frequency_changed = self.settings['source_hz'] != values['source_hz']
+                if self.backend and any(values[key] != self.settings[key] for key in CAMERA_FIELDS):
+                    self.backend.configure(self.aim, camera_model(values), False)
                 self.settings = values
                 if frequency_changed and self.running:
                     self.next_step = time.monotonic() + self.dt
@@ -221,13 +250,17 @@ class Simulation:
                     "camera": self.history[-1]['camera'], "arena": self.world.arena, "fps": self.settings['source_hz'],
                     "rig_follow": self.rig_follow,
                     "history_s": HISTORY_SECONDS, "history_samples": HISTORY_SAMPLES,
-                    "observer": self.observer is not None,
+                    "aim_backend": self.backend is not None,
                     "settings": self.settings, "error": self.error}
+
+    def profile_values(self):
+        with self.condition:
+            return {**{key: self.settings[key] for key in RIG_FIELDS}, **self.aim}
 
     def close(self):
         with self.condition:
             self.closed = True
             self.condition.notify()
         self.thread.join()
-        if self.observer:
-            self.observer.close()
+        if self.backend:
+            self.backend.close()

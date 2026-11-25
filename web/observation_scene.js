@@ -1,5 +1,6 @@
 const WIDTH = 704;
 const HEIGHT = 400;
+const TILT_SIN = Math.sin(Math.PI / 12), TILT_COS = Math.cos(Math.PI / 12);
 const LIVERY = {
   red: { body: ['#913e35', '#ad4a3b', '#cc6750', '#e8896b'], lamp: '#ff4d52' },
   blue: { body: ['#275e98', '#3574aa', '#4e91c2', '#8ec2e5'], lamp: '#389cff' },
@@ -88,10 +89,10 @@ function robot(faces, model, colors, plateColor, cameraOnly = false) {
   if (!model) return;
   const [posX, posY, plateZ, yaw, radius = .29, radiusDelta = .035, heightDelta = .06,
     offsetForward = 0, offsetLeft = 0, bodyLength = .6, bodyWidth = .58,
-    armorEdgeHeight = plateZ - .042] = model;
+    armorEdgeHeight = plateZ - .0625] = model;
   const transform = ([forward, left, up]) => [posX + forward * Math.cos(yaw) - left * Math.sin(yaw),
     posY + forward * Math.sin(yaw) + left * Math.cos(yaw), up];
-  const deck = plateZ - armorEdgeHeight - .042 + .22;
+  const deck = plateZ - armorEdgeHeight - .0625 + .22;
   const halfLength = bodyLength / 2, halfWidth = bodyWidth / 2;
   const neutral = ['#3a4945', '#58665e', '#607268', '#7c8980'];
   shell(faces, transform, bevelRing(halfLength - .045, halfWidth - .045, deck - .12, .055),
@@ -114,15 +115,18 @@ function robot(faces, model, colors, plateColor, cameraOnly = false) {
     const center = transform([-depth * Math.cos(angle) + (id % 2 ? offsetForward : 0),
       -depth * Math.sin(angle) + (id % 2 ? 0 : offsetLeft), top]);
     if (cameraOnly && Math.cos(yaw + angle) * center[0] + Math.sin(yaw + angle) * center[1] <= 0) continue;
-    const panel = (halfWidth, halfHeight, depth, offset = 0) => [[-halfWidth, halfHeight], [halfWidth, halfHeight], [halfWidth, -halfHeight], [-halfWidth, -halfHeight]].map(([side, up]) =>
-      [center[0] - (offset + side) * Math.sin(yaw + angle) - depth * Math.cos(yaw + angle),
-       center[1] + (offset + side) * Math.cos(yaw + angle) - depth * Math.sin(yaw + angle), top + up]);
-    const socket = panel(.115, .065, -.003);
+    // 装甲板上沿向车心后仰 15°（与 web/sim/world.py、solver.cpp:143 一致）
+    const panel = (halfWidth, halfHeight, depth, offset = 0) => [[-halfWidth, halfHeight], [halfWidth, halfHeight], [halfWidth, -halfHeight], [-halfWidth, -halfHeight]].map(([side, up]) => {
+      const back = depth - up * TILT_SIN;
+      return [center[0] - (offset + side) * Math.sin(yaw + angle) - back * Math.cos(yaw + angle),
+        center[1] + (offset + side) * Math.cos(yaw + angle) - back * Math.sin(yaw + angle), top + up * TILT_COS];
+    });
+    const socket = panel(.09, .075, -.003);
     const mount = panel(.072, .028, -depth + .09);
     for (const point of mount) point[2] -= .035 + (id % 2) * heightDelta;
     shell(faces, (point) => point, mount, socket, neutral);
-    faces.push({ points: panel(.088, .042, 0), color: '#263831' });
-    for (const offset of [-.078, .078]) faces.push({ points: panel(.01, .04, .004, offset), color: plateColor });
+    faces.push({ points: panel(.07, .0625, 0), color: '#263831' });
+    for (const offset of [-.0675, .0675]) faces.push({ points: panel(.005, .028, .004, offset), color: plateColor });
   }
 }
 
@@ -185,8 +189,21 @@ export function drawCamera(canvas, camera, sample, arena) {
   robot(faces, sample.truth, colors.body, colors.lamp, true);
   drawFaces(ctx, faces, projectPath);
   ctx.lineWidth = 2;
+  const toPixel = point => {
+    const local = cameraPoint(point);
+    return local[0] > near ? project(local) : null;
+  };
+  const aimPixel = sample.aim?.aim_point ? toPixel(sample.aim.aim_point) : null;
+  const centroid = corners => corners.reduce((sum, point) => [sum[0] + point[0] / 4, sum[1] + point[1] / 4], [0, 0]);
+  // 选中板：离 Aimer 瞄准点投影最近的检测框
+  const chosen = aimPixel && sample.detections.length ? sample.detections.reduce((best, item) => {
+    const [x, y] = centroid(item.corners);
+    const distance = Math.hypot(x - aimPixel[0], y - aimPixel[1]);
+    return distance < best[1] ? [item.id, distance] : best;
+  }, [null, Infinity])[0] : null;
   const labels = sample.detections.map(({ id, corners }) => {
-    path(ctx, corners, "#7dedc033", "#8ceac4");
+    const selected = id === chosen;
+    path(ctx, corners, selected ? '#f9cf493a' : '#7dedc033', selected ? '#f9cf49' : '#8ceac4');
     return { id, x: corners.reduce((sum, point) => sum + point[0], 0) / 4,
       y: Math.min(...corners.map((point) => point[1])) };
   }).sort((first, second) => first.x - second.x);
@@ -196,6 +213,20 @@ export function drawCamera(canvas, camera, sample, arena) {
     path(ctx, [[x, y], [x, row + 2]], null, "#8ceac4", false);
     label(ctx, `A${id + 1}`, Math.min(x - 9, width - 24), Math.max(16, row), "#a0f6d3");
   });
+  const unit = Math.max(1, width / 704);
+  // 云台光轴（画面中心）与 Aimer 瞄准点；两者的偏差就是 Shooter 判定前的瞄准误差
+  ctx.lineWidth = 1.5 * unit;
+  path(ctx, [[width / 2 - 14 * unit, height / 2], [width / 2 + 14 * unit, height / 2]], null, '#e6efeb99', false);
+  path(ctx, [[width / 2, height / 2 - 14 * unit], [width / 2, height / 2 + 14 * unit]], null, '#e6efeb99', false);
+  if (aimPixel) {
+    ctx.strokeStyle = sample.aim.shoot ? '#ff6b5b' : '#f9cf49'; ctx.lineWidth = 2 * unit;
+    ctx.beginPath(); ctx.arc(aimPixel[0], aimPixel[1], 9 * unit, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = '#ffb45c';
+  for (const bullet of sample.shots?.bullets ?? []) {
+    const pixel = toPixel(bullet);
+    if (pixel) { ctx.beginPath(); ctx.arc(pixel[0], pixel[1], 3.5 * unit, 0, Math.PI * 2); ctx.fill(); }
+  }
   ctx.strokeStyle = '#a2b6a055'; ctx.lineWidth = 1;
   for (const [x, y, dx, dy] of [[16, 16, 1, 1], [width - 16, 16, -1, 1], [16, height - 16, 1, -1], [width - 16, height - 16, -1, -1]]) {
     path(ctx, [[x + 12 * dx, y], [x, y], [x, y + 12 * dy]], null, '#adcbb288', false);
@@ -232,8 +263,19 @@ export function drawArena(canvas, sample, view, camera, arena) {
     path(ctx, [[posX, posY, 0], [posX, posY, posZ]].map(project), null, "#a0f6d3", false);
     ctx.beginPath(); ctx.arc(screenX, screenY, 5, 0, Math.PI * 2); ctx.fillStyle = "#a0f6d3"; ctx.fill();
   }
+  const aimPoint = sample.aim?.aim_point;
+  if (aimPoint) {
+    const [screenX, screenY] = project(aimPoint.slice(0, 3));
+    ctx.strokeStyle = sample.aim.shoot ? '#ff6b5b' : '#f9cf49'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(screenX, screenY, 7, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.fillStyle = '#ffb45c';
+  for (const bullet of sample.shots?.bullets ?? []) {
+    const [screenX, screenY] = project(bullet);
+    ctx.beginPath(); ctx.arc(screenX, screenY, 3, 0, Math.PI * 2); ctx.fill();
+  }
   label(ctx, `${view.follow ? '跟车视角' : '全场视角'}  /  ${maxX - minX} × ${maxY - minY} m`, 18, 68);
-  if (marker) label(ctx, '绿点 · 估计中心', 18, 377);
+  if (marker) label(ctx, `绿点 · 估计中心${aimPoint ? '  黄圈 · 瞄准点' : ''}${sample.shots?.bullets?.length ? '  橙点 · 弹丸' : ''}`, 18, 377);
 }
 
 export function drawModel(canvas, model, teamColor, view = [0, 0]) {

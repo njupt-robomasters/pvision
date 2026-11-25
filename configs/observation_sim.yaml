@@ -18,6 +18,10 @@ camera_width_px: 1440  # MV-CS016-10UC 全幅输出宽度，px
 camera_height_px: 1080  # MV-CS016-10UC 全幅输出高度，px
 camera_hfov_deg: 43.23  # 暂用水平视场角，deg；按全幅宽度和 calibration.yaml 中 fx=1817.31 px 估算
 rig_manual_rad_s: 0.52  # 手动相机摇杆满幅或按住方向键的转速，rad/s
-rig_accel_rad_s2: 12.0  # 两轴虚拟支架各自的最大角加速度，rad/s²，演示默认值
-rig_delay_s: 0.08  # 手动设定值进入模型前的延迟，s，按仿真时钟计时
 imu_sigma_rad: 0.0  # 输出姿态各轴的噪声标准差，rad；0 表示无扰动，不修改滤波器参数
+bullet_speed_m_s: 23.0  # 下位机上报的弹速，m/s；0 表示未上报，车端改用 sentry.yaml 的 bullet_speed_default
+bullet_speed_sigma_m_s: 0.0  # 实际出膛速度相对上报值的标准差，m/s；0 表示无散布
+fire_rate_hz: 10.0  # 开火指令有效时下位机的拨弹频率，发/s
+shot_spread_deg: 0.0  # 出膛方向在偏航、俯仰上各自的标准差，deg；0 表示无散布
+muzzle_yaw_bias_deg: 0.0  # 出膛方向相对云台的固定偏航偏差，deg，左正；用于在仿真里标定 yaw_offset
+muzzle_pitch_bias_deg: 0.0  # 出膛方向相对云台的固定俯仰偏差，deg，下正；用于在仿真里标定 pitch_offset

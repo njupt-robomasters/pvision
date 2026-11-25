@@ -1,4 +1,5 @@
 import argparse
+import errno
 import json
 import math
 import subprocess
@@ -8,9 +9,11 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from observation import DEFAULTS, FIELDS as SOURCE_FIELDS, Telemetry, drive_command, load_defaults
-from observation_profiles import LiveProfile
-from sim.session import ArmorObserver, Simulation
+from aim_params import SENTRY
+from observation import DEFAULTS, FIELDS as SOURCE_FIELDS, RIG_FIELDS, SIM_PROFILE, Telemetry, drive_command, load_defaults
+from observation_profiles import LiveProfile, SimAimProfile
+from sim.aim import AimBackend
+from sim.session import Simulation
 from sim.world import FlatWorld
 
 
@@ -22,9 +25,10 @@ FIELDS = {
 
 
 class Handler(SimpleHTTPRequestHandler):
-    def __init__(self, *args, defaults, live_profile, simulation, telemetry, **kwargs):
+    def __init__(self, *args, defaults, live_profile, aim_profiles, simulation, telemetry, **kwargs):
         self.defaults = defaults
         self.live_profile = live_profile
+        self.aim_profiles = aim_profiles
         self.simulation = simulation
         self.telemetry = telemetry
         super().__init__(*args, directory=BUILD / "web-sim", **kwargs)
@@ -70,9 +74,12 @@ class Handler(SimpleHTTPRequestHandler):
             if self.simulation is None:
                 return self.observation_error(503, "当前服务仅接收遥测")
             return self.send_json(200, json.dumps(dict(fields=SOURCE_FIELDS, defaults=self.defaults,
-                                                       origin=str(DEFAULTS), current=self.simulation.settings)).encode())
+                                                       origin=str(DEFAULTS), current=self.simulation.settings,
+                                                       rig_fields=list(RIG_FIELDS))).encode())
         if url.path == '/api/observation/profile/live':
-            return self.send_json(200, json.dumps(self.live_profile.describe()).encode())
+            return self.handle_live_profile()
+        if url.path == '/api/observation/profile/aim':
+            return self.handle_aim_profiles()
         if url.path == "/api/observation/sources":
             return self.send_json(200, json.dumps({"simulation": self.simulation is not None,
                                                    "telemetry": self.telemetry is not None}).encode())
@@ -104,12 +111,40 @@ class Handler(SimpleHTTPRequestHandler):
     def observation_error(self, status, message):
         self.send_json(status, json.dumps({"error": message}).encode())
 
+    def handle_live_profile(self, operation=None):
+        if self.live_profile is None:
+            return self.observation_error(503, '当前服务未启用 UDP 接收')
+        try:
+            profile = self.live_profile.describe() if operation is None else self.live_profile.update(operation)
+        except (ValueError, OverflowError) as error:
+            return self.observation_error(400, str(error))
+        except FileNotFoundError:
+            return self.observation_error(404, '尚无观测配置文件')
+        except OSError as error:
+            return self.observation_error(503, f'配置文件读写失败：{error}')
+        return self.send_json(200, json.dumps(profile).encode())
+
+    def handle_aim_profiles(self, operation=None):
+        if self.simulation is None:
+            return self.observation_error(503, '当前服务仅接收遥测')
+        try:
+            profile = (self.aim_profiles.describe(self.simulation) if operation is None
+                       else self.aim_profiles.update(operation, self.simulation))
+        except (ValueError, OverflowError) as error:
+            return self.observation_error(400, str(error))
+        except FileNotFoundError as error:
+            return self.observation_error(404, f'后端参数文件不存在：{Path(error.filename).name}')
+        except (OSError, RuntimeError) as error:
+            return self.observation_error(503, f'后端参数操作失败：{error}')
+        return self.send_json(200, json.dumps(profile).encode())
+
     def do_POST(self):
         path = urlsplit(self.path).path
         if path == "/api/observation/settings":
             return self.observation_error(405, "仿真选项仅在会话内应用")
         edit_live = path == '/api/observation/profile/live'
-        if path != "/api/observation/session" and not edit_live:
+        edit_aim = path == '/api/observation/profile/aim'
+        if path != "/api/observation/session" and not (edit_live or edit_aim):
             return self.send_error(404)
         if not edit_live and self.simulation is None:
             return self.observation_error(503, "当前服务仅接收遥测")
@@ -121,14 +156,16 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError("请求长度超出范围")
             payload = json.loads(self.rfile.read(size))
             if edit_live:
-                return self.send_json(200, json.dumps(self.live_profile.update(payload)).encode())
+                if not isinstance(payload, dict):
+                    raise ValueError('观测配置操作格式有误')
+                return self.handle_live_profile(payload)
+            if edit_aim:
+                if not isinstance(payload, dict):
+                    raise ValueError('后端参数操作格式有误')
+                return self.handle_aim_profiles(payload)
             data = drive_command(payload)
         except (ValueError, OverflowError) as error:
             return self.observation_error(400, str(error))
-        except FileNotFoundError:
-            return self.observation_error(404, '尚无观测配置文件')
-        except OSError as error:
-            return self.observation_error(503, f'配置文件读写失败：{error}')
         try:
             epoch = self.simulation.update(data)
             self.send_json(200, json.dumps({"epoch": epoch}).encode())
@@ -143,6 +180,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument('--profile-dir', type=Path, default=DEFAULTS.parent, help='实车观测配置目录')
+    parser.add_argument('--aim-profile', type=Path, default=SIM_PROFILE,
+                        help='仿真火控参数文件（车端自瞄参数 + 虚拟云台）')
     parser.add_argument("--telemetry-port", type=int)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--telemetry-only", action="store_true", help="只读接收遥测，不加载仿真或 EKF 进程")
@@ -151,30 +190,36 @@ def main():
     if options.telemetry_only and not options.telemetry_port:
         parser.error("--telemetry-only 需要 --telemetry-port")
     defaults = None
-    telemetry = simulation = observer = None
+    telemetry = simulation = backend = live_profile = aim_profiles = None
     try:
-        directory = options.profile_dir.resolve()
-        directory.mkdir(parents=True, exist_ok=True)
-        live_profile = LiveProfile(directory)
         if not options.telemetry_only:
-            defaults = load_defaults()
-            observer = ArmorObserver(BUILD / "observation_ekf")
-            simulation = Simulation(FlatWorld(), defaults.copy(), observer)
+            aim_profiles = SimAimProfile(options.aim_profile.absolute())
+            defaults = load_defaults(aim_profiles.path)
+            backend = AimBackend(BUILD / "aim_backend", SENTRY)
+            initial = aim_profiles.initial
+            simulation = Simulation(FlatWorld(), defaults, {key: value for key, value in initial.items() if key not in RIG_FIELDS}, backend)
         if options.telemetry_port:
+            live_profile = LiveProfile(options.profile_dir.absolute())
             telemetry = Telemetry((options.telemetry_bind, options.telemetry_port))
-        handler = partial(Handler, defaults=defaults, live_profile=live_profile, simulation=simulation, telemetry=telemetry)
+        handler = partial(Handler, defaults=defaults, live_profile=live_profile, aim_profiles=aim_profiles,
+                          simulation=simulation, telemetry=telemetry)
         with ThreadingHTTPServer(("127.0.0.1", options.port), handler) as server:
             print(f'自瞄后端 http://127.0.0.1:{server.server_port}/', flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass
+    except OSError as error:
+        if error.errno != errno.EADDRINUSE:
+            raise
+        raise SystemExit(f'端口 {options.port} 已被占用：用 `ss -ltnp | grep :{options.port}` 查看占用进程，'
+                         f'停止旧服务或用 --port 换端口') from None
     finally:
         if telemetry:
             telemetry.socket.close()
         if simulation:
             simulation.close()
-        elif observer:
-            observer.close()
+        elif backend:
+            backend.close()
 
 
 if __name__ == '__main__':

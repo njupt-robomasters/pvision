@@ -67,8 +67,13 @@ dd { color: var(--pine); font-weight: 600; }
 #backend-parameters details > :is(label, .config-path) { display: block; padding-bottom: 10px; }
 .profile-actions { margin-block: 8px; gap: 6px; }
 .profile-actions button { padding-inline: 8px; }
-#live-save-status { display: block; min-height: 1.5em; color: var(--muted); overflow-wrap: anywhere; }
-#live-window-active { margin-left: auto; color: var(--muted); }
+#live-save-status, #aim-profile-status { display: block; min-height: 1.5em; color: var(--muted); overflow-wrap: anywhere; }
+.profile-file-label { display: block; margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
+#fire-timeline { padding: 4px 16px 12px; }
+#fire-current { display: block; font-size: 13px; color: var(--pine); }
+#fire-events { margin-top: 6px; }
+#fire-events button { min-height: 28px; font-size: 12px; }
+#fire-chart { cursor: crosshair; }
 @media (max-width: 840px) {
   .analysis-layout { grid-template-columns: minmax(0, 1fr); }
   #backend-parameters { border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 10px; }
@@ -180,3 +185,14 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 #installation { margin: 10px 12px; }
 #mount-plan { max-width: 450px; }
 @media (max-width: 750px) { #sim-config-dock { grid-row: 1; } }
+#aim-groups details summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#aim-groups summary small { color: var(--muted); font-weight: 400; font-size: 11px; font-family: Consolas, monospace; }
+#aim-groups summary[data-dirty]:not([data-dirty=""])::after { content: attr(data-dirty); margin-left: auto; padding: 1px 6px; border-radius: 4px; background: #fbefc7; color: #7a5a06; font-size: 11px; font-weight: 600; }
+#aim-groups label.dirty input { border-color: #d6a72a; background: #fffaea; }
+#aim-groups .check-field { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; color: var(--pine); font-weight: 600; }
+.readonly-group dd { font-weight: 400; color: var(--muted); font-family: inherit; text-align: right; }
+#fire-state { padding: 0 16px 10px; } #fire-state div { padding: 4px 0; }
+#fire-current { display: block; font-size: 13px; color: var(--pine); }
+#fire-chart { cursor: crosshair; }
+#aim-groups .check-field input { width: auto; min-height: 0; }
+#aim-groups label.wide { grid-column: 1 / -1; }

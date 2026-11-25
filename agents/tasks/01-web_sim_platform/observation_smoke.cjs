@@ -47,10 +47,11 @@ async function run() {
     const start = await session();
     const initial = start.frames[0];
     assert.ok(initial.detections.length);
-    assert.equal(start.observer, true);
+    assert.equal(start.aim_backend, true);
     assert.ok(initial.model.every(Number.isFinite));
-    assert.ok(Math.abs(initial.model[0] - initial.truth[0]) < 0.01);
-    assert.ok(Math.abs(initial.model[1] - initial.truth[1]) < 0.01);
+    // 车端 Tracker 首帧按半径 0.2 m 初始化（tracker.cpp:216），中心与真值差几厘米
+    assert.ok(Math.abs(initial.model[0] - initial.truth[0]) < 0.1);
+    assert.ok(Math.abs(initial.model[1] - initial.truth[1]) < 0.1);
     assert.equal(initial.prediction, null);
     await action("start");
     await action("drive", { axes: [1, 0, 1] });
@@ -63,7 +64,7 @@ async function run() {
     assert.deepEqual([firstPrior.x_m, firstPrior.y_m, firstPrior.z_m], initial.model.slice(0, 3));
     assert.notDeepEqual([firstPrior.x_m, firstPrior.y_m, firstPrior.z_m], continuous.frames[1].model.slice(0, 3));
     assert.deepEqual([firstPrior.vx_m_s, firstPrior.vy_m_s, firstPrior.spin_rad_s], [0, 0, 0]);
-    assert.ok(continuous.frames.some(frame => frame.updated));
+    assert.ok(continuous.frames.some(frame => frame.state === 'tracking'));
     await action("pause");
     const paused = await session();
     await delay(180);
@@ -80,14 +81,22 @@ async function run() {
         ]}],
       } });
       const errors = [];
+      const profileRequests = [];
       page.on("pageerror", (error) => errors.push(error.message));
+      page.on('request', request => {
+        if (new URL(request.url()).pathname === '/api/observation/profile/live') profileRequests.push(request.method());
+      });
       await page.goto(base);
       await page.waitForFunction(() => !document.querySelector('#source').disabled);
       assert.equal(await page.inputValue('#source'), 'live');
       const liveProfile = async () => (await (await api('profile/live')).json());
       const initialProfile = await liveProfile();
-      assert.equal(await page.textContent('#live-window-active'), `回看窗口 ${initialProfile.current.window_s} s`);
+      await page.waitForFunction(value => document.querySelector('#view-window').value === value, String(initialProfile.current.window_s));
+      const liveWindow = initialProfile.current.window_s === 15 ? '30' : '15';
+      await page.selectOption('#view-window', liveWindow);
+      assert.deepEqual(await liveProfile(), initialProfile);
       const parameters = page.locator('#backend-parameters');
+      assert.equal(await parameters.locator('#view-window, #live-window').count(), 0);
       const curves = page.locator('#curves');
       const desktopParameters = await parameters.boundingBox(), desktopCurves = await curves.boundingBox();
       assert.ok(desktopParameters.x + desktopParameters.width < desktopCurves.x);
@@ -104,16 +113,18 @@ async function run() {
         };
       });
       await page.selectOption('#source', 'sim');
+      await page.locator('#live-profile').waitFor({state: 'hidden'});
       assert.equal(await page.inputValue('#view-window'), '15');
+      const liveRequests = profileRequests.length;
       await page.getByText("仿真已暂停").waitFor();
-      assert.equal(await page.textContent('#model-state'), '装甲角点 · C++ EKF');
+      assert.equal(await page.textContent('#model-state'), '车端 Tracker EKF');
       const expectedLabels = paused.frames.at(-1).detections.map(({id}) => `A${id + 1}`).sort();
       assert.ok(expectedLabels.length);
       assert.deepEqual(await page.evaluate(() => [...window.drawnPlateLabels].sort()), expectedLabels);
       assert.equal(await page.isVisible('#simulator'), false);
       const showSim = () => page.click('#tab-sim');
       const showOverview = () => page.click('#tab-aim');
-      assert.equal(await page.locator('#aim form').count(), 0);
+      assert.equal(await page.locator('#aim-profile').isVisible(), true);
       await showSim();
       await page.click("#reset");
       await showOverview();
@@ -280,7 +291,8 @@ async function run() {
       assert.equal(Object.hasOwn(current, 'mount_state'), false); assert.equal(current.body_length_m, .72);
       assert.deepEqual((await (await api('settings')).json()).defaults, defaults);
       assert.equal(await page.inputValue('#view-window'), '5');
-      assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), preferencesKey), {window: '5'});
+      assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), preferencesKey), {window: '5', liveWindow});
+      assert.equal(profileRequests.length, liveRequests, '仿真切换、改参和刷新期间不查询 UDP 发送配置');
       const blue = (await session()).frames.filter(frame => frame.team_color === 'blue');
       assert.ok(blue.slice(1).some((frame, index) => Math.abs(frame.time - blue[index].time - 1/240) < 1e-8));
       assert.equal(await page.locator('[name="travel_m_s"]').inputValue(), "0.8");
@@ -297,8 +309,8 @@ async function run() {
       assert.ok(mobileParameters.y + mobileParameters.height < mobileCurves.y);
       await page.locator("#source").selectOption("live");
       await page.locator('#camera-empty').waitFor({state: 'visible'});
+      assert.equal(await page.inputValue('#view-window'), liveWindow);
       await page.locator("#status").filter({ hasText: /正在等待 UDP 遥测|超过 1 s 未收到遥测/ }).waitFor();
-      await page.locator('#tracking-reference summary').click();
       sendTelemetry({ armor_num: 2, armor_x: 5, armor_y: 1, armor_z: .5, spin_rpm: 12, state: "tracking", select_mode: 'spin', cmd_shoot: true });
       await page.getByText("正在接收 UDP 遥测").waitFor();
       assert.match(await page.locator("#telemetry").textContent(), /5\.00 \/ 1\.00 \/ 0\.50 m · 估计转速 1\.26 rad\/s/);
@@ -325,6 +337,9 @@ async function run() {
       await page.locator('#timeline').fill(String(plain.time));
       assert.match(await page.locator('#metric-value').textContent(), /转速 —/);
       assert.equal(await page.textContent('#selection-mode'), '旋转');
+      assert.equal(await page.textContent('#metric-time'), await page.textContent('#rig-time'));
+      await page.locator('#rig-chart').click({position: {x: 50, y: 50}});
+      assert.equal(await page.textContent('#metric-time'), await page.textContent('#rig-time'));
       await page.click('#return-live'); await showOverview();
       await page.locator("#status").filter({ hasText: "超过 1 s 未收到遥测" }).waitFor();
       assert.equal(await page.locator('#center').textContent(), '—');
@@ -333,13 +348,10 @@ async function run() {
         await page.fill('#plotter-host', '999.0.0.1'); await page.click('#live-apply');
         await page.locator('#live-save-status').filter({hasText: 'IPv4'}).waitFor();
         const before = await liveProfile();
-        const window = before.current.window_s === 5 ? '15' : '5';
-        await page.selectOption('#live-window', window);
-        assert.equal(await page.textContent('#live-window-active'), `回看窗口 ${before.current.window_s} s`);
         await page.fill('#plotter-host', '127.0.0.1'); await page.fill('#plotter-port', telemetryPort);
         await page.click('#live-apply');
         await page.getByText('已应用到观测会话').waitFor();
-        assert.equal(await page.textContent('#live-window-active'), `回看窗口 ${window} s`);
+        assert.equal(await page.inputValue('#view-window'), liveWindow);
         assert.deepEqual((await liveProfile()).saved, before.saved);
         await page.fill('#plotter-host', '127.0.0.2');
         await page.click('#live-save');
@@ -347,18 +359,16 @@ async function run() {
         const written = await liveProfile();
         assert.equal(written.saved.plotter_host, '127.0.0.1');
         assert.equal(await page.inputValue('#plotter-host'), '127.0.0.2');
-        await page.selectOption('#live-window', '30'); await page.click('#live-apply');
-        await page.getByText('已应用到观测会话').waitFor();
+        assert.equal(written.saved.window_s, initialProfile.current.window_s);
         await page.click('#live-reload');
         await page.getByText('已重载草稿 · 待手动应用').waitFor();
-        assert.equal(await page.textContent('#live-window-active'), '回看窗口 30 s');
-        assert.equal(await page.inputValue('#live-window'), window);
+        assert.equal(await page.inputValue('#view-window'), liveWindow);
         assert.equal(await page.inputValue('#plotter-host'), '127.0.0.1');
         assert.equal(await page.inputValue('#plotter-port'), telemetryPort);
         if (process.env.BACKEND_MOBILE_SCREENSHOT) await parameters.screenshot({path: process.env.BACKEND_MOBILE_SCREENSHOT});
       }
       assert.deepEqual(errors, []);
-      console.log('通过装甲角点 EKF、会话参数、双源回看、桌面/手机布局和 UDP 断流检查');
+      console.log('通过车端火控链路、会话参数、双源回看、桌面/手机布局和 UDP 断流检查');
     } finally {
       await browser.close();
     }

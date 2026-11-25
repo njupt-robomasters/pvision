@@ -5,12 +5,14 @@ from collections import deque
 from functools import cache
 from pathlib import Path
 
+RIG_DYNAMICS = ('rig_yaw_hz', 'rig_yaw_damping', 'rig_pitch_hz', 'rig_pitch_damping')
+
 
 @cache
 def load_step():
     binary = Path(__file__).resolve().parents[2] / 'build' / 'libcamera_rig.so'
     step = ctypes.CDLL(str(binary)).rig_step
-    step.argtypes = [ctypes.POINTER(ctypes.c_double), *([ctypes.c_double] * 4)]
+    step.argtypes = [ctypes.POINTER(ctypes.c_double), *([ctypes.c_double] * 8)]
     step.restype = None
     return step
 
@@ -42,18 +44,18 @@ class VirtualRig:
         self.reference = self.active = (yaw, pitch)
         self.pending.clear()
 
-    def advance(self, until, limit):
+    def advance(self, until, settings):
         if until > self.time and (any(self.active) or any(self.state)):
-            load_step()(self.state, *self.active, limit, until - self.time)
+            load_step()(self.state, *self.active, settings['rig_accel_rad_s2'], until - self.time,
+                        *(settings[key] for key in RIG_DYNAMICS))
         self.time = until
 
     def sample(self, timestamp, settings):
-        limit = settings['rig_accel_rad_s2']
         while self.pending and self.pending[0][0] <= timestamp:
             due, target = self.pending.popleft()
-            self.advance(due, limit)
+            self.advance(due, settings)
             self.active = target
-        self.advance(timestamp, limit)
+        self.advance(timestamp, settings)
         yaw, pitch = self.state[:2]
         sigma = settings['imu_sigma_rad']
         measured = [angle + self.random.gauss(0, sigma) if sigma else angle for angle in (yaw, pitch)]

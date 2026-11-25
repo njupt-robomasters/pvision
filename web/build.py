@@ -17,13 +17,19 @@ def main():
                     '-o', OUTPUT.parent / 'libcamera_rig.so'], check=True)
     subprocess.run([*compiler, SOURCE / "sim/camera_rig.cpp", tools / "math_tools.cpp",
                     "-o", OUTPUT.parent / "camera_rig"], check=True)
-    subprocess.run([*compiler, SOURCE / "sim/observation.cpp", tools / "math_tools.cpp",
-                    tools / "extended_kalman_filter.cpp", "-o", OUTPUT.parent / "observation_ekf"], check=True)
+    aim = SOURCE.parent / "tasks" / "auto_aim"
+    libraries = subprocess.check_output(["pkg-config", "--libs", "opencv4", "yaml-cpp", "spdlog", "fmt"], text=True)
+    subprocess.run([*compiler, SOURCE / "sim/aim_backend.cpp",
+                    *(aim / f"{name}.cpp" for name in ("armor", "solver", "target", "tracker", "aimer", "shooter")),
+                    *(tools / f"{name}.cpp" for name in ("math_tools", "extended_kalman_filter", "trajectory")),
+                    *shlex.split(libraries), "-o", OUTPUT.parent / "aim_backend"], check=True)
+    (OUTPUT.parent / "observation_ekf").unlink(missing_ok=True)
     for name in ("index.html", "workbench.js", "observation.css", "observation.js",
                  "observation_scene.js", "observation_chart.js", "observation_drive.js", "observation_rig_chart.js",
-                 "observation_settings.js", "observation_panel.js"):
+                 "observation_settings.js", "observation_panel.js", "observation_aim_profile.js",
+                 "observation_fire_chart.js"):
         copyfile(SOURCE / name, OUTPUT / name)
-    for name in ("scene.json", "viewer.js"):
+    for name in ("scene.json", "viewer.js", "observation_rig_profile.js"):
         (OUTPUT / name).unlink(missing_ok=True)
     print(f"Web 仿真已构建 · {OUTPUT}")
 
