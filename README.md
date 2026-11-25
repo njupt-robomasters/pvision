@@ -16,7 +16,7 @@
 
 | 目录 | 内容 |
 |---|---|
-| `src/` | 主程序（`sentry_minipc`） |
+| `src/` | 主程序（`pvision`） |
 | `tasks/` | 识别（YOLO/传统）、追踪、弹道解算、瞄准、能量机关 |
 | `io/` | 相机（海康/USB/录像）、串口（CDC）驱动 |
 | `configs/` | 运行配置（主要用 `sentry.yaml`） |
@@ -58,7 +58,7 @@ python3 web/serve.py   # 启动服务，Ctrl+C 停止
 
 ### 自瞄后端参数与火控仿真
 
-- 仿真链路复用车上代码：合成相机输出装甲灯条角点，`build/aim_backend`（`web/sim/aim_backend.cpp`）按 `src/sentry_minipc.cpp` 的顺序调用 `Solver → Tracker → Aimer → Shooter`，虚拟云台跟随 Aimer 指令，Shooter 的开火指令驱动仿真弹丸。场景真值只用于画面、场地和命中判定。
+- 仿真链路复用车上代码：合成相机输出装甲灯条角点，`build/aim_backend`（`web/sim/aim_backend.cpp`）按 `src/pvision.cpp` 的顺序调用 `Solver → Tracker → Aimer → Shooter`，虚拟云台跟随 Aimer 指令，Shooter 的开火指令驱动仿真弹丸。场景真值只用于画面、场地和命中判定。
 - 合成装甲按车端 PnP 模型生成：灯条间距 135 mm、长 56 mm（`solver.cpp:14-16`），板面上沿后仰 15°（`solver.cpp:143`），目标按 3 号步兵小装甲识别。受击面按 140 × 125 mm 估算。仿真时钟与墙钟不同步，Aimer 走 `to_now=false` 分支（固定 5 ms 处理耗时 + 高 / 低速延迟）。
 - 「自瞄后端 → 后端参数」分组编辑跟踪器、选板、瞄准补偿、延迟补偿、开火判定和虚拟云台。键名和单位与 `configs/sentry.yaml` 一致，悬停标签可看车端出处和含义；改过未应用的字段标黄，分组标题显示待应用项数。
 - 「应用」把参数交给车端各类的构造函数重新构造（`Aimer`、`Shooter` 每次重建；改确认帧数等跟踪参数时 Tracker 重建并回到 lost），构造失败则保留旧参数并显示原因。仿真参数单独维护在 `configs/sim_aim.yaml`（车端自瞄参数 + 虚拟云台），键名单位与 `configs/sentry.yaml` 相同，可逐项对照合入车端；服务启动时读取，「保存」把当前应用值写回并保留注释，「重新加载」读回文件，「导入车端」把 sentry.yaml 的自瞄参数载入为草稿（不改 sentry.yaml）。两点俯仰补偿相同时保存为标量。文件可用 `--aim-profile` 指定。仓库默认值与 sentry.yaml 相同，只把 yaw / pitch 补偿清零：车端补偿针对实车机构偏差，仿真的枪管偏差在「仿真设置 → 发射机构」设置。
@@ -75,7 +75,7 @@ python3 web/serve.py   # 启动服务，Ctrl+C 停止
 
 ### 实车数据源
 
-调试台通过 DebugLink（`127.0.0.1:9871`，TCP）连接车端 `sentry_minipc`。车端与调试台在同一台机器时零配置；分机部署时在车上启动 `ssh -R 9871:127.0.0.1:9871 <调试机>` 端口转发即可。
+调试台通过 DebugLink（`127.0.0.1:9871`，TCP）连接车端 `pvision`。车端与调试台在同一台机器时零配置；分机部署时在车上启动 `ssh -R 9871:127.0.0.1:9871 <调试机>` 端口转发即可。
 
 ```bash
 # 只连实车，不启仿真
@@ -153,7 +153,7 @@ sudo udevadm control --reload && sudo udevadm trigger
 ```bash
 # 仅编译哨兵主程序（推荐）
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j"$(nproc)" --target sentry_minipc
+cmake --build build -j"$(nproc)" --target pvision
 
 # 编译全部目标（含标定工具、测试）
 cmake --build build -j"$(nproc)"
@@ -169,7 +169,7 @@ ctest --test-dir build --output-on-failure
 ### 直接运行
 
 ```bash
-./build/sentry_minipc configs/sentry.yaml
+./build/pvision configs/sentry.yaml
 ```
 
 运行时：
@@ -313,7 +313,7 @@ plt.show()
 ### 5. 完整自瞄主程序
 
 ```bash
-./build/sentry_minipc configs/sentry.yaml
+./build/pvision configs/sentry.yaml
 ```
 
 逐步确认：

@@ -17,7 +17,7 @@ ROOT="$(realpath "$(dirname "$SCRIPT")")"
 LOG_DIR="$ROOT/logs"
 BUILD="$ROOT/build"
 
-AIM_BIN="$BUILD/sentry_minipc"
+AIM_BIN="$BUILD/pvision"
 WEB_SERVE="$ROOT/web/serve.py"
 
 SERVICE="aim"
@@ -71,7 +71,7 @@ cmd_build() {
     mkdir -p "$BUILD"
     cmake -S "$ROOT" -B "$BUILD" \
         ${OpenVINO_DIR:+-DOpenVINO_DIR="$OpenVINO_DIR"} -DCMAKE_BUILD_TYPE=Release
-    cmake --build "$BUILD" -j"$(nproc)" --target sentry_minipc
+    cmake --build "$BUILD" -j"$(nproc)" --target pvision
     echo "[build] 构建 Web 仿真..."
     python3 "$ROOT/web/build.py"
     echo "[build] 完成"
@@ -80,13 +80,24 @@ cmd_build() {
 cmd_run() {
     local cfg="$ROOT/$(get_default_config)"
     mkdir -p "$LOG_DIR"
-    echo "[run] 自瞄（$cfg）+ 调试台，Ctrl+C 停止"
-    "$AIM_BIN" "$cfg" &
+    local ts; ts="$(date '+%Y-%m-%d %H:%M:%S')"
+    # 获取本机局域网 IP（取第一个非 127 的 IPv4）
+    local ip; ip="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | grep -v '^127\.' | head -1)"
+    echo "[$ts] [aim] 启动自瞄 + 调试台（Ctrl+C 停止）"
+    echo "[$ts] [aim] 配置文件：$cfg"
+    # 自瞄进程：崩溃时打印简洁错误，不输出 core dump 路径
+    (ulimit -c 0; exec "$AIM_BIN" "$cfg") &
     AIM_PID=$!
     python3 "$WEB_SERVE" &
     WEB_PID=$!
-    trap "kill $AIM_PID $WEB_PID 2>/dev/null; wait" INT TERM
-    wait
+    trap "echo; echo '[aim] 停止...'; kill $AIM_PID $WEB_PID 2>/dev/null; wait" INT TERM
+    # 监控自瞄进程，崩溃时打印时间戳和退出码
+    (wait $AIM_PID; code=$?
+     if [[ $code -ne 0 && $code -ne 130 && $code -ne 143 ]]; then
+         echo "[$(date '+%Y-%m-%d %H:%M:%S')] [aim] 自瞄进程退出（code=$code），调试台继续运行"
+     fi) &
+    echo "[$ts] [web] 调试台 http://${ip:-0.0.0.0}:8766/"
+    wait $WEB_PID
 }
 
 cmd_start() {
@@ -103,7 +114,7 @@ cmd_stop() {
         sudo systemctl stop "$SERVICE"
         echo "[stop] $SERVICE 已停止"
     else
-        pkill -x sentry_minipc 2>/dev/null && echo "[stop] sentry_minipc 已停止" || echo "[stop] sentry_minipc 未运行"
+        pkill -x pvision 2>/dev/null && echo "[stop] pvision 已停止" || echo "[stop] pvision 未运行"
         pkill -f "web/serve.py" 2>/dev/null && echo "[stop] serve.py 已停止" || echo "[stop] serve.py 未运行"
     fi
 }
@@ -112,8 +123,8 @@ cmd_status() {
     if command -v systemctl &>/dev/null && systemctl list-units --no-legend "$SERVICE.service" 2>/dev/null | grep -q .; then
         systemctl status "$SERVICE" --no-pager || true
     else
-        echo "--- sentry_minipc ---"
-        pgrep -a sentry_minipc || echo "未运行"
+        echo "--- pvision ---"
+        pgrep -a pvision || echo "未运行"
         echo "--- serve.py ---"
         pgrep -fa "web/serve.py" || echo "未运行"
     fi

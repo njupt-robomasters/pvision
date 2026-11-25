@@ -1,5 +1,5 @@
 // 仿真火控后端：把合成装甲角点交给车端共用的 auto_aim::Backend（tasks/auto_aim/backend.cpp），
-// 与 src/sentry_minipc.cpp 走同一条 Solver -> Tracker -> Aimer/Planner -> Shooter 链路。
+// 与 src/pvision.cpp 走同一条 Solver -> Tracker -> Aimer/Planner -> Shooter 链路。
 // stdin 每行一条命令，stdout 每行一条 JSON。
 //
 //   config <yaml 路径> <是否重建 Tracker 0|1> <图像宽 px> <图像高 px>

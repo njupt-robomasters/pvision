@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16.3)
 
-project(sp_vision)
+project(pvision)
 
 include(CTest)
 
@@ -31,8 +31,8 @@ add_subdirectory(tasks/auto_aim)
 set(SP_DEPS ${OpenCV_LIBS} fmt::fmt yaml-cpp spdlog::spdlog nlohmann_json::nlohmann_json)
 
 ################## 主程序 ##################
-add_executable(sentry_minipc src/sentry_minipc.cpp)
-target_link_libraries(sentry_minipc auto_aim tools io ${SP_DEPS})
+add_executable(pvision src/pvision.cpp)
+target_link_libraries(pvision auto_aim tools io ${SP_DEPS})
 
 ################## 能量机关（保留，不进主程序；需要 Ceres）##################
 option(BUILD_AUTO_BUFF "编译能量机关库与 auto_buff_test" OFF)

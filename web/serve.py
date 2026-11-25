@@ -301,6 +301,17 @@ def main():
     modes.add_argument('--car-only', action='store_true', help='只连车端，不启仿真')
     options = parser.parse_args()
 
+    import socket
+    def get_local_ip():
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(('8.8.8.8', 80))
+            return s.getsockname()[0]
+        except Exception:
+            return '0.0.0.0'
+        finally:
+            s.close()
+
     simulation = live_link = backend = sim_profile = car_profile = None
     calibration = Calibration()
 
@@ -317,7 +328,9 @@ def main():
         handler = partial(Handler, simulation=simulation, live=live_link,
                           sim_profile=sim_profile, car_profile=car_profile, calibration=calibration)
         with ThreadingHTTPServer(('0.0.0.0', options.port), handler) as server:
-            print(f'调试台 http://0.0.0.0:{server.server_port}/', flush=True)
+            ip = get_local_ip()
+            ts = __import__('time').strftime('%Y-%m-%d %H:%M:%S')
+            print(f'[{ts}] [web] 调试台 http://{ip}:{server.server_port}/', flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass
