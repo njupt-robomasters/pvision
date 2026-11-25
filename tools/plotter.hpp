@@ -7,12 +7,18 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+namespace YAML
+{
+class Node;
+}
+
 namespace tools
 {
 class Plotter
 {
 public:
   Plotter(std::string host = "127.0.0.1", uint16_t port = 9870);
+  static Plotter from_config(const YAML::Node & runtime, const std::string & profile_path);
 
   ~Plotter();
 

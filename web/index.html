@@ -33,8 +33,14 @@
         <div id="rig-traces" class="picker" role="group" aria-label="偏航与俯仰通道"></div>
         <div class="plot"><canvas id="rig-chart" aria-label="云台角度历史曲线"></canvas><span id="rig-chart-empty" class="plot-empty">等待样本</span></div>
         <div class="readout"><output id="rig-time"></output><div id="rig-readings" class="readings"></div></div></section>
-      <section id="live-profile" class="card instrument" hidden><h2>实车观测配置</h2><p id="live-origin" class="config-path"></p>
-        <div class="actions"><label>回看窗口（s，默认 30） <select id="live-window"><option>5</option><option>15</option><option>30</option></select></label><button id="live-save">保存实车观测配置</button><output id="live-save-status" role="status"></output></div></section>
+      <section class="card instrument" aria-labelledby="backend-title"><h2 id="backend-title">后端参数</h2>
+        <details><summary>运行参数 · 只读索引</summary>
+          <dl class="param-index"><div><dt>跟踪状态</dt><dd>检测确认帧数、暂失保留帧数、前哨站暂失保留帧数</dd></div><div><dt>选板策略</dt><dd>当前帧：<output id="selection-mode">未上报</output></dd></div><div><dt>瞄准补偿</dt><dd>偏航与俯仰偏置、延迟补偿</dd></div><div><dt>发射判定</dt><dd>距离阈值、容差、自动发射与备用弹速</dd></div><div><dt>运动规划</dt><dd>MPC 开关、轴限幅与权重</dd></div></dl>
+          <p class="field-note">参数来源：configs/sentry.yaml。选板状态取自实车 UDP 的 select_mode；配置中的 mode 属于全向感知决策。</p></details>
+        <details id="live-profile" hidden><summary>实车观测 · 遥测输出与回看</summary><p id="live-origin" class="config-path"></p>
+          <div class="fields"><label>UDP 目的 IPv4（plotter_host）<input id="plotter-host" type="text" inputmode="decimal" required></label><label>UDP 目的端口（plotter_port）<input id="plotter-port" type="number" min="1" max="65535" step="1" required></label></div>
+          <p class="field-note">发送端启动时通过 --plotter-config 读取保存的地址；Web 接收端的监听地址保持不变。</p>
+          <div class="actions"><label>回看窗口（s，默认 30） <select id="live-window"><option>5</option><option>15</option><option>30</option></select></label><button id="live-save">保存观测配置</button><output id="live-save-status" role="status"></output></div></details></section>
     </div>
     </section>
   <section id="simulator" role="tabpanel" aria-labelledby="tab-sim" tabindex="-1" hidden>
@@ -51,7 +57,7 @@
     </div>
     <div id="sim-config-dock"><form id="settings" class="card" novalidate><div class="settings-heading"><h2>仿真参数</h2><span class="badge">仅当前会话</span></div><p id="sim-origin" class="config-path"></p>
         <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC：1440 × 1080，Bayer RG 8，全幅最高 249.1 fps；水平 43.23° 暂按全幅和标定焦距 1817.31 px 换算。</p></details>
-        <details id="rig-settings"><summary>云台</summary><label><input id="rig-follow" type="checkbox" disabled> 跟随自瞄</label><div id="rig-fields" class="fields"></div></details>
+        <details id="rig-settings"><summary>云台</summary><div id="rig-fields" class="fields"></div></details>
         <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用</button><button type="button" id="defaults" title="恢复相机、云台和目标车辆的全部默认参数" disabled>恢复默认值</button></div>
         <output id="settings-status" role="status"></output>
       </form></div>
@@ -66,9 +72,10 @@
         <div id="manual" class="console-form" hidden><div class="manual"><div id="pad" class="joystick" role="group" aria-label="车辆平移：前后左右" aria-disabled="true"><i></i></div><div><div class="actions"><button type="button" data-turn="1" disabled>⟲ 左转</button><button type="button" data-turn="-1" disabled>⟳ 右转</button></div><p>WASD 平移 · Q / E 转向</p></div></div><div class="fields" id="speeds"></div></div>
         <div id="auto" class="console-form" hidden><div id="automatic" class="actions"><label><input id="translate" type="checkbox"> 往复平移</label><label><input id="rotate" type="checkbox"> 原地旋转</label></div><div class="fields" id="auto-speeds"></div></div>
       </section>
-      <section><div class="drive-head"><h3>云台</h3><output id="rig-mode" class="badge">手动</output></div>
-        <div class="camera-controls"><div class="manual"><div id="rig-pad" class="joystick" role="group" aria-label="云台方向：上仰、下俯、左转、右转" aria-disabled="true"><i></i></div><div><strong>↑ 抬头　↓ 低头</strong><p>← 左转　→ 右转</p><output id="rig-pose"></output></div></div><div class="fields" id="rig-speed"></div>
-        <details id="rig-angles"><summary>指定相机朝向</summary><div class="fields"><label>偏航（°，左为正）<input id="rig-yaw" type="number" placeholder="保持当前" min="-180" max="180" step="any"></label><label>俯仰（°，下为正）<input id="rig-pitch" type="number" placeholder="保持当前" min="-90" max="90" step="any"></label></div><button id="send-rig" disabled>转到指定角度</button></details></div></section></div></div>
+      <section><div class="drive-head"><h3>云台</h3><label><input id="rig-follow" type="checkbox" disabled> 跟随自瞄</label></div>
+        <div class="camera-controls"><div class="manual"><div id="rig-pad" class="joystick" role="group" aria-label="云台方向：抬头、低头、左转、右转" aria-disabled="true"><i></i></div><div class="rig-directions"><span>↑ 抬头</span><span>↓ 低头</span><span>← 左转</span><span>→ 右转</span></div></div>
+          <div class="fields rig-readback"><label>当前偏航（°，左正）<input id="rig-yaw" data-axis="yaw_rad" type="number" placeholder="—" title="输入偏航角，留空保持" min="-180" max="180" step="any" disabled></label><label>当前俯仰（°，下正）<input id="rig-pitch" data-axis="pitch_rad" type="number" placeholder="—" title="输入俯仰角，留空保持" min="-90" max="90" step="any" disabled></label></div>
+          <div class="fields" id="rig-speed"></div></div></section></div></div>
     <div class="console-foot"><output id="rig-status" role="status"></output><button id="resize-sim" title="调整窗口尺寸" aria-label="调整窗口尺寸">⤡</button></div>
   </aside>
 </body>

@@ -122,7 +122,7 @@ class Telemetry:
                 if not isinstance(data, dict):
                     continue
                 frame = self.observation(data)
-                if frame['armor_num'] is None and not frame['rig']:
+                if frame['armor_num'] is None and not frame['rig'] and frame['select_mode'] is None:
                     continue
                 now = time.monotonic()
                 with self.lock:
@@ -177,6 +177,7 @@ class Telemetry:
         return {
             "rig": rig or None, "armor_num": count,
             "state": data.get("state") if isinstance(data.get("state"), str) else None,
+            "select_mode": data.get("select_mode") if data.get("select_mode") in ('none', 'straight', 'spin', 'mpc') else None,
             "armor": values(("armor_x", "armor_y", "armor_z")) if count and count > 0 else None,
             "spin_estimate_rad_s": spin_rad_s,
             "model": model,

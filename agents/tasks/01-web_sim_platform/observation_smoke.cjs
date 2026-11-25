@@ -289,11 +289,13 @@ async function run() {
       await page.locator("#source").selectOption("live");
       await page.locator('#camera-empty').waitFor({state: 'visible'});
       await page.locator("#status").filter({ hasText: /正在等待 UDP 遥测|超过 1 s 未收到遥测/ }).waitFor();
-      sendTelemetry({ armor_num: 2, armor_x: 5, armor_y: 1, armor_z: .5, spin_rpm: 12, state: "tracking", cmd_shoot: true });
+      await page.locator('#backend-title + details summary').click();
+      sendTelemetry({ armor_num: 2, armor_x: 5, armor_y: 1, armor_z: .5, spin_rpm: 12, state: "tracking", select_mode: 'spin', cmd_shoot: true });
       await page.getByText("正在接收 UDP 遥测").waitFor();
       assert.match(await page.locator("#telemetry").textContent(), /5\.00 \/ 1\.00 \/ 0\.50 m · 估计转速 1\.26 rad\/s/);
       const plain = (await (await api('telemetry')).json()).frames.at(-1);
       assert.equal(plain.cmd_shoot, undefined); assert.equal(plain.prediction, null);
+      assert.equal(await page.textContent('#selection-mode'), '旋转');
       assert.equal(await page.locator('#model-color').textContent(), '未上报');
       await page.getByText('遥测未提供所选预测值').waitFor();
       await page.click('#metric [data-key="spin_rad_s"]');
@@ -301,6 +303,7 @@ async function run() {
       sendTelemetry({armor_num: 2, is_detect: true, cmd_yaw_deg: 10, cmd_pitch_deg: -3, imu_yaw: 7,
         prediction: {y_m: -0.375, vx_m_s: -3, vy_m_s: 4, spin_rad_s: -1.2}, x: 1, y: 0, z: .3, a: 90, r: .25, l: .04, h: .03});
       await page.locator('#metric-value').filter({hasText: /-1\.200 rad\/s/}).waitFor();
+      assert.equal(await page.textContent('#selection-mode'), '未上报');
       const readings = await page.textContent('#rig-readings');
       for (const value of ['偏航设定 10.00°', '偏航反馈 7.00°', '俯仰设定 -3.00°', '俯仰反馈 无数据']) assert.ok(readings.includes(value));
       await showOverview();
@@ -312,9 +315,20 @@ async function run() {
       assert.equal(await page.isVisible('#diagnostics'), true);
       await page.locator('#timeline').fill(String(plain.time));
       assert.match(await page.locator('#metric-value').textContent(), /转速 —/);
+      assert.equal(await page.textContent('#selection-mode'), '旋转');
       await page.click('#return-live'); await showOverview();
       await page.locator("#status").filter({ hasText: "超过 1 s 未收到遥测" }).waitFor();
       assert.equal(await page.locator('#center').textContent(), '—');
+      if (process.env.TEST_TEMP_PROFILE === '1') {
+        await page.locator('#live-profile summary').click();
+        await page.fill('#plotter-host', '999.0.0.1'); await page.click('#live-save');
+        await page.locator('#live-save-status').filter({hasText: 'IPv4'}).waitFor();
+        await page.fill('#plotter-host', '127.0.0.1'); await page.fill('#plotter-port', '19883'); await page.click('#live-save');
+        await page.getByText('已保存观测配置').waitFor();
+        await page.reload(); await page.locator('#live-profile summary').click();
+        assert.equal(await page.inputValue('#plotter-host'), '127.0.0.1');
+        assert.equal(await page.inputValue('#plotter-port'), '19883');
+      }
       assert.deepEqual(errors, []);
       console.log('通过装甲角点 EKF、会话参数、双源回看、桌面/手机布局和 UDP 断流检查');
     } finally {

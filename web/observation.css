@@ -151,15 +151,20 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 .console .fields label { grid-template-rows: 1fr 34px; align-items: end; }
 .console .fields input { height: 34px; }
 .console .manual { flex-direction: row; align-items: center; gap: 14px; padding: 2px 0 10px; }
-.console .manual strong { font-size: 13px; }
 .console .manual p { margin: 4px 0; }
-#rig-angles { padding: 0 0 8px; border: 0; border-top: 1px solid var(--line); border-radius: 0; margin: 8px 0 0; }
-#rig-angles:not([open]) { padding-bottom: 0; }
+.rig-directions { display: grid; grid-template-columns: repeat(2, auto); gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.rig-readback { margin-bottom: 8px; }
+.rig-readback input { font-variant-numeric: tabular-nums; }
+.rig-readback input::placeholder { color: var(--pine); opacity: 1; }
+.param-index { padding-inline: 0; }
+.param-index dt { flex: none; }
+.param-index dd { text-align: right; font: inherit; }
+#live-profile input[type=text] { min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; }
+#live-profile .actions { padding-bottom: 10px; }
 .diagnostics .title, .axis-scales { flex-wrap: wrap; }
 .axis-scales { display: flex; gap: 6px 12px; }
 .axis-scales select { min-height: 28px; }
 @container (min-width: 460px) { #auto-speeds { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.camera-controls small, #rig-pose { display: block; }
 [data-turn] { touch-action: none; user-select: none; }
 #installation { margin: 10px 12px; }
 #mount-plan { max-width: 450px; }

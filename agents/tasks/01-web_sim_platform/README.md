@@ -124,6 +124,13 @@ WSL 编译和 Windows Chrome 回归通过，覆盖按键与摇杆、组合旋转
 - 预测图左侧 m、右侧 rad/s 分别定标和缩放，m/s 使用独立区域。浏览器测试直接比较两轴实际绘制的刻度，检查调整其中一轴时另一轴及回放时间保持不动。
 - WSL 构建、16 项 Python 测试及两组 Chrome 回归通过。手动浮窗在 1280、390、320 px 视口下的两只摇杆均为 78 × 78 px，同排速度框等高对齐，浮窗无横向溢出。
 
+## 第六版：就地设角和观测配置
+
+- 上一版基线 `26fd641`。快捷台保留一个跟随开关；手动设角只提交当前轴。角度输入框用最新反馈作占位读数，输入值独立于轮询；回车、失焦和鼠标移出共用一次提交，Esc 与留空保留原位。
+- `src/sentry_minipc.cpp` 发出的 `select_mode` 随帧保存，回放区分 `none`、`straight`、`spin`、`mpc` 和缺项。全向感知的 `mode` 与此字段分开。仿真沿用原观测器，没有接入实车选板。
+- `LiveProfile` 从 `configs/sentry.yaml` 读取 UDP 地址的初始值，以 `observation_live.local.yaml` 保存观测专用字段。发送端可用 `--plotter-config` 指定同格式文件，选板、发射、规划和相机配置均未接入网页写入接口。
+- WSL Web 构建、17 项 Python 单测及两组 Chrome 回归通过。单独编译 `plotter_probe.cpp` 与 `tools/plotter.cpp`，用临时观测配置发送 JSON 到回环 UDP 并收到原包。`sentry_minipc` 完整构建在 CMake 配置阶段缺少 `OpenVINOConfig.cmake`；本轮未连接硬件。
+
 ## 后续选型
 
 - Phase 1 的范围，以及“先调整识别”具体指哪一项：识别页面（选项卡 4）先做，还是先改识别算法本身

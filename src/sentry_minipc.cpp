@@ -30,6 +30,7 @@ using namespace std::chrono;
 
 const std::string keys =
   "{help h usage ? |                     | 输出命令行参数说明}"
+  "{plotter-config |                     | 可选的本地 UDP 遥测目的地址配置}"
   "{@config-path   | configs/sentry.yaml | 位置参数，yaml配置文件路径 }";
 
 constexpr double RAD2DEG = 57.29577951308232;
@@ -48,10 +49,7 @@ int main(int argc, char * argv[])
   const double bullet_speed_default =
     yaml["bullet_speed_default"] ? yaml["bullet_speed_default"].as<double>() : 20.0;
 
-  const std::string plotter_host =
-    yaml["plotter_host"] ? yaml["plotter_host"].as<std::string>() : "127.0.0.1";
-  const int plotter_port = yaml["plotter_port"] ? yaml["plotter_port"].as<int>() : 9870;
-  tools::Plotter plotter(plotter_host, plotter_port);
+  auto plotter = tools::Plotter::from_config(yaml, cli.get<std::string>("plotter-config"));
 
   std::filesystem::create_directories("logs");
   std::ofstream csv("logs/aim.csv");

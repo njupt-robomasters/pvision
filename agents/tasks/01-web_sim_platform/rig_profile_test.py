@@ -150,13 +150,15 @@ class RigTest(unittest.TestCase):
                 query('session', {'action': 'patch-settings', 'values': {'imu_sigma_rad': -1}})
             self.assertEqual(invalid.exception.code, 400)
             self.assertEqual(query('settings')['current'], {**defaults, 'source_hz': 120.5, 'team_color': 'blue'})
-            self.assertEqual(query('profile/live', {'window_s': 5})['saved'], {'window_s': 5})
+            defaults_live = query('profile/live')['defaults']
+            profile = {**defaults_live, 'window_s': 5, 'plotter_host': '127.0.0.1', 'plotter_port': port}
+            self.assertEqual(query('profile/live', profile)['saved'], profile)
             with self.assertRaises(HTTPError) as invalid:
                 query('profile/live', values)
             self.assertEqual(invalid.exception.code, 400)
         with service(*combined) as query:
             self.assertEqual(query('settings')['current'], defaults)
-            self.assertEqual(query('profile/live')['saved'], {'window_s': 5})
+            self.assertEqual(query('profile/live')['saved'], profile)
             for path in old_files:
                 self.assertEqual(path.read_text(encoding='utf-8'), old_contents)
         with service('--telemetry-only', *combined) as query:
@@ -165,6 +167,21 @@ class RigTest(unittest.TestCase):
                 query('session', {'action': 'start'})
             self.assertEqual(error.exception.code, 503)
         self.assertEqual(before, vehicle.read_bytes())
+
+    def test_live_profile_validation_and_migration(self):
+        from observation_profiles import LiveProfile
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (directory / 'observation_live.local.yaml').write_text('window_s: 15\n', encoding='utf-8')
+        live = LiveProfile(directory)
+        expected = {**live.defaults, 'window_s': 15}
+        self.assertEqual(live.saved, expected)
+        for fields in ({'plotter_host': 'localhost'}, {'plotter_host': 0}, {'plotter_port': 65536},
+                       {'plotter_port': True}, {'mode': 0}, {'select_mode': 'spin'}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                live.save({**expected, **fields})
+        self.assertEqual(live.saved, expected)
+        live.save({'window_s': 30})
+        self.assertEqual(LiveProfile(directory).saved, live.defaults)
 
 
 if __name__ == '__main__':

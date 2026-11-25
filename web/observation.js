@@ -17,6 +17,8 @@ const modeButtons = [...document.querySelectorAll('[data-mode]')];
 const configForms = [form, get('mount')];
 const quickGroups = [get('manual'), get('auto'), get('rig-speed')];
 const angleInputs = [get('rig-yaw'), get('rig-pitch')];
+let angleWrite = Promise.resolve();
+const selectionModes = {none: '无选板', straight: '直瞄', spin: '旋转', mpc: 'MPC 规划'};
 const radians = degrees => degrees * Math.PI / 180;
 const degrees = angle => angle * 180 / Math.PI;
 let lastRig = '0,0', rigSent = 0, floating = false;
@@ -124,11 +126,9 @@ function showControls() {
     if (panelOpen()) paintCamera('sim-camera', frame);
     const {width, height, hfov_deg} = frame.camera;
     get('sim-camera-details').textContent = `${width} × ${height} px · 水平 ${hfov_deg}°`;
-    const [yaw, pitch] = frame.rig.pose_rad.map(degrees);
-    get('rig-pose').textContent = `偏航 ${yaw.toFixed(2)}° · 俯仰 ${pitch.toFixed(2)}°`;
+    angleInputs.forEach((input, index) => { input.placeholder = degrees(frame.rig.pose_rad[index]).toFixed(2); });
   }
   get('rig-follow').checked = Boolean(sim.rig_follow);
-  get('rig-mode').textContent = sim.rig_follow ? '跟随自瞄' : '手动';
   updateRigInputs();
   get('motion').textContent = frame ? `${frame.metrics.speed_m_s.toFixed(2)} m/s · ${frame.metrics.spin_rad_s.toFixed(2)} rad/s` : '—';
   get('start').textContent = sim.running ? '暂停仿真' : '开始仿真';
@@ -181,6 +181,7 @@ function display() {
     frame?.armor && `装甲板 ${frame.armor.map((value) => value.toFixed(2)).join(' / ')} m`,
     frame?.spin_estimate_rad_s != null && `估计转速 ${frame.spin_estimate_rad_s.toFixed(2)} rad/s`].filter(Boolean).join(' · ') || 'UDP / 只读接收';
   get('detections').textContent = frame?.armor_num != null ? `${frame.armor_num} 块装甲板` : '无观测';
+  get('selection-mode').textContent = isSim ? '仿真观测器未运行选板' : selectionModes[frame?.select_mode] ?? '未上报';
   get('camera').hidden = !isSim; get('camera-empty').hidden = isSim;
   if (isSim && frame) paintCamera('camera', frame);
   const model = frame?.model;
@@ -199,7 +200,6 @@ function display() {
 function updateRigInputs() {
   for (const input of angleInputs) input.disabled = !canRig();
   get('rig-pad').setAttribute('aria-disabled', String(!canRig()));
-  get('send-rig').disabled = !canRig() || !angleInputs.some(input => input.value !== '') || angleInputs.some(input => !input.validity.valid);
 }
 
 async function poll() {
@@ -250,7 +250,7 @@ async function change(action, options = {}, status = get('rig-status')) {
   clearControls(); setBusy(true);
   let failure;
   try {
-    await flushQuick(); await polling;
+    await Promise.all([flushQuick(), angleWrite, polling]);
     await post('session', { action, ...options }); await sync(sim);
   } catch (error) { failure = error; }
   finally { setBusy(false); display(); if (failure) status.textContent = `操作失败：${failure.message}`; }
@@ -262,24 +262,35 @@ get('source').onchange = async () => {
   floating = false; clearHover(); get('view-window').value = source() === 'live' ? liveWindow : simWindow;
   lastCommand = '0,0,0'; lastRig = '0,0';
   reflectSource(source()); setBusy(true);
-  try { await flushQuick(); await polling; await sync(active()); }
+  try { await Promise.all([flushQuick(), angleWrite, polling]); await sync(active()); }
   catch (error) { showConnectionError(`数据源连接失败：${error.message}`); setBusy(false); return; }
   setBusy(false); display();
 };
-get('send-rig').onclick = async () => {
-  const values = {};
-  for (const [index, input] of angleInputs.entries()) {
-    if (!input.reportValidity()) return;
-    if (input.value !== '') values[index === 0 ? 'yaw_rad' : 'pitch_rad'] = radians(input.valueAsNumber);
-  }
-  if (Object.keys(values).length && await change('rig', values)) {
-    for (const input of angleInputs) input.value = '';
-    updateRigInputs();
-  }
-};
+for (const input of angleInputs) {
+  input.onfocus = () => cameraStick.clear();
+  input.onblur = () => {
+    const value = input.valueAsNumber, valid = input.validity.valid;
+    input.value = '';
+    if (!canRig()) return;
+    if (!valid) {
+      get('rig-status').textContent = `角度须在 ${input.min}° 至 ${input.max}° 之间，已保留原位`;
+      return;
+    }
+    if (!Number.isFinite(value)) return;
+    angleWrite = angleWrite.then(() => post('session', {action: 'rig', [input.dataset.axis]: radians(value)}))
+      .then(() => { get('rig-status').textContent = ''; })
+      .catch(error => { get('rig-status').textContent = `设角失败：${error.message}`; });
+  };
+  input.onpointerleave = event => { if (event.pointerType === 'mouse' && document.activeElement === input) input.blur(); };
+  input.onkeydown = event => {
+    if (event.key !== 'Enter' && event.key !== 'Escape') return;
+    event.preventDefault(); event.stopPropagation();
+    if (event.key === 'Escape') input.value = '';
+    if (event.key === 'Escape' || input.reportValidity()) input.blur();
+  };
+}
 get('rig-follow').onchange = async event => {
   if (await change('rig-mode', {follow: event.target.checked})) {
-    for (const input of angleInputs) input.value = '';
     get('rig-status').textContent = sim.rig_follow ? '跟随自瞄已启用' : '已恢复手动控制';
   }
 };
@@ -321,6 +332,8 @@ for (const id of ['arena', 'model', 'chart', 'rig-chart']) observer.observe(get(
 
 function showOrigin(id, profile) {
   get(id).textContent = `配置来源：${profile.origin} · 保存位置：${profile.path}`;
+  get('plotter-host').value = profile.saved.plotter_host;
+  get('plotter-port').value = profile.saved.plotter_port;
 }
 let quickTimer, quickWrite = Promise.resolve(), pendingQuick = {};
 const validQuick = new Map();
@@ -385,16 +398,14 @@ get('live-window').onchange = event => {
 };
 get('live-save').onclick = async () => {
   if (busy || source() !== 'live') return;
+  if (![get('plotter-host'), get('plotter-port')].every(input => input.reportValidity())) return;
   setBusy(true);
   try {
-    showOrigin('live-origin', await post('profile/live', {window_s: Number(liveWindow)}));
+    const values = {window_s: Number(liveWindow), plotter_host: get('plotter-host').value.trim(), plotter_port: get('plotter-port').valueAsNumber};
+    showOrigin('live-origin', await post('profile/live', values));
     get('live-save-status').textContent = '已保存观测配置';
   } catch (error) { get('live-save-status').textContent = `保存失败：${error.message}`; }
   finally { setBusy(false); }
-};
-for (const input of angleInputs) input.oninput = updateRigInputs;
-for (const input of angleInputs) input.onkeydown = event => {
-  if (event.key === 'Enter') { event.preventDefault(); get('send-rig').click(); }
 };
 
 async function prepareSim() {
