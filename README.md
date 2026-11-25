@@ -18,12 +18,12 @@
 |---|---|
 | `src/` | 主程序（`sentry_minipc`） |
 | `tasks/` | 识别（YOLO/传统）、追踪、弹道解算、瞄准、能量机关 |
-| `io/` | 相机、串口（CDC）、云台、MAVLink 等驱动 |
+| `io/` | 相机（海康/USB/录像）、串口（CDC）驱动 |
 | `configs/` | 运行配置（主要用 `sentry.yaml`） |
-| `calibration/` | 相机内参和手眼标定工具 |
-| `tools/` | 日志、EKF、PID、绘图等通用工具 |
+| `web/` | Python 调试台服务、仿真后端、标定、参数管理 |
+| `tools/` | 日志、EKF、PID、DebugLink 等通用工具 |
 | `tests/` | 各模块独立测试程序 |
-| `assets/` | YOLO/分类模型（`.onnx`、`.bin`/`.xml`） |
+| `assets/` | YOLO 模型（深大 V5n / V8n，`.bin`/`.xml`） |
 | `docs/` | 协议、部署说明、AI 改动记录 |
 
 ---

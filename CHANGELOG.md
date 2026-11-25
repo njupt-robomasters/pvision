@@ -122,3 +122,36 @@
 - 车体长宽、装甲板半径、安装偏移和下边缘高度现参与 3D 车体、合成角点及 EKF 位姿反算。
 - 新增独立手动虚拟云台：沿用双轴 C++ 二阶响应，加入指令延迟、角加速度限制、带仿真时间戳的单位四元数及可选 IMU 输出噪声。观测台浮窗可缩放，装甲观测和整车 EKF 保持原行为。
 - 「响应曲线」接管旧云台入口，按轴和信号按钮对照测试指令、模型及 IMU。「设置」显式保存仿真专用配置，重启加载；实车模式只读遥测、不显示仿真控制。
+
+## 2026-11-26（web-sim 分支，AI 主导改造）
+
+### C++ 重构（提交 e1251ac）
+- 通信：删除 cboard/gimbal/mavlink/ros2/dm_imu/mindvision/socketcan，只保留 CDC（io/minipc）；串口未接时降级为警告，程序不退出
+- 识别：统一 `auto_aim::YOLO`，自动识别深大 V5（25200×22）/ V8（21×6300）输出形状；居中 124 灰填充；`device: AUTO`（OpenVINO，有 GPU 则加速）
+- 新增 `auto_aim::Backend` 共享火控类（Solver→Tracker→Aimer→Shooter），车端与仿真后端共用
+- 新增 `tools::DebugLink`（127.0.0.1 TCP，单客户端，按需连接）
+- `sentry_minipc.cpp` 完整改写：光流图像-IMU 对齐、云台测试、实时画面流、标定抓拍、热切换模型/配置
+- 新增有效弹速区间（`bullet_speed_min/max/default`）；深大 V5n/V8n 模型已验证
+- 删除多余 src/、tests/、assets/、configs/ 文件；能量机关保留但不编进主程序
+
+### Python Web 服务（提交 a6119eb）
+- `web/serve.py` 完整改写：双源（仿真 + 实车），/api/sim/* /api/live/* /api/params/* /api/calibration /api/system
+- 新增 `web/live.py`：DebugLink 客户端，按需连接，会话状态断线重发
+- 新增 `web/calibration.py`：棋盘格内参标定 + 手眼外参标定，写入配置文件
+- 新增 `web/params.py` / `configs.py`：BACKEND/FRONTEND/SYSTEM_GROUPS 参数管理，热重载，默认配置指针
+- 新增 `web/system.py`：systemd 服务状态、重启服务/小电脑
+- 新增 `scripts/sp.sh` + systemd 服务（sp-aim + sp-web）
+- 删除旧 web/aim_params.py、observation.py、observation_profiles.py 等
+
+### 前端 JS/CSS（提交 206d03c ~ ee523e3）
+- 新增「相机标定」选项卡（棋盘格抓拍→内参→手眼→写入）
+- 新增「系统设置」选项卡（模型/设备/串口参数，系统状态，重启按钮）
+- 识别参数侧栏（detector/ROI/相机）+ 配置文件选择 / 设为默认
+- 自瞄参数面板动态构建（服务端 schema），import 车端配置
+- 实车画面轮询（/api/live/image → canvas）
+- 仿真设置补全相机安装偏移、弹丸物理字段；弹丸改为绿色
+- 云台测试 UI（阶跃/正弦，仿真 + 实车双源）
+- 快捷台命中散点画布 + 累计统计；批准开火按钮状态样式
+- 拨弹频率、上报弹速移入快捷台；参数分组默认收起；数据源选择器醒目化
+- 回看窗口改 10/30/60 s；运动预测默认勾选转速（spin_rad_s）
+- 删除旧 calibration/ 命令行工具（网页标定替代）
