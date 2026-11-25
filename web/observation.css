@@ -228,3 +228,22 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 #fe-status { display: block; min-height: 18px; margin-top: 2px; color: var(--muted); font-size: 11px; }
 #config-select-panel select { flex: 1; min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
 #fe-config-default { font: 12px/1.5 Consolas, monospace; color: var(--muted); display: block; margin-top: 4px; overflow-wrap: anywhere; }
+
+/* ---- 相机标定选项卡 ---- */
+.cal-page { align-items: start; }
+.cal-pattern { margin: 0 16px 4px; }
+.cal-view-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 4px; min-height: 36px; }
+.cal-view-item { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 6px; font-size: 12px; font-weight: 650; border: 1px solid; cursor: default; }
+.cal-view-item.ok { background: #e6f4ec; color: #196f42; border-color: #9fd4b2; }
+.cal-view-item.fail { background: #fdf2f4; color: #ae4051; border-color: #e8b4bb; }
+.cal-count { display: block; padding: 2px 16px 8px; color: var(--muted); font-size: 12px; }
+.cal-preview { display: block; max-width: 100%; margin: 8px 16px 4px; border-radius: 6px; border: 1px solid var(--line); }
+.cal-result { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; padding: 10px 16px 6px; margin: 0; }
+.cal-result dt { color: var(--muted); font-size: 12px; padding-top: 2px; }
+.cal-result dd { font-size: 13px; font-variant-numeric: tabular-nums; margin: 0; overflow-wrap: anywhere; }
+.cal-result .cal-full { grid-column: 1 / -1; }
+.cal-result .cal-full dt { margin-top: 6px; }
+#calibration .actions { padding: 0 16px 4px; }
+#calibration .field-note { padding: 0 16px; }
+#cal-status { display: block; min-height: 18px; padding: 4px 16px 6px; color: var(--muted); font-size: 11px; }
+#cal-directory { font: 12px/1.5 Consolas, monospace; padding: 0 16px 2px; }

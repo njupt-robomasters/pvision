@@ -7,7 +7,7 @@
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
-    <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真设置</button><button id="tab-sys" role="tab" aria-selected="false" aria-controls="system" tabindex="-1">系统设置</button></nav></div></header>
+    <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真设置</button><button id="tab-cal" role="tab" aria-selected="false" aria-controls="calibration" tabindex="-1">相机标定</button><button id="tab-sys" role="tab" aria-selected="false" aria-controls="system" tabindex="-1">系统设置</button></nav></div></header>
   <main>
     <div class="page-head"><h1 id="page-title">自瞄后端</h1>
       <div class="actions"><label class="source-label">数据源 <select id="source" disabled><option value="sim">仿真观测流</option><option value="live">实车遥测 · UDP</option></select></label><button id="open-console" aria-controls="quick-console" aria-expanded="false" hidden>快捷控制台</button></div>
@@ -104,6 +104,69 @@
         <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用</button><button type="button" id="defaults" title="恢复仿真设置页及快捷台的默认参数" disabled>恢复默认值</button></div>
         <output id="settings-status" role="status"></output>
       </form></div>
+    </div>
+  </section>
+  <section id="calibration" role="tabpanel" aria-labelledby="tab-cal" tabindex="-1" hidden>
+    <div class="settings-page cal-page">
+      <!-- 棋盘格设置 + 抓拍 -->
+      <section class="card">
+        <div class="title"><h2>棋盘格标定</h2></div>
+        <div class="cal-pattern fields">
+          <label>内角点列数 <input id="cal-cols" type="number" min="2" max="40" step="1" value="8"></label>
+          <label>内角点行数 <input id="cal-rows" type="number" min="2" max="40" step="1" value="11"></label>
+          <label>方格边长 (mm) <input id="cal-square" type="number" min="1" max="500" step="any" value="30"></label>
+        </div>
+        <div class="actions profile-actions">
+          <button id="cal-capture" class="primary" disabled>从实车抓拍</button>
+          <button id="cal-clear" disabled>清空记录</button>
+        </div>
+        <p id="cal-capture-note" class="field-note" hidden>切换到实车遥测源后才能抓拍。</p>
+        <output id="cal-status" role="status"></output>
+        <p id="cal-directory" class="config-path"></p>
+        <!-- 抓拍列表 -->
+        <div id="cal-views" class="cal-view-list">暂无抓拍</div>
+        <output id="cal-view-count" class="cal-count"></output>
+        <!-- 预览 -->
+        <img id="cal-preview" class="cal-preview" alt="最新抓拍角点预览" hidden>
+      </section>
+      <!-- 内参标定 -->
+      <section class="card">
+        <div class="title"><h2>内参标定</h2></div>
+        <p class="field-note">至少 6 张有效抓拍（建议 15 张以上，覆盖画面四角和不同倾角）。</p>
+        <div class="actions profile-actions">
+          <button id="cal-calibrate" class="primary" disabled>开始标定</button>
+        </div>
+        <div id="cal-intrinsics-result" hidden>
+          <dl class="cal-result">
+            <div><dt>RMS 重投影误差</dt><dd id="cal-rms">—</dd></div>
+            <div><dt>fx / fy (px)</dt><dd><span id="cal-fx">—</span> / <span id="cal-fy">—</span></dd></div>
+            <div><dt>cx / cy (px)</dt><dd><span id="cal-cx">—</span> / <span id="cal-cy">—</span></dd></div>
+            <div class="cal-full"><dt>畸变系数 k1~k2 p1~p2 k3</dt><dd id="cal-dist">—</dd></div>
+          </dl>
+          <div class="actions profile-actions">
+            <button id="cal-write-intrinsics" class="primary" disabled>写入车端配置</button>
+          </div>
+        </div>
+      </section>
+      <!-- 手眼标定 -->
+      <section class="card">
+        <div class="title"><h2>手眼外参标定</h2></div>
+        <p class="field-note">需先完成内参标定。云台须覆盖多个偏航和俯仰角，R_gimbal2imubody 从车端配置读取（首次可用单位矩阵）。</p>
+        <div class="actions profile-actions">
+          <button id="cal-handeye" class="primary" disabled>求解手眼外参</button>
+        </div>
+        <div id="cal-handeye-result" hidden>
+          <dl class="cal-result">
+            <div><dt>样本数</dt><dd id="cal-handeye-views">—</dd></div>
+            <div><dt>偏航偏角 (°)</dt><dd id="cal-offset-yaw">—</dd></div>
+            <div><dt>俯仰偏角 (°)</dt><dd id="cal-offset-pitch">—</dd></div>
+            <div><dt>滚转偏角 (°)</dt><dd id="cal-offset-roll">—</dd></div>
+          </dl>
+          <div class="actions profile-actions">
+            <button id="cal-write-handeye" class="primary" disabled>写入车端配置</button>
+          </div>
+        </div>
+      </section>
     </div>
   </section>
   <section id="system" role="tabpanel" aria-labelledby="tab-sys" tabindex="-1" hidden>

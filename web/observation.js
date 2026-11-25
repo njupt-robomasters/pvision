@@ -6,6 +6,7 @@ import { movablePanel } from './observation_panel.js';
 import { setupAimProfile } from './observation_aim_profile.js';
 import { setupSystem } from './observation_system.js';
 import { setupFrontendProfile } from './observation_frontend_profile.js';
+import { setupCalibration } from './observation_calibration.js';
 import { fireChannels } from './observation_fire_chart.js';
 import { readSettings, setupSettings, setSettings } from './observation_settings.js';
 import { request, post, selectSource, reflectSource, tabs } from './workbench.js';
@@ -33,6 +34,7 @@ const source = () => get('source').value;
 const showAimProfile = setupAimProfile(get('aim-profile'));
 const showSystem = setupSystem(get('system'));
 const showFrontendProfile = setupFrontendProfile(get('frontend-profile'));
+const showCalibration = setupCalibration(get('calibration'));
 const active = () => stores[source()];
 const panelOpen = () => !get('simulator').hidden;
 const consoleOpen = () => source() === 'sim' && ready && (panelOpen() || floating) && !document.hidden;
@@ -70,6 +72,7 @@ tabs(get('workspace-tabs'), id => {
   get('page-title').textContent = get(id)?.textContent ?? id;
   clearControls(); clearHover(); layoutConsole(); display();
   showSystem(id === 'tab-sys');
+  showCalibration(id === 'tab-cal' ? source() : null);
 });
 addEventListener('keydown', event => {
   if (event.key === 'Escape' && floating) toggleConsole();
