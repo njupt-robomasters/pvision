@@ -49,6 +49,8 @@ export function setupGimbalTest({canStart, source}) {
     const mode = form?.elements.mode.value ?? 'step';
     const field = document.getElementById('gt-frequency-field');
     if (field) field.hidden = mode === 'step';
+    const limits = document.getElementById('gt-limits');
+    if (limits) limits.hidden = mode !== 'step';
     const label = document.getElementById('gt-frequency-label');
     if (label) label.textContent = mode === 'sweep' ? '起始频率 (Hz)' : '频率 (Hz)';
     const duration = form?.elements.duration_s;
@@ -125,12 +127,16 @@ export function setupGimbalTest({canStart, source}) {
       };
       const t10 = from(0.1), t90 = from(0.9);
       const peak = samples.reduce((best, s) => Math.abs(s.pose - baseline) > Math.abs(best - baseline) ? s.pose : best, baseline);
+      const rise = t10 === null || t90 === null ? NaN : t90 - t10;
+      const overshoot = Math.max(0, (Math.abs(peak - baseline) - Math.abs(step)) / Math.abs(step) * 100);
+      const settle = target - (baseline + (params.amplitude_deg || 0));
+      // 指标行带第四项：合格线基准与数值，paintResults 据此标红；未测出（NaN）一律算超限
       results = [
         ['轴 / 模式', `${axisName} 阶跃 ${step >= 0 ? '+' : ''}${step.toFixed(2)}°`],
         ['延迟 (10%)', t10 === null ? '—' : `${t10.toFixed(3)} s`],
-        ['上升时间 (10→90%)', t10 === null || t90 === null ? '—' : `${(t90 - t10).toFixed(3)} s`],
-        ['超调', `${Math.max(0, (Math.abs(peak - baseline) - Math.abs(step)) / Math.abs(step) * 100).toFixed(1)} %`],
-        ['稳态误差', `${(target - (baseline + (params.amplitude_deg || 0))).toFixed(2)}°`],
+        ['上升时间 (10→90%)', Number.isFinite(rise) ? `${rise.toFixed(3)} s` : '—', 'rise', rise],
+        ['超调', `${overshoot.toFixed(1)} %`, 'overshoot', overshoot],
+        ['稳态误差', `${settle.toFixed(2)}°`, 'error', Math.abs(settle)],
       ];
     } else if (params.mode === 'sweep') {
       // 对数扫频：在若干频率上取两倍周期的窗口，拟合同频幅值与相位
@@ -178,14 +184,26 @@ export function setupGimbalTest({canStart, source}) {
     paintResults();
   }
 
+  // 合格线：只在阶跃模式判上升时间、超调、稳态误差
+  function limits() {
+    const f = form?.elements;
+    return {
+      rise: parseFloat(f?.limit_rise?.value ?? ''),
+      overshoot: parseFloat(f?.limit_overshoot?.value ?? ''),
+      error: parseFloat(f?.limit_error?.value ?? ''),
+    };
+  }
+
   function paintResults() {
     const list = get('gt-results');
     if (!list) return;
     const rows = results ?? [];
-    list.replaceChildren(...rows.map(([name, value]) => {
+    const cap = limits();
+    list.replaceChildren(...rows.map(([name, value, metric, number]) => {
       const div = document.createElement('div');
       const dt = document.createElement('dt'); dt.textContent = name;
       const dd = document.createElement('dd'); dd.textContent = value;
+      if (metric && Number.isFinite(cap[metric]) && !(number <= cap[metric])) dd.dataset.state = 'failed';
       div.append(dt, dd);
       return div;
     }));
@@ -251,6 +269,10 @@ export function setupGimbalTest({canStart, source}) {
   }
   if (start) start.onclick = begin;
   if (stop) stop.onclick = abort;
+  // 改合格线立刻重判，不用重测
+  for (const id of ['gt-limit-rise', 'gt-limit-overshoot', 'gt-limit-error']) {
+    get(id)?.addEventListener('input', paintResults);
+  }
   syncFields();
 
   return {

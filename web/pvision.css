@@ -338,6 +338,9 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 .gimbal-test-card .badge { margin-right: 16px; }
 .gimbal-test-card > .plot { margin: 4px 16px 8px; }
 #gt-chart { height: clamp(140px, 22vh, 220px); }
+/* 合格线这组跟着表单栅格排，切到正弦/扫频时整组收起 */
+.gt-limits { display: contents; }
+.gt-limits[hidden] { display: none; }
 
 /* 命中散布：浅底高对比，铺满卡片 */
 #shots-card .shots-panel { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 14px; }

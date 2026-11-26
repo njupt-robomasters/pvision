@@ -184,6 +184,11 @@
             <label>幅度 (°) <input id="gt-amplitude" name="amplitude_deg" type="number" value="5" min="-30" max="30" step="any" required></label>
             <label id="gt-frequency-field"><span id="gt-frequency-label">频率 (Hz)</span> <input id="gt-frequency" name="frequency_hz" type="number" value="1" min="0.05" max="20" step="any" required></label>
             <label>持续 (s) <input id="gt-duration" name="duration_s" type="number" value="5" min="0.5" max="30" step="any" required></label>
+            <span id="gt-limits" class="gt-limits">
+              <label>上升时间上限 (s) <input id="gt-limit-rise" name="limit_rise" type="number" value="0.10" min="0" step="any"></label>
+              <label>超调上限 (%) <input id="gt-limit-overshoot" name="limit_overshoot" type="number" value="15" min="0" step="any"></label>
+              <label>稳态误差上限 (°) <input id="gt-limit-error" name="limit_error" type="number" value="0.5" min="0" step="any"></label>
+            </span>
           </form>
           <div class="actions profile-actions">
             <button id="gt-start" class="primary" disabled>开始测试</button>
@@ -193,7 +198,7 @@
           <output id="gt-status" role="status"></output>
           <div class="plot"><canvas id="gt-chart" aria-label="云台指令角与实际角曲线"></canvas><span id="gt-empty" class="plot-empty">点开始后记录响应</span></div>
           <dl id="gt-results" class="sys-info" hidden></dl>
-          <p class="field-note">幅度以测试开始时的云台姿态为基准；阶跃在开始时跳变，正弦从零相位开始。指标由指令角与实际角直接算出。</p>
+          <p class="field-note">幅度以测试开始时的云台姿态为基准；阶跃在开始时跳变，正弦从零相位开始。指标由指令角与实际角直接算出。阶跃的上升时间、超调、稳态误差超过上限时标红，改上限立即重判。</p>
         </section>
       </div>
     </section>
