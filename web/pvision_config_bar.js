@@ -84,7 +84,7 @@ export function setupConfigBar({source, handlers, onChanged}) {
     try {
       await post(endpoint(), {action: 'select', path: value});
       path = value;
-      setStatus(`已切换到 ${label(value)}`);
+      setStatus(`已切换到 ${label(value)}`.replace(/\s+/g, ' '));
       await onChanged?.();
     } catch (error) {
       setStatus(`切换失败：${error.message}`);

@@ -15,7 +15,7 @@ export function setupGimbalTest({canStart, source}) {
   const canvas = get('gt-chart');
   const empty = get('gt-empty');
 
-  let running = false, params = null, samples = [], timer = null, results = null;
+  let running = false, params = null, samples = [], timer = null, results = null, metrics = null;
 
   // 实车走 live/cmd，仿真走 sim/session：两边的测试入口不同
   const send = params => source() === 'sim'
@@ -61,7 +61,7 @@ export function setupGimbalTest({canStart, source}) {
     if (!canStart() || running) return;
     const next = readParams();
     if (!next || !Number.isFinite(next.amplitude_deg) || !Number.isFinite(next.duration_s)) return;
-    params = next; samples = []; results = null; running = true;
+    params = next; samples = []; results = null; metrics = null; view = null; hover = null; running = true;
     setButtons(); syncFields();
     setBadge('测试中', true);
     const modeName = {step: '阶跃', sine: '正弦', sweep: '扫频'}[params.mode] ?? params.mode;
@@ -131,6 +131,7 @@ export function setupGimbalTest({canStart, source}) {
       const overshoot = Math.max(0, (Math.abs(peak - baseline) - Math.abs(step)) / Math.abs(step) * 100);
       const settle = target - (baseline + (params.amplitude_deg || 0));
       // 指标行带第四项：合格线基准与数值，paintResults 据此标红；未测出（NaN）一律算超限
+      metrics = {rise, overshoot, error: Math.abs(settle), step};
       results = [
         ['轴 / 模式', `${axisName} 阶跃 ${step >= 0 ? '+' : ''}${step.toFixed(2)}°`],
         ['延迟 (10%)', t10 === null ? '—' : `${t10.toFixed(3)} s`],
@@ -142,6 +143,7 @@ export function setupGimbalTest({canStart, source}) {
       // 对数扫频：在若干频率上取两倍周期的窗口，拟合同频幅值与相位
       const f0 = params.frequency_hz, span = last.t - first.t;
       const rows = [['轴 / 模式', `${axisName} 扫频 ${f0} → ${(f0 * 10).toFixed(1)} Hz`]];
+      const points = [];
       for (let i = 0; i < 5; i++) {
         const fraction = (i + 0.5) / 5;
         const frequency = f0 * Math.pow(10, fraction);
@@ -156,8 +158,10 @@ export function setupGimbalTest({canStart, source}) {
         let phase = (y.phase - r.phase) * DEG;
         phase = ((phase + 540) % 360) - 180;
         rows.push([`${frequency.toFixed(2)} Hz`, `${gain.toFixed(3)} · ${phase.toFixed(0)}°`]);
+        points.push({frequency, gain, phase});
       }
       results = rows.length > 1 ? rows : null;
+      metrics = results ? {points} : null;
       if (results) results.push(['采样', `${samples.length} 帧 · ${elapsed.toFixed(2)} s`]);
       paintResults();
       return;
@@ -171,6 +175,7 @@ export function setupGimbalTest({canStart, source}) {
       const gain = y.amplitude / r.amplitude;
       let phase = (y.phase - r.phase) * DEG;
       phase = ((phase + 540) % 360) - 180;   // 归到 ±180°
+      metrics = {gain, phase, delay: -phase / 360 / params.frequency_hz};
       results = [
         ['轴 / 模式', `${axisName} 正弦 ${params.frequency_hz} Hz`],
         ['指令幅值', `${r.amplitude.toFixed(2)}°`],
@@ -208,6 +213,64 @@ export function setupGimbalTest({canStart, source}) {
       return div;
     }));
     list.hidden = rows.length === 0;
+    paintVerdict();
+  }
+
+  // 结论与建议：阶跃对合格线，正弦给等效延迟，扫频给带宽
+  function paintVerdict() {
+    const output = get('gt-verdict');
+    if (!output) return;
+    if (!results || !metrics) {
+      output.textContent = '跑一次测试后给出结论与建议；阶跃的合格线在参数里，改上限立即重判。';
+      return;
+    }
+    const axisName = params.axis === 'yaw' ? '偏航' : '俯仰';
+    if (params.mode === 'step') {
+      const cap = limits();
+      const failed = [];
+      if (!(metrics.rise <= cap.rise)) failed.push(`上升时间 ${fmt(metrics.rise, 3)} s（上限 ${fmt(cap.rise, 2)}）`);
+      if (!(metrics.overshoot <= cap.overshoot)) failed.push(`超调 ${fmt(metrics.overshoot, 1)} %（上限 ${fmt(cap.overshoot, 0)}）`);
+      if (!(metrics.error <= cap.error)) failed.push(`稳态误差 ${fmt(metrics.error, 2)}°（上限 ${fmt(cap.error, 2)}）`);
+      output.textContent = failed.length
+        ? `${axisName}阶跃超限：${failed.join('；')}。先看纯延迟与最大角加速度，再看二阶响应的阻尼比。`
+        : `${axisName}阶跃合格：上升 ${fmt(metrics.rise, 3)} s、超调 ${fmt(metrics.overshoot, 1)} %、稳态误差 ${fmt(metrics.error, 2)}°。`;
+    } else if (params.mode === 'sine') {
+      output.textContent = `${axisName}正弦 ${params.frequency_hz} Hz：幅值比 ${fmt(metrics.gain, 3)}，相位差 ${fmt(metrics.phase, 1)}°，`
+        + `等效延迟 ${fmt(metrics.delay, 4)} s。等效延迟与纯延迟一致说明只有滞后，明显偏大再查滤波与解算耗时。`;
+    } else if (metrics.points?.length) {
+      const bandwidth = metrics.points.find(p => p.gain < 0.7);
+      const last = metrics.points.at(-1);
+      output.textContent = bandwidth
+        ? `${axisName}扫频：幅值比在 ${fmt(bandwidth.frequency, 2)} Hz 降到 ${fmt(bandwidth.gain, 3)}，按 0.7 记作带宽下限。`
+        : `${axisName}扫频：到 ${fmt(last.frequency, 2)} Hz 幅值比仍有 ${fmt(last.gain, 3)}，带宽高于扫频上限。`;
+    }
+  }
+
+  function fmt(value, digits) {
+    return Number.isFinite(value) ? value.toFixed(digits) : '—';
+  }
+
+  // ---- 曲线：常驻全段，拖动平移、滚轮缩放、悬停读数、双击回全段 ----
+  const PAD = {left: 46, right: 12, top: 14, bottom: 22};
+  let view = null;   // 可见时间窗 {start, span}；null 表示全段
+  let hover = null;  // 悬停时刻
+  let drag = null;
+
+  const fullRange = () => ({start: samples[0]?.t ?? 0, span: Math.max(0.5, (samples.at(-1)?.t ?? 0) - (samples[0]?.t ?? 0))});
+  function window() {
+    const full = fullRange();
+    if (!view) return full;
+    const span = Math.min(view.span, full.span);
+    return {start: Math.max(full.start, Math.min(view.start, full.start + full.span - span)), span};
+  }
+  function position(clientX) {
+    const rect = canvas.getBoundingClientRect();
+    const r = window();
+    const fraction = Math.max(0, Math.min(1, (clientX - rect.left - PAD.left) / Math.max(1, rect.width - PAD.left - PAD.right)));
+    return r.start + fraction * r.span;
+  }
+  function nearest(time) {
+    return samples.reduce((best, s) => Math.abs(s.t - time) < Math.abs(best.t - time) ? s : best, samples[0]);
   }
 
   function draw() {
@@ -224,12 +287,13 @@ export function setupGimbalTest({canStart, source}) {
     if (samples.length < 2) { if (empty) empty.hidden = false; return; }
     if (empty) empty.hidden = true;
 
-    const left = 46, right = width - 12, top = 14, bottom = height - 22;
-    const t0 = samples[0].t, t1 = samples.at(-1).t;
-    const values = samples.flatMap(s => [s.pose, s.command]);
+    const r = window();
+    const left = PAD.left, right = width - PAD.right, top = PAD.top, bottom = height - PAD.bottom;
+    const shown = samples.filter(s => s.t >= r.start - r.span * 0.01 && s.t <= r.start + r.span * 1.01);
+    const values = (shown.length ? shown : samples).flatMap(s => [s.pose, s.command]);
     const low = Math.min(...values), high = Math.max(...values);
     const span = Math.max(0.5, high - low), base = low - span * 0.12;
-    const x = (t) => left + (right - left) * (t - t0) / Math.max(1e-6, t1 - t0);
+    const x = (t) => left + (right - left) * (t - r.start) / r.span;
     const y = (v) => bottom - (bottom - top) * (v - base) / (span * 1.24);
 
     ctx.strokeStyle = '#e2ebe6'; ctx.lineWidth = 1;
@@ -240,16 +304,19 @@ export function setupGimbalTest({canStart, source}) {
       ctx.fillStyle = '#537365'; ctx.font = '11px Consolas, monospace'; ctx.textAlign = 'right';
       ctx.fillText(`${value.toFixed(1)}°`, left - 6, py + 4);
     }
-    ctx.textAlign = 'left';
-    ctx.fillText('0.0 s', left, height - 6);
-    ctx.textAlign = 'right'; ctx.fillText(`${(t1 - t0).toFixed(1)} s`, right, height - 6);
+    // 横轴按测试起点算相对时间，放大后也读得懂
+    const origin = samples[0].t;
+    ctx.fillStyle = '#537365'; ctx.textAlign = 'left'; ctx.font = '11px Consolas, monospace';
+    ctx.fillText(`${(r.start - origin).toFixed(1)} s`, left, height - 6);
+    ctx.textAlign = 'right'; ctx.fillText(`${(r.start + r.span - origin).toFixed(1)} s`, right, height - 6);
 
     const line = (read, color, dash) => {
       ctx.beginPath();
-      samples.forEach((s, i) => {
+      let previous = false;
+      for (const s of shown) {
         const px = x(s.t), py = y(read(s));
-        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-      });
+        if (previous) ctx.lineTo(px, py); else { ctx.moveTo(px, py); previous = true; }
+      }
       ctx.strokeStyle = color; ctx.lineWidth = dash ? 1.4 : 1.8;
       ctx.setLineDash(dash ? [5, 4] : []);
       ctx.stroke(); ctx.setLineDash([]);
@@ -257,10 +324,57 @@ export function setupGimbalTest({canStart, source}) {
     line(s => s.command, '#8aa79a', true);
     line(s => s.pose, '#1766a1', false);
 
-    ctx.fillStyle = '#537365'; ctx.font = '11px Consolas, monospace'; ctx.textAlign = 'left';
-    ctx.fillText('— 实际角', left + 4, top + 10);
-    ctx.fillStyle = '#8aa79a';
-    ctx.fillText('-- 指令角', left + 72, top + 10);
+    ctx.textAlign = 'left'; ctx.font = '11px Consolas, monospace';
+    ctx.fillStyle = '#537365'; ctx.fillText('— 实际角', left + 4, top - 2);
+    ctx.fillStyle = '#8aa79a'; ctx.fillText('-- 指令角', left + 74, top - 2);
+
+    // 悬停：竖线加读数，读出该时刻的指令角与实际角
+    if (hover !== null && shown.length) {
+      const sample = nearest(hover);
+      const cursor = x(sample.t);
+      ctx.strokeStyle = '#688077'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
+      ctx.beginPath(); ctx.moveTo(cursor, top - 4); ctx.lineTo(cursor, bottom); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#1766a1';
+      ctx.textAlign = cursor > (left + right) / 2 ? 'right' : 'left';
+      const dx = cursor > (left + right) / 2 ? -6 : 6;
+      ctx.fillText(`${(sample.t - samples[0].t).toFixed(2)} s · 指令 ${sample.command.toFixed(2)}° · 实际 ${sample.pose.toFixed(2)}°`,
+                   cursor + dx, top + 10);
+    }
+  }
+
+  if (canvas) {
+    canvas.addEventListener('wheel', (event) => {
+      if (samples.length < 2) return;
+      event.preventDefault();
+      const r = window(), full = fullRange();
+      const rect = canvas.getBoundingClientRect();
+      const fraction = Math.max(0, Math.min(1, (event.clientX - rect.left - PAD.left) / Math.max(1, rect.width - PAD.left - PAD.right)));
+      const anchor = r.start + fraction * r.span;
+      const span = Math.max(0.2, Math.min(full.span, r.span * Math.exp(event.deltaY * 0.0015)));
+      view = {start: anchor - fraction * span, span};
+      draw();
+    }, {passive: false});
+    canvas.addEventListener('pointerdown', (event) => {
+      if (samples.length < 2 || event.button !== 0) return;
+      drag = {x: event.clientX, start: window().start};
+      canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      if (samples.length < 2) return;
+      if (drag) {
+        const rect = canvas.getBoundingClientRect();
+        const span = window().span;
+        view = {start: drag.start - (event.clientX - drag.x) / Math.max(1, rect.width - PAD.left - PAD.right) * span, span};
+        hover = null;
+      } else {
+        hover = position(event.clientX);
+      }
+      draw();
+    });
+    canvas.addEventListener('pointerup', () => { drag = null; });
+    canvas.addEventListener('pointercancel', () => { drag = null; });
+    canvas.addEventListener('pointerleave', () => { drag = null; hover = null; draw(); });
+    canvas.addEventListener('dblclick', () => { view = null; hover = null; draw(); });
   }
 
   if (form) {
@@ -277,7 +391,7 @@ export function setupGimbalTest({canStart, source}) {
 
   return {
     sample,
-    reset() { samples = []; results = null; paintResults(); draw(); },
+    reset() { samples = []; results = null; metrics = null; view = null; hover = null; paintResults(); draw(); },
     refreshButtons: setButtons,
     show() { draw(); },
   };

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>自瞄后端 · Potential</title>
-  <link rel="stylesheet" href="pvision.css?v=14"><script type="module" src="pvision.js?v=14"></script>
+  <link rel="stylesheet" href="pvision.css?v=15"><script type="module" src="pvision.js?v=14"></script>
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
@@ -178,10 +178,11 @@
 
     <!-- ================= 测试：云台响应与延迟 ================= -->
     <section id="calibration" role="tabpanel" aria-labelledby="tab-cal" tabindex="-1" hidden>
-      <div class="settings-page cal-page">
+      <div class="settings-page rig-page">
         <section class="card gimbal-test-card" id="gimbal-test-card">
           <div class="title"><h2>云台响应测试</h2><span id="gimbal-test-badge" class="badge">待机</span></div>
-          <p class="field-note">直接在实车云台上叠加阶跃或正弦，观察跟随响应；测试期间强制不开火。</p>
+          <p class="field-note">在云台上叠加阶跃、正弦或扫频，测试期间强制不开火；曲线常驻，拖动查看、滚轮缩放、双击回到全段。</p>
+          <div class="rig-test-body">
           <form id="gimbal-test-form" class="fields" novalidate>
             <label>轴
               <select id="gt-axis" name="axis">
@@ -204,16 +205,24 @@
               <label>超调上限 (%) <input id="gt-limit-overshoot" name="limit_overshoot" type="number" value="15" min="0" step="any"></label>
               <label>稳态误差上限 (°) <input id="gt-limit-error" name="limit_error" type="number" value="0.5" min="0" step="any"></label>
             </span>
-          </form>
-          <div class="actions profile-actions">
-            <button id="gt-start" class="primary" disabled>开始测试</button>
-            <button id="gt-stop" disabled>停止</button>
-            <button id="gt-clear" type="button" disabled>清空曲线</button>
+            </form>
+            <div class="rig-plot">
+              <div class="plot"><canvas id="gt-chart" aria-label="云台指令角与实际角曲线"></canvas><span id="gt-empty" class="plot-empty">点开始后记录响应</span></div>
+              <div class="actions profile-actions">
+                <button id="gt-start" class="primary" disabled>开始测试</button>
+                <button id="gt-stop" disabled>停止</button>
+                <button id="gt-clear" type="button" disabled>清空曲线</button>
+                <output id="gt-status" role="status"></output>
+              </div>
+            </div>
           </div>
-          <output id="gt-status" role="status"></output>
-          <div class="plot"><canvas id="gt-chart" aria-label="云台指令角与实际角曲线"></canvas><span id="gt-empty" class="plot-empty">点开始后记录响应</span></div>
-          <dl id="gt-results" class="sys-info" hidden></dl>
-          <p class="field-note">幅度以测试开始时的云台姿态为基准；阶跃在开始时跳变，正弦从零相位开始。指标由指令角与实际角直接算出。阶跃的上升时间、超调、稳态误差超过上限时标红，改上限立即重判。</p>
+          <div class="rig-analysis">
+            <dl id="gt-results" class="sys-info" hidden></dl>
+            <div class="rig-verdict">
+              <h3>分析</h3>
+              <p id="gt-verdict">跑一次测试后给出结论与建议；阶跃的合格线在参数里，改上限立即重判。</p>
+            </div>
+          </div>
         </section>
       </div>
     </section>

@@ -35,7 +35,8 @@ nav [role=tab]:not(:disabled):hover { background: #19423b; border-top-color: tra
 .config-bar > label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .config-bar select { min-width: 160px; max-width: 260px; }
 .config-bar .actions { margin-left: auto; }
-.config-bar output { flex-basis: 100%; font-size: 12px; color: var(--muted); min-height: 1em; }
+.config-bar output { flex: 1 1 140px; min-width: 0; font-size: 12px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .config-bar output:empty { display: none; }
 @media (max-width: 520px) { .config-bar .actions { margin-left: 0; width: 100%; } .config-bar select { max-width: none; } }
 h1 { font-size: 28px; font-weight: 700; }
@@ -223,11 +224,11 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 #sys-params-groups input[type=text] { min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; }
 #sys-params-groups label.dirty select, #sys-params-groups label.dirty input { border-color: #d6a72a; background: #fffaea; }
 #sys-params-status { display: block; min-height: 18px; padding: 4px 0 8px; color: var(--muted); font-size: 11px; }
-.sys-buttons { display: flex; flex-wrap: wrap; gap: 10px; padding: 14px 16px 10px; }
-.sys-buttons button { min-width: 130px; }
+.sys-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 14px 16px 10px; }
+.sys-buttons button { flex: 1 1 0; min-width: 130px; max-width: 220px; }
 button.danger { color: #ae4051; border-color: #e8b4bb; background: #fdf2f4; }
 button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070; }
-#sys-action-status { display: block; min-height: 18px; padding: 0 16px 10px; color: var(--muted); font-size: 11px; }
+#sys-action-status { display: block; min-height: 18px; padding: 0 16px 10px; color: var(--muted); font-size: 11px; text-align: center; }
 .sys-status-card .title { padding: 12px 16px 0; }
 .sys-actions-card .title { padding: 12px 16px 0; }
 
@@ -265,11 +266,14 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 #cal-status { display: block; min-height: 18px; color: var(--muted); font-size: 11px; }
 #cal-directory { font: 12px/1.5 Consolas, monospace; padding: 0 16px 2px; }
 
-/* ---- 云台测试卡片 ---- */
-#gimbal-test-card .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 12px; padding: 10px 16px 4px; }
+/* ---- 云台测试卡片：左边参数、右边曲线，分析在下方 ---- */
+.rig-page { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 1180px; }
+.rig-test-body { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 18px; padding: 4px 16px 10px; align-items: start; }
+#gimbal-test-card .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0; }
 #gimbal-test-card select { min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
-#gimbal-test-card .actions { padding: 0 16px 4px; }
-#gt-status { display: block; min-height: 18px; padding: 2px 16px 6px; color: var(--muted); font-size: 11px; }
+.rig-plot { display: grid; gap: 8px; min-width: 0; }
+.rig-plot .plot { margin: 0; }
+.rig-plot .actions { margin: 0; padding: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ---- 数据源选择器醒目化 ---- */
 .source-label select { min-height: 34px; padding: 5px 12px; border: 2px solid var(--accent); border-radius: 8px; background: #f0f8f5; color: var(--pine); font: 600 14px/1.2 inherit; cursor: pointer; }
@@ -334,12 +338,15 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 .cal-live canvas { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 8px; background: #101418; }
 .cal-live .plot-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #8b949e; font-size: 13px; pointer-events: none; }
 .gimbal-test-card > .field-note { padding: 0 16px 6px; margin: 0; }
-.gimbal-test-card > .fields { padding: 0 16px 8px; }
-.gimbal-test-card .profile-actions { padding: 0 16px 4px; }
-#gt-status { display: block; min-height: 1.5em; padding: 0 16px 12px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+#gt-status { flex: 1 1 120px; min-width: 0; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 .gimbal-test-card .badge { margin-right: 16px; }
-.gimbal-test-card > .plot { margin: 4px 16px 8px; }
-#gt-chart { height: clamp(140px, 22vh, 220px); }
+#gt-chart { height: clamp(240px, 34vh, 340px); }
+.rig-analysis { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 18px; padding: 0 16px 14px; align-items: start; }
+.rig-analysis .sys-info { padding: 0; }
+.rig-verdict h3 { margin: 0 0 6px; font-size: 13px; color: var(--pine); }
+.rig-verdict p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+@media (max-width: 620px) { .rig-test-body, .rig-analysis { grid-template-columns: minmax(0, 1fr); } }
 /* 合格线这组跟着表单栅格排，切到正弦/扫频时整组收起 */
 .gt-limits { display: contents; }
 .gt-limits[hidden] { display: none; }
@@ -403,7 +410,7 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .sys-info dd { margin: 0; font: 600 13px/1.4 Consolas, monospace; color: var(--pine); text-align: right; }
 .sys-info dd[data-state=active] { color: #13755b; }
 .sys-info dd[data-state=inactive], .sys-info dd[data-state=failed] { color: #b93940; }
-#sys-actions-card .field-note, #system .field-note { padding: 0 16px 12px; margin: 0; }
+#sys-actions-card .field-note, #system .field-note { padding: 0 16px 12px; margin: 0; text-align: center; }
 #system .sys-buttons { padding: 12px 16px 6px; }
 
 /* 页头按钮 */
