@@ -16,7 +16,7 @@ button.primary:not(:disabled):hover { background: #095847; }
 .mast-inner, .brand, nav, .page-head, .actions, .source-label, .title, .time-info, .timeline-row, .plot-foot, .drive-head, .sim-bar, .manual, #automatic { display: flex; align-items: center; }
 .mast-inner { gap: clamp(24px, 6vw, 90px); min-height: 55px; }
 .brand { gap: 9px; font-size: 14px; font-weight: 750; letter-spacing: .08em; }
-.brand b { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 6px 2px 6px 2px; background: #c7f785; color: var(--pine); font: italic 900 20px/1 Arial, sans-serif; }
+.brand-mark { width: 26px; height: 26px; object-fit: contain; flex: none; }
 .brand small { border-left: 1px solid #4c6b60; padding-left: 9px; color: #a9c2b8; font-size: 10px; }
 nav { align-self: stretch; gap: 22px; }
 nav [role=tab] { align-self: stretch; color: #b9cdc4; border: 0; border-block: 3px solid transparent; border-radius: 0; padding-inline: 8px; background: transparent; font-size: 13px; white-space: nowrap; }
@@ -32,10 +32,11 @@ nav [role=tab]:not(:disabled):hover { background: #19423b; border-top-color: tra
 .source-switch button[aria-pressed="true"]:not(:disabled):hover { background: #095847; }
 /* 页头参数文件栏：所有页面共用同一份配置选择与文件操作 */
 .config-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 11px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 9px; background: #f6faf7; }
-.config-bar > label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.config-bar > label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none; }
 .config-bar select { min-width: 160px; max-width: 260px; }
-.config-bar .actions { margin-left: auto; }
-.config-bar output { flex: 1 1 140px; min-width: 0; font-size: 12px; color: var(--muted);
+.config-bar .actions { margin-left: auto; flex: none; }
+/* 状态提示紧跟参数文件下拉，占中间剩余宽度；按钮始终靠右，长文案只省略自己 */
+.config-bar output { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .config-bar output:empty { display: none; }
 @media (max-width: 520px) { .config-bar .actions { margin-left: 0; width: 100%; } .config-bar select { max-width: none; } }
@@ -233,6 +234,10 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 .sys-actions-card .title { padding: 12px 16px 0; }
 
 /* ---- 识别参数侧栏（frontend-profile） ---- */
+/* 串口候选：本机探测到的设备直接列在输入框下方，点一下填入 */
+.port-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.port-chip { min-height: 26px; padding: 1px 8px; font: 12px/1.2 Consolas, monospace; border-radius: 6px; background: #eef5f1; border-color: #bcd2c6; }
+.port-chip:not(:disabled):hover { background: #dcece4; }
 #fe-groups details summary, #link-groups details summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 #fe-groups summary small, #link-groups summary small { color: var(--muted); font-weight: 400; font-size: 11px; font-family: Consolas, monospace; }
 #fe-groups label.dirty input { border-color: #d6a72a; background: #fffaea; }
@@ -241,47 +246,6 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 #fe-status { display: block; min-height: 18px; margin-top: 2px; color: var(--muted); font-size: 11px; }
 #config-select-panel select { flex: 1; min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
 #fe-config-default { font: 12px/1.5 Consolas, monospace; color: var(--muted); display: block; margin-top: 4px; overflow-wrap: anywhere; }
-
-/* ---- 相机标定选项卡 ---- */
-.cal-page { align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 1080px; }
-.cal-page > .cal-capture { grid-column: 1 / -1; }
-.cal-capture-body { display: grid; grid-template-columns: minmax(240px, 320px) minmax(0, 1fr); gap: 18px; padding: 2px 16px 14px; align-items: start; }
-.cal-capture-controls { display: grid; gap: 8px; min-width: 0; }
-.cal-capture-controls .profile-actions { margin-block: 0; }
-.cal-pattern { margin: 0; }
-.cal-page > .card:not(.cal-capture) .profile-actions { margin-inline: 16px; }
-.cal-view-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; min-height: 36px; }
-.cal-view-item { display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-width: 36px; height: 36px; padding: 0 2px 0 7px; border-radius: 6px; font-size: 12px; font-weight: 650; border: 1px solid; cursor: default; }
-.cal-view-item button { border: 0; background: none; color: inherit; font-size: 14px; line-height: 1; padding: 2px 4px; cursor: pointer; border-radius: 4px; opacity: .55; }
-.cal-view-item button:hover { opacity: 1; background: #00000010; }
-.cal-view-item.ok { background: #e6f4ec; color: #196f42; border-color: #9fd4b2; }
-.cal-view-item.fail { background: #fdf2f4; color: #ae4051; border-color: #e8b4bb; }
-.cal-count { display: block; color: var(--muted); font-size: 12px; }
-.cal-preview { display: block; max-width: 100%; border-radius: 6px; border: 1px solid var(--line); }
-.cal-result { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; padding: 10px 16px 6px; margin: 0; }
-.cal-result dt { color: var(--muted); font-size: 12px; padding-top: 2px; }
-.cal-result dd { font-size: 13px; font-variant-numeric: tabular-nums; margin: 0; overflow-wrap: anywhere; }
-.cal-result .cal-full { grid-column: 1 / -1; }
-.cal-result .cal-full dt { margin-top: 6px; }
-#calibration .actions { padding: 0 16px 4px; }
-#calibration .field-note { padding: 0 16px; }
-#cal-status { display: block; min-height: 18px; color: var(--muted); font-size: 11px; }
-#cal-directory { font: 12px/1.5 Consolas, monospace; padding: 0 16px 2px; }
-
-/* ---- 云台测试卡片：左边参数、右边曲线，分析在下方 ---- */
-.rig-page { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 1180px; }
-.rig-test-body { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 18px; padding: 4px 16px 10px; align-items: start; }
-#gimbal-test-card .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 0; }
-#gimbal-test-card select { min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; }
-.rig-plot { display: grid; gap: 8px; min-width: 0; }
-.rig-plot .plot { margin: 0; }
-.rig-plot .actions { margin: 0; padding: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-
-/* ---- 数据源选择器醒目化 ---- */
-.source-label select { min-height: 34px; padding: 5px 12px; border: 2px solid var(--accent); border-radius: 8px; background: #f0f8f5; color: var(--pine); font: 600 14px/1.2 inherit; cursor: pointer; }
-.source-label select:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
-.source-label select option[value=live] { font-weight: 700; }
-.source-label { font-weight: 600; font-size: 13px; color: var(--pine); }
 
 /* ---- 命中散点面板 ---- */
 .shots-summary { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
@@ -334,26 +298,6 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 /* 相机预览区：画面铺满容器，占位文字居中 */
 .frontend-layout .feed { position: relative; }
 .frontend-layout .feed .camera-output { display: block; width: 100%; height: auto; border-radius: 8px; background: #101418; }
-
-/* 标定页：实时预览 + 云台测试排版 */
-.cal-live { position: relative; }
-.cal-live canvas { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 8px; background: #101418; }
-.cal-live .plot-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #8b949e; font-size: 13px; pointer-events: none; }
-.gimbal-test-card > .field-note { padding: 0 16px 6px; margin: 0; }
-#gt-status { flex: 1 1 120px; min-width: 0; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
-.gimbal-test-card .badge { margin-right: 16px; }
-#gt-chart { height: clamp(240px, 34vh, 340px); }
-.delay-card > .field-note { padding: 0 16px 6px; margin: 0; }
-.delay-card .rig-test-body { grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); padding-top: 0; }
-.delay-card .profile-actions { padding: 0; }
-#delay-status { flex: 1 1 120px; min-width: 0; color: var(--muted); font-size: 12px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
-.rig-analysis { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 18px; padding: 0 16px 14px; align-items: start; }
-.rig-analysis .sys-info { padding: 0; }
-.rig-verdict h3 { margin: 0 0 6px; font-size: 13px; color: var(--pine); }
-.rig-verdict p { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
-@media (max-width: 620px) { .rig-test-body, .rig-analysis { grid-template-columns: minmax(0, 1fr); } }
 /* 合格线这组跟着表单栅格排，切到正弦/扫频时整组收起 */
 .gt-limits { display: contents; }
 .gt-limits[hidden] { display: none; }
@@ -434,25 +378,32 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 :is(#backend-parameters, #frontend-parameters, #link-parameters) summary { padding-block: 7px; }
 :is(#backend-parameters, #frontend-parameters, #link-parameters) details .fields { gap: 6px 10px; padding-bottom: 8px; }
 /* ---- 相机标定页：抓拍在上，内参与外参并排 ---- */
-.cal-page { align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.cal-page { align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 1120px; }
 .cal-page > .cal-capture { grid-column: 1 / -1; }
-.cal-capture-body { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 18px; padding: 0 16px 14px; align-items: start; }
+/* 内参与外参两张卡等高：说明文字长短不同，按钮行贴底对齐 */
+.cal-page > .cal-result-card { align-self: stretch; }
+.cal-result-card .cal-actions { margin-top: auto; }
+.cal-page .field-note { padding: 0 16px; margin: 0 0 10px; }
+.cal-capture-body { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 20px; padding: 2px 16px 16px; align-items: start; }
 .cal-capture-controls { display: grid; gap: 10px; min-width: 0; align-content: start; }
-.cal-capture-controls .rig-actions { margin: 0; }
 .cal-pattern { margin: 0; }
-.cal-view-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; min-height: 36px; font-size: 12.5px; color: var(--muted); }
+.cal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 12px; }
+.cal-capture-controls .cal-actions { padding: 0; }
+.cal-view-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.cal-view-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; min-height: 34px; font-size: 12.5px; color: var(--muted); }
+.cal-empty { align-self: center; color: var(--muted); font-size: 12.5px; }
 .cal-view-item { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px 0 8px; border-radius: 6px; font-size: 12px; font-weight: 650; border: 1px solid; cursor: default; font-variant-numeric: tabular-nums; }
 .cal-view-item button { border: 0; background: none; color: inherit; font-size: 15px; line-height: 1; padding: 2px 5px; cursor: pointer; border-radius: 4px; opacity: .55; }
 .cal-view-item button:hover { opacity: 1; background: #00000010; }
 .cal-view-item.ok { background: #e6f4ec; color: #196f42; border-color: #9fd4b2; }
 .cal-view-item.fail { background: #fdf2f4; color: #ae4051; border-color: #e8b4bb; }
 .cal-count { display: block; color: var(--muted); font-size: 12px; }
-.cal-live { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: start; }
+.cal-live { display: grid; gap: 12px; align-content: start; }
 .cal-live figure { position: relative; margin: 0; display: grid; gap: 6px; }
-.cal-live canvas { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 8px; background: #101418; }
-.cal-live .plot-empty { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 4 / 3; display: grid; place-items: center; margin: 0; color: #8b949e; font-size: 13px; pointer-events: none; }
-.cal-live figcaption { font-size: 12px; color: var(--muted); }
-.cal-preview { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: #101418; }
+.cal-live canvas { display: block; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; border-radius: 8px; background: #101418; }
+.cal-live figure > .empty-state { position: absolute; left: 0; right: 0; top: 0; max-width: 560px; aspect-ratio: 16 / 9; align-items: center; text-align: center; border-radius: 8px; }
+.cal-live figcaption { font-size: 12.5px; color: var(--muted); }
+.cal-preview { display: block; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: #101418; }
 .cal-result { display: grid; gap: 0; padding: 0 16px 10px; margin: 0; }
 .cal-result > div { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid #edf1ee; }
 .cal-result > div:last-child { border-bottom: 0; }
@@ -460,32 +411,70 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .cal-result dt { color: var(--muted); font-size: 12.5px; }
 .cal-result dd { margin: 0; font: 12.5px/1.5 "IBM Plex Mono", Consolas, monospace; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .cal-result dd:last-child { color: var(--muted); }
-/* ---- 云台测试与延迟标定：左边参数、右边曲线，分析在下方 ---- */
+.cal-result-card { display: flex; flex-direction: column; }
+
+/* 画面空状态：深色渐变底 + 镜头图标 + 一行提示，比纯黑好看也看得清 */
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 18px;
+  color: #93ada3; background: radial-gradient(120% 120% at 50% 0%, #22423b 0%, #172a26 55%, #0f1c19 100%); }
+.empty-state::before { content: ''; width: 46px; height: 46px; border-radius: 50%; border: 2px solid #3a5f55;
+  background: radial-gradient(circle, #2f5a4f 0 30%, transparent 31%), radial-gradient(circle, #1e3a33 0 62%, transparent 63%); }
+.empty-state b { color: #e9f3ee; font-size: 16px; font-weight: 600; letter-spacing: .06em; }
+.empty-state p { margin: 0; font-size: 12.5px; line-height: 1.6; color: #8fa79e; }
+/* 曲线卡片底部是白底，空状态用浅色 */
+.plot > .empty-state { position: absolute; inset: 0; justify-content: center; text-align: center;
+  background: linear-gradient(180deg, #fbfcfb 0%, #f4f8f5 100%); color: var(--muted); }
+.plot > .empty-state::before { border-color: #c9d8d0; background: radial-gradient(circle, #cfdcd5 0 30%, transparent 31%), radial-gradient(circle, #e6eee9 0 62%, transparent 63%); }
+.plot > .empty-state b { color: var(--pine); font-size: 15px; }
+
+/* ---- 云台测试与延迟标定：左边参数与按钮、右边曲线，分析在下方 ---- */
 .rig-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-bottom: 16px; }
-.rig-card > .field-note { padding: 0 16px 8px; margin: 0; }
-.rig-test-body { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 18px; padding: 0 16px 12px; align-items: start; }
+.rig-card > .field-note { padding: 0 16px 10px; margin: 0; }
+.rig-test-body { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 20px; padding: 2px 16px 14px; align-items: start; }
+.rig-controls { display: grid; gap: 10px; min-width: 0; align-content: start; }
 .rig-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+#gimbal-test-card select, #delay-form input { min-height: 36px; }
 .rig-plot { display: grid; gap: 10px; min-width: 0; }
 .rig-plot .plot { margin: 0; }
 #gt-chart { height: clamp(230px, 34vh, 360px); cursor: crosshair; }
 #delay-chart { height: clamp(130px, 18vh, 200px); }
 .rig-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 16px 12px; }
-.rig-plot > .rig-actions { padding: 0; }
-.rig-actions output { flex: 1 1 140px; min-width: 0; color: var(--muted); font-size: 12.5px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rig-analysis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 18px;
-  padding: 12px 16px 16px; border-top: 1px solid var(--line); }
-.rig-metrics h3, .rig-verdict h3 { margin: 0 0 6px; font-size: 12.5px; color: var(--pine); }
-.rig-analysis .sys-info { padding: 0; }
-.rig-verdict p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.65; }
-.delay-preview { position: relative; }
-.delay-preview canvas { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 8px; background: #101418; }
-.delay-preview .plot-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #8b949e; font-size: 13px; pointer-events: none; }
+.rig-controls .rig-actions { padding: 0; }
+.rig-actions output, #gt-status, #delay-status { min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+#gt-status, #delay-status { display: block; min-height: 1.4em; margin: 0; }
+.rig-analysis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 16px;
+  padding: 14px 16px 16px; border-top: 1px solid var(--line); background: #f8fbf9; }
+.rig-metrics h3, .rig-verdict h3 { margin: 0 0 8px; font: 650 12px/1.3 inherit; letter-spacing: .04em; color: var(--muted); }
+.metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin: 0; padding: 0; }
+.metrics-grid > div { display: grid; gap: 3px; padding: 8px 10px; border: 1px solid #e2ebe6; border-radius: 8px; background: #fff; }
+.metrics-grid dt { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+.metrics-grid dd { margin: 0; font: 650 13.5px/1.3 Consolas, monospace; color: var(--pine); font-variant-numeric: tabular-nums; }
+.metrics-grid dd[data-state=failed] { color: #b93940; }
+.metrics-hint { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+.rig-verdict p { margin: 0; font-size: 13px; color: var(--pine); line-height: 1.65; }
+.delay-preview { position: relative; max-width: 480px; }
+.delay-preview canvas { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #101418; }
+.delay-preview .empty-state { position: absolute; inset: 0; align-items: center; text-align: center; }
 .delay-flow { position: absolute; left: 10px; top: 8px; padding: 3px 8px; border-radius: 5px;
   background: #0f2622cc; color: #d9f2e4; font: 12px/1.5 Consolas, monospace; font-variant-numeric: tabular-nums; }
 /* 合格线这组跟着表单栅格排，切到正弦/扫频时整组收起 */
 .gt-limits { display: contents; }
 .gt-limits[hidden] { display: none; }
+
+/* 徽标状态：测试中绿色，未连接灰色 */
+.badge[data-state=active] { color: #147a53; background: #e2f3e9; }
+.badge[data-state=off] { color: var(--muted); background: #eef1ef; }
+
+
+/* 画面左上角状态条：帧率、推理耗时、分辨率、设备；画面本身不再画文字 */
+.feed-hud { position: absolute; left: 8px; top: 8px; z-index: 2; max-width: calc(100% - 16px);
+  padding: 3px 8px; border-radius: 5px; background: #0f2622cc; color: #d9f2e4;
+  font: 12px/1.5 Consolas, monospace; font-variant-numeric: tabular-nums; pointer-events: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#camera-state[data-state=active] { color: #147a53; background: #e2f3e9; }
+#camera-state[data-state=off] { color: #a3392d; background: #fbe9e7; }
+
+/* 页级提示：仿真数据源在不支持仿真的页面上给出说明 */
+.page-notice { margin: 0 0 14px; padding: 9px 14px; border: 1px solid #e8d9a8; border-radius: 8px; background: #fdf8e6; color: #7a5a06; font-size: 13px; }
 
 /* ================= 字体与排版统一（2026-11-27） ================= */
 /* 正文 15 px 起，标签与说明 13 px：参数栏和下拉不再显得小一号 */
@@ -540,12 +529,13 @@ h3 { font-size: 14.5px; }
   .cal-result > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .cal-result dt { grid-column: 1 / -1; }
   .cal-result .cal-head { display: none; }
-  .rig-actions output { flex: 1 1 100%; white-space: normal; }
   #gt-chart { height: clamp(200px, 30vh, 260px); }
   canvas.camera-output, .cal-live canvas { width: 100%; }
   .card .title { padding-inline: 14px; }
-  .rig-actions, .rig-test-body, .rig-analysis, .cal-capture-body { padding-inline: 14px; }
+  .rig-actions, .rig-test-body, .rig-analysis, .cal-capture-body, .cal-actions { padding-inline: 14px; }
+  .rig-controls .rig-actions { padding-inline: 0; }
   .rig-card > .field-note, .cal-page .field-note { padding-inline: 14px; }
+  .empty-state { padding: 14px 16px; }
 }
 
 @media (max-width: 420px) {

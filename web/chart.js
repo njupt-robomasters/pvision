@@ -138,7 +138,7 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
     const {frames, selected, emptyText, reviewing} = state;
     const frame = hoverX !== null && frames.length ? pickFrame(hoverX, frames) : selected;
     empty.hidden = drawSeries(canvas, frames, frame, active, scales);
-    empty.textContent = active.length ? emptyText : '请选择通道';
+    (empty.querySelector('b') ?? empty).textContent = active.length ? emptyText : '请选择通道';
     const base = frames[0]?.time ?? 0;
     clock.textContent = frame ? `${hoverX !== null ? '悬停' : reviewing ? '回看' : '实时'} · ${(frame.time - base).toFixed(3)} s` : '暂无样本';
     for (const spec of active) {

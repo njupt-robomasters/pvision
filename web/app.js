@@ -18,8 +18,8 @@ import { request, post, tabs, useRealtime } from './workbench.js';
 
 const get = (id) => document.getElementById(id);
 // 前端异常直接显示在页面上，避免页面静默停摆没人发现
-addEventListener('error', event => { const el = get('status'); if (el) el.textContent = `前端错误：${event.message}`; });
-addEventListener('unhandledrejection', event => { const el = get('status'); if (el) el.textContent = `前端错误：${event.reason?.message ?? event.reason}`; });
+addEventListener('error', event => setCameraState(`前端错误：${event.message}`, 'off'));
+addEventListener('unhandledrejection', event => setCameraState(`前端错误：${event.reason?.message ?? event.reason}`, 'off'));
 const form = get('settings');
 // 仿真参数走页头参数栏：应用改当前会话、保存写回文件、重新加载读回文件
 // 仿真设置页只管应用：改动记进仿真实例内存，保存与重新加载走页头整份文件
@@ -45,7 +45,8 @@ const radians = degrees => degrees * Math.PI / 180;
 const degrees = angle => angle * 180 / Math.PI;
 let lastRig = '0,0', rigSent = 0;
 let liveImage = null;
-const liveStatus = { connecting: '正在连接自瞄服务', waiting: '已连接，等待数据', stale: '超过 1 s 未收到', live: '实车数据中', offline: '自瞄服务未启动' };
+// 自瞄服务一直在跑，这里只描述车端数据与相机画面的状态
+const liveStatus = { connecting: '正在连接车端', waiting: '已连接，等待数据', stale: '数据中断', live: '实车数据中', offline: '车端未连接' };
 // 实时链路：仿真 / 实车遥测由服务端推送，实时命令走同一连接
 const stream = createStream({
   sim: data => applySnapshot(sim, data),
@@ -87,6 +88,8 @@ for (const button of document.querySelectorAll('[data-source]')) {
   };
 }
 const active = () => stores[source()];
+// 实车链路是否在推数据：云台测试、延迟标定、标定抓拍都要它，没连上只能看
+const liveReady = () => live.status === 'live';
 const simTabVisible = () => !get('simulator').hidden;
 const consoleOpen = () => ready && consoleExpanded && !document.hidden;
 const canDrive = () => consoleOpen() && sim.running && sim.mode === 'manual' && !busy;
@@ -95,7 +98,7 @@ const canRig = () => consoleOpen() && !sim.rig_follow && !busy;
 const aimProfile = setupAimProfile(get('aim-profile'), 'real', 'aim');
 const systemPanel = setupSystem(get('system'));
 const frontendProfile = setupFrontendProfile(get('frontend-profile'));
-const showCalibration = setupCalibration();
+const showCalibration = setupCalibration({ready: liveReady});
 const linkPanel = setupLink(get('link'));
 
 // 页头参数文件栏：实车与仿真各用自己目录下的文件，页面内按钮与页头按钮走同一套动作
@@ -148,7 +151,6 @@ addEventListener('keydown', event => {
 
 function updatePanels() {
   const page = activePage();
-  // 实车 / 仿真只属于自瞄后端：其余页按页面固定数据源
   // 实车 / 仿真切换常驻：参数文件与数据源在每一页都能切换
   aimProfile.show(page === 'aim' && ready);
   frontendProfile.show(page === 'frontend' && ready ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
@@ -156,12 +158,24 @@ function updatePanels() {
   showCalibration(page === 'camera-cal' ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
   systemPanel.show(page === 'system');
   configBar.setPage(page);
+  // 仿真只在自瞄后端与仿真设置两页有数据，其余页选仿真时给出说明并停用页面里的按钮
+  const notice = get('page-notice');
+  if (notice) {
+    const supported = page === 'aim' || page === 'simulator' || sourceChoice === 'live';
+    notice.hidden = supported;
+    notice.textContent = supported ? '' : '仿真暂不支持本页：本页只用实车数据，切回页头的「实车」后可用。';
+  }
 }
 
+const TAB_KEY = 'potential.tab.v1';
 const selectTab = tabs(get('workspace-tabs'), id => {
   get('page-title').textContent = get(id)?.textContent ?? id;
+  try { localStorage.setItem(TAB_KEY, id); } catch {}
   selected = null; clearControls(); clearHover(); updatePanels(); layoutConsole(); display();
 });
+// 刷新后回到上次停留的页签；第一次打开落在自瞄前端
+let rememberedTab = 'tab-front';
+try { rememberedTab = localStorage.getItem(TAB_KEY) || rememberedTab; } catch {}
 function clearControls() { drive.clear(); cameraStick.clear(); }
 
 const viewKey = 'potential.pvision.view.v2';
@@ -238,8 +252,8 @@ function showControls() {
   const frame = sim.newest ?? sim.frames.at(-1);
   if (frame) {
     if (simTabVisible()) paintCamera('sim-camera', frame);
-    const {width, height, hfov_deg} = frame.camera;
-    get('sim-camera-details').textContent = `${width} × ${height} px · 水平 ${hfov_deg}°`;
+    const {width, height} = frame.camera;
+    get('sim-camera-details').textContent = `${width} × ${height} · ${frame.source_hz ?? '—'} fps`;
     angleInputs.forEach((input, index) => { input.placeholder = degrees(frame.rig.pose_rad[index]).toFixed(2); });
   }
   get('rig-follow').setAttribute('aria-pressed', String(Boolean(sim.rig_follow)));
@@ -268,8 +282,8 @@ function showControls() {
 }
 
 function showConnectionError(message) {
-  get('status').textContent = message;
-  get('rig-chart-empty').textContent = message;
+  setCameraState(message, 'off');
+  (get('rig-chart-empty').querySelector('b') ?? get('rig-chart-empty')).textContent = message;
   get('rig-chart-empty').hidden = false;
   get('config-status').textContent = message;
 }
@@ -281,29 +295,24 @@ function paintCamera(id, frame) {
   painted.set(canvas, frame);
 }
 
-// 延迟标定的预览：仿真直接画合成画面，实车用已经收到的这一帧，不额外订阅也不重复传输
-function drawDelayPreview(frame) {
+// 延迟标定的预览：用已经收到的这一帧，不额外订阅也不重复传输
+function drawDelayPreview() {
   const canvas = get('delay-camera');
   if (!canvas) return;
-  const simMode = source() === 'sim';
-  if (simMode) {
-    if (frame) drawCamera(canvas, frame.camera, frame, sim.arena);
-    else { const ctx = canvas.getContext('2d'); ctx.fillStyle = '#101418'; ctx.fillRect(0, 0, canvas.width, canvas.height); }
-  } else {
-    const bitmap = liveImage?.bitmap;
-    if (bitmap) {
-      if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
-        canvas.width = bitmap.width; canvas.height = bitmap.height;
-      }
-      canvas.getContext('2d').drawImage(bitmap, 0, 0);
-    } else {
-      if (!canvas.width || !canvas.height) { canvas.width = 640; canvas.height = 360; }
-      canvas.getContext('2d').fillStyle = '#101418';
-      canvas.getContext('2d').fillRect(0, 0, canvas.width, canvas.height);
+  const bitmap = liveImage?.bitmap;
+  const ctx = canvas.getContext('2d');
+  if (bitmap) {
+    if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
+      canvas.width = bitmap.width; canvas.height = bitmap.height;
     }
+    ctx.drawImage(bitmap, 0, 0);
+  } else {
+    canvas.width = 640; canvas.height = 360;
+    ctx.fillStyle = '#101418';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
-  get('delay-camera-empty').hidden = simMode ? Boolean(frame) : Boolean(liveImage?.bitmap);
-  delayTest.overlay(frame);
+  get('delay-camera-empty').hidden = Boolean(bitmap);
+  delayTest.overlay(live.newest ?? null);
 }
 
 // 链路带宽：页头常显，顺便当连接指示——0 B/s 且未连接说明后端没通
@@ -321,7 +330,7 @@ const trackerStates = {lost: '丢失', detecting: '确认中', tracking: '跟踪
 
 // 开火诊断只画仿真与实车都有的量：判定量来自 aim，命中结果只在仿真散布图里看
 function displayFire(frames, frame, reviewing) {
-  firePlot.draw({frames, selected: frame, reviewing, emptyText: '等待跟踪目标'});
+  firePlot.draw({frames, selected: frame, reviewing, emptyText: '等待数据'});
   const shooting = frames.filter(item => item.aim?.shoot).length;
   get('fire-summary').textContent = frames.length ? `窗口内 ${shooting} / ${frames.length} 帧在开火` : '等待样本';
   const aim = frame?.aim;
@@ -363,35 +372,34 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true) {
 // 实车画面随遥测一起推送：二进制帧带图像帧时刻，用来和数据对齐
 let imageSequence = 0;
 
-// ROI：在识别画面上画出裁剪框，并把真正送进网络的裁剪结果画到第二张画布
-function drawRoi(overlay, output) {
+// ROI：识别画面直接画裁剪结果，检测框同步平移到裁剪坐标系
+function drawRoiCanvas(canvas, frame) {
   const roi = frontendProfile.roi?.();
-  const card = get('roi-card');
-  if (card) card.hidden = !roi?.enabled;
-  if (!roi?.enabled) return;
   const bitmap = liveImage?.bitmap;
-  const scale = liveImage?.scale || 1;
-  if (!bitmap) {
-    if (output) { get('roi-camera-empty').hidden = false; }
-    return;
-  }
-  // 参数里是原图像素；画面按 scale 缩过，画布上要一起缩
+  if (!roi?.enabled || !bitmap) return;
+  const scale = liveImage.scale || 1;
   const x = roi.x * scale, y = roi.y * scale;
   const width = (roi.width < 0 ? bitmap.width / scale - roi.x : roi.width) * scale;
   const height = (roi.height < 0 ? bitmap.height / scale - roi.y : roi.height) * scale;
-  if (overlay) {
-    const ctx = overlay.getContext('2d');
-    ctx.save();
-    ctx.strokeStyle = '#c7f785'; ctx.lineWidth = 2; ctx.setLineDash([7, 5]);
-    ctx.strokeRect(x, y, width, height);
-    ctx.restore();
+  if (width < 8 || height < 8) return;
+  if (canvas.width !== Math.round(width) || canvas.height !== Math.round(height)) {
+    canvas.width = Math.round(width); canvas.height = Math.round(height);
   }
-  if (output) {
-    const box = Math.round(Math.max(16, width)), tall = Math.round(Math.max(16, height));
-    if (output.width !== box || output.height !== tall) { output.width = box; output.height = tall; }
-    output.getContext('2d').drawImage(bitmap, x, y, width, height, 0, 0, box, tall);
-    get('roi-camera-empty').hidden = true;
-    get('roi-size').textContent = `${Math.round(width / scale)} × ${Math.round(height / scale)} px`;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(bitmap, x, y, width, height, 0, 0, canvas.width, canvas.height);
+  if (!frame?.armors?.length) return;
+  ctx.lineWidth = 2; ctx.font = '13px sans-serif';
+  for (const armor of frame.armors) {
+    const points = armor.points ?? [];
+    if (points.length < 4) continue;
+    ctx.strokeStyle = armor.color === 'red' ? '#ff6b6b' : '#4fc3f7';
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath();
+    points.forEach(([px, py], index) => {
+      const sx = px * scale - x, sy = py * scale - y;
+      if (index === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    });
+    ctx.closePath(); ctx.stroke();
   }
 }
 
@@ -410,25 +418,52 @@ function frameAtImageTime(frames) {
   return nearestSample(frames, t) ?? frames.at(-1);
 }
 
+// 画面左上角的状态条：帧率、推理耗时、分辨率、设备都写在这里，不再单独占一张数据卡
+function hudText(frame) {
+  const parts = [];
+  if (Number.isFinite(frame?.fps) && frame.fps > 0) parts.push(`${frame.fps.toFixed(0)} fps`);
+  if (Number.isFinite(frame?.infer_ms)) parts.push(`推理 ${frame.infer_ms.toFixed(1)} ms`);
+  if (Number.isFinite(frame?.loop_ms)) parts.push(`环路 ${frame.loop_ms.toFixed(1)} ms`);
+  const size = frame?.image_size;
+  if (Array.isArray(size)) parts.push(`${size[0]}×${size[1]}`);
+  else if (liveImage?.bitmap) parts.push(`${liveImage.bitmap.width}×${liveImage.bitmap.height}`);
+  if (frame?.device) parts.push(frame.device);
+  const roi = frontendProfile.roi?.();
+  if (roi?.enabled) parts.push(`ROI ${roi.width < 0 ? '到右缘' : roi.width}×${roi.height < 0 ? '到下缘' : roi.height}`);
+  return parts.join(' · ');
+}
+function paintHud(id, text) {
+  const hud = get(id);
+  if (!hud) return;
+  hud.hidden = !text;
+  if (hud.textContent !== text) hud.textContent = text;
+}
+function setCameraState(text, state) {
+  const badge = get('camera-state');
+  if (!badge) return;
+  if (badge.textContent !== text) badge.textContent = text;
+  badge.dataset.state = state ?? '';
+}
+
 function displayLive() {
   const frames = visibleFrames();
   const frame = sample();
   const imageFrame = frameAtImageTime(frames);
+  const hasImage = Boolean(liveImage?.bitmap);
+  const roi = frontendProfile.roi?.();
   drawLiveCanvas(get('camera'), imageFrame ?? frame, false);
-  drawLiveCanvas(get('front-camera'), imageFrame ?? frame, true);
-  drawRoi(get('front-camera'), get('roi-camera'));
-  get('front-camera-empty').hidden = Boolean(liveImage?.bitmap);
-  get('front-detections').textContent = imageFrame?.armor_num != null ? `${imageFrame.armor_num} 块装甲板` : '无观测';
+  // 勾选 ROI 后，识别画面直接显示送进网络的那块区域
+  if (roi?.enabled && hasImage) drawRoiCanvas(get('front-camera'), imageFrame ?? frame);
+  else drawLiveCanvas(get('front-camera'), imageFrame ?? frame, true);
+  for (const id of ['camera-empty', 'front-camera-empty']) get(id).hidden = hasImage;
 
   const reviewing = selected !== null;
-  const status = `${reviewing ? '回看中 · ' : ''}${liveStatus[live.status] ?? '正在连接自瞄服务'}`;
-  if (get('status').textContent !== status) get('status').textContent = status;
-  get('signal').classList.toggle('active', live.status === 'live');
-  get('telemetry').textContent = [frame?.device, frame?.fps != null && `${frame.fps.toFixed(0)} fps`,
-    frame?.infer_ms != null && `推理 ${frame.infer_ms.toFixed(1)} ms`, frame?.loop_ms != null && `环路 ${frame.loop_ms.toFixed(1)} ms`]
-    .filter(Boolean).join(' · ') || '等待实车数据';
-  get('detections').textContent = imageFrame?.armor_num != null ? `${imageFrame.armor_num} 块装甲板` : '无观测';
-  get('camera-empty').hidden = true;
+  const state = `${reviewing ? '回看中 · ' : ''}${liveStatus[live.status] ?? '正在连接自瞄服务'}`;
+  setCameraState(state, live.status === 'live' ? 'active' : 'off');
+  const hud = hudText(imageFrame ?? frame);
+  paintHud('camera-hud', hud);
+  paintHud('front-hud', hud);
+  get('front-detections').textContent = imageFrame?.armor_num != null ? `${imageFrame.armor_num} 块装甲板` : '无观测';
   get('curve-source').textContent = '实车 · 有效指令 / IMU 反馈';
 }
 
@@ -441,50 +476,35 @@ function display() {
   const frames = visibleFrames(), frame = sample();
   const reviewing = selected !== null;
   const plotState = {frames, selected: frame, reviewing};
-  // 云台响应测试与当前页签无关：切到别的页面仍继续记录
-  const store = source() === 'sim' ? sim : live;
-  const newest = store.newest ?? store.frames.at(-1) ?? null;
-  gimbalTest.sample(newest);
-  delayTest.sample(newest);
-  if (page === 'calibration') { gimbalTest.show(); delayTest.show(); drawDelayPreview(newest); }
+  // 云台响应测试与当前页签无关：切到别的页面仍继续记录；两个测试只吃实车数据
+  const testFrame = live.newest ?? live.frames.at(-1) ?? null;
+  gimbalTest.sample(testFrame);
+  delayTest.sample(testFrame);
+  gimbalTest.refresh(liveReady());
+  delayTest.refresh(liveReady());
+  if (page === 'calibration') { gimbalTest.show(); delayTest.show(); drawDelayPreview(); }
 
   if (page === 'aim') {
     get('view-window').value = currentWindow();
     if (selected !== null && frames.length) selected = Math.max(selected, frames[0].id);
-    prediction.draw({...plotState, emptyText: '等待观测器输出预测'});
-    rigPlot.draw({...plotState, emptyText: '所选角度暂无上报值'});
+    prediction.draw({...plotState, emptyText: '等待数据'});
+    rigPlot.draw({...plotState, emptyText: '等待数据'});
     if (frames.length) displayFire(frames, frame, reviewing);
     if (source() === 'sim') {
       if (frame) paintCamera('camera', frame);
-      get('camera-empty').hidden = true;
+      get('camera-empty').hidden = Boolean(frame);
       const simStatus = sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停');
-      get('status').textContent = simStatus;
-      get('signal').classList.toggle('active', Boolean(sim.running));
-      get('telemetry').textContent = `平地场景 / ${frame?.source_hz ?? '—'} Hz · ${reviewing ? '历史帧' : '合成观测'}`;
-      get('detections').textContent = frame?.armor_num != null ? `${frame.armor_num} 块装甲板` : '无观测';
+      setCameraState(simStatus, sim.running ? 'active' : 'off');
+      const {width, height} = frame?.camera ?? {};
+      const hud = [Number.isFinite(frame?.source_hz) ? `${frame.source_hz} Hz` : null,
+        width && height ? `${width}×${height}` : null, reviewing ? '历史帧' : '合成观测'].filter(Boolean).join(' · ');
+      paintHud('camera-hud', hud);
       get('curve-source').textContent = `仿真 · ${frame?.rig.mode === 'follow' ? '跟随' : '手动'}设定 / 虚拟姿态`;
     } else {
       displayLive();
     }
-    // 数据状态：己方 / 敌方颜色与上报弹速（实车取上报值，仿真取仿真设置值）
-    const enemyColor = frame?.team_color;
-    const ownColor = frame?.is_red != null
-      ? (frame.is_red ? 'red' : 'blue')
-      : {red: 'blue', blue: 'red'}[enemyColor] ?? null;
-    const colorName = color => ({red: '红方', blue: '蓝方'})[color] ?? '未上报';
-    get('team-self').textContent = colorName(ownColor);
-    get('team-enemy').textContent = colorName(enemyColor);
-    const reported = source() === 'sim' ? frame?.bullet_speed : frame?.bullet_speed_reported;
-    get('bullet-speed').textContent = Number.isFinite(reported) ? `${reported.toFixed(1)} m/s` : '未上报';
-    const linkHz = frame?.link_hz;
-    get('link-rate').textContent = Number.isFinite(linkHz) ? `${linkHz.toFixed(0)} Hz` : '未上报';
-    // 推理耗时：前端只显示前端耗时，后端显示前端 + 后端环路；仿真进程不做网络推理
-    const simSource = source() === 'sim';
-    const infer = simSource ? null : frame?.infer_ms;
-    const loop = simSource ? null : frame?.loop_ms;
-    get('infer-front').textContent = Number.isFinite(infer) ? `${infer.toFixed(1)} ms` : simSource ? '仿真无' : '未上报';
-    get('infer-total').textContent = Number.isFinite(loop) ? `${loop.toFixed(1)} ms` : simSource ? '仿真无' : '未上报';
-    get('infer-device').textContent = simSource ? '—' : (frame?.device ?? '未上报');
+    // 测试期间云台指令来自测试信号，覆盖自瞄输出，曲线以测试为准
+    if (gimbalTest.active()) get('curve-source').textContent = '云台测试 · 测试指令覆盖自瞄输出';
     const model = frame?.model;
     drawModel(get('model'), model, frame?.team_color);
     get('model-color').textContent = { red: '红方', blue: '蓝方' }[frame?.team_color] ?? '未上报';
@@ -512,16 +532,18 @@ function display() {
     get('front-detections').textContent = `${armorText} · ${inferText} · ${liveFrame?.device ?? '—'}`;
   } else if (page === 'camera-cal') {
     // 相机标定页：标定卡与实时画面都在这里绘制，方便对准棋盘格
-    drawLiveCanvas(get('cal-live'), liveImage?.time != null ? frameAtImageTime(visibleFrames()) : null, false, false);
-    get('cal-live-empty').hidden = Boolean(liveImage?.bitmap);
+    const hasImage = Boolean(liveImage?.bitmap);
+    drawLiveCanvas(get('cal-live'), hasImage ? frameAtImageTime(visibleFrames()) : null, false, false);
+    get('cal-live-empty').hidden = hasImage;
   } else if (page === 'simulator') {
     const status = sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停');
     get('sim-unavailable').hidden = true;
     displayArena();
+    get('sim-camera-empty').hidden = Boolean(frame);
     if (frame) {
       paintCamera('sim-camera', frame);
-      const {width, height, hfov_deg} = frame.camera;
-      get('sim-camera-details').textContent = `${width} × ${height} px · 水平 ${hfov_deg}°`;
+      const {width, height} = frame.camera;
+      get('sim-camera-details').textContent = `${width} × ${height} · ${frame.source_hz ?? '—'} fps`;
     }
   }
 }
@@ -612,8 +634,8 @@ function setBusy(value) {
   updateRigInputs();
   get('view-window').disabled = value;
   updatePanels();
-  gimbalTest?.refreshButtons();
-  delayTest?.refreshButtons();
+  gimbalTest?.refresh();
+  delayTest?.refresh();
   get('sim-layout').hidden = !ready;
   get('sim-unavailable').hidden = true;
   layoutConsole();
@@ -673,9 +695,9 @@ get('approve-fire').onclick = async () => {
   get('approve-fire').setAttribute('aria-pressed', String(Boolean(sim.fire_approved)));
 };
 
-// ---- 云台测试：叠加阶跃/正弦并记录响应曲线 ----
-gimbalTest = setupGimbalTest({canStart: () => ready && !busy, source: () => source()});
-delayTest = setupDelayTest({source: () => source()});
+// ---- 云台测试：叠加阶跃/正弦并记录响应曲线；与延迟标定都只走实车 ----
+gimbalTest = setupGimbalTest({ready: liveReady});
+delayTest = setupDelayTest();
 get('gt-clear').onclick = () => gimbalTest.reset();
 
 function seek(id) {
@@ -779,6 +801,7 @@ try {
   setBusy(false);
   // ?console=1 直接展开快捷控制台（自测与截图用）
   if (new URLSearchParams(location.search).get('console') === '1') { consoleExpanded = true; layoutConsole(); }
+  if (get(rememberedTab)?.getAttribute('role') === 'tab') selectTab(rememberedTab);
   updatePanels(); configBar.refresh(); display(); refresh();
 } catch (error) {
   // 仿真服务不可用时实车页面照常工作：只禁用仿真相关面板，继续轮询实车链路

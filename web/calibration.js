@@ -3,7 +3,7 @@ import { request, post } from './workbench.js';
 // 相机标定页：棋盘格抓拍 → 内参 → 手眼，结果与当前配置并排显示，写入前先看差多少
 // 抓拍来自车端 /api/live/capture（PNG）；抓拍只存在服务端内存里，不落盘
 
-export function setupCalibration() {
+export function setupCalibration({ready}) {
   const find = id => document.getElementById(id);
 
   let views = [], quality = {}, intrinsics = null, handeye = null, current = {};
@@ -56,7 +56,14 @@ export function setupCalibration() {
     if (quality.spread != null) parts.push(`板心覆盖半径 ${(quality.spread * 100).toFixed(0)}%`);
     if (quality.angle_spread != null) parts.push(`姿态覆盖 ${quality.angle_spread.toFixed(0)}°`);
     setText('cal-view-count', views.length ? parts.join(' · ') : '');
-    if (!views.length) { list.textContent = ''; refreshButtons(); return; }
+    if (!views.length) {
+      const hint = document.createElement('span');
+      hint.className = 'cal-empty';
+      hint.textContent = '暂无抓拍：车端在线后点「从实车抓拍」';
+      list.replaceChildren(hint);
+      refreshButtons();
+      return;
+    }
     list.replaceChildren();
     for (const view of views) {
       const item = document.createElement('span');
@@ -123,13 +130,16 @@ export function setupCalibration() {
   }
 
   function refreshButtons() {
+    // 抓拍要车端在线：没连上车端时抓不到图，按钮直接置灰
     const ok = views.filter(view => view.ok).length;
-    if (find('cal-capture')) find('cal-capture').disabled = busy;
+    if (find('cal-capture')) find('cal-capture').disabled = busy || !ready();
     if (find('cal-calibrate')) find('cal-calibrate').disabled = busy || ok < 6;
     if (find('cal-clear')) find('cal-clear').disabled = busy || !views.length;
     if (find('cal-handeye')) find('cal-handeye').disabled = busy || !intrinsics;
-    if (find('cal-write-intrinsics')) find('cal-write-intrinsics').disabled = busy || !intrinsics;
-    if (find('cal-write-handeye')) find('cal-write-handeye').disabled = busy || !handeye;
+    if (find('cal-apply-intrinsics')) find('cal-apply-intrinsics').disabled = busy || !intrinsics;
+    if (find('cal-apply-handeye')) find('cal-apply-handeye').disabled = busy || !handeye;
+    if (find('cal-reset-intrinsics')) find('cal-reset-intrinsics').disabled = busy || !intrinsics;
+    if (find('cal-reset-handeye')) find('cal-reset-handeye').disabled = busy || !handeye;
   }
 
   // ---- 抓拍 ----
@@ -230,18 +240,25 @@ export function setupCalibration() {
     busy = false; refreshButtons();
   }
 
-  // ---- 写入配置 ----
+  // ---- 应用到内存：结果先进内存，页头「保存到文件」才落盘 ----
   async function writeValues(values, label) {
     busy = true; refreshButtons();
-    setText('cal-status', `正在写入${label}…`);
+    setText('cal-status', `正在应用${label}…`);
     try {
-      await post('calibration/write', {source: 'real', values});
-      setText('cal-status', `${label}已写入车端配置文件`);
+      await post('calibration/apply', {values});
+      setText('cal-status', `${label}已应用到内存，确认无误后在上方参数栏保存到文件`);
       await loadState();
     } catch (error) {
-      setText('cal-status', `写入失败：${error.message}`);
+      setText('cal-status', `应用失败：${error.message}`);
     }
     busy = false; refreshButtons();
+  }
+
+  // 恢复：丢掉这次求解的结果，页面回到当前配置值
+  function resetResult(kind) {
+    if (kind === 'intrinsics') intrinsics = null; else handeye = null;
+    renderIntrinsics(); renderHandeye();
+    setText('cal-status', '已放弃本次求解结果，仍使用当前配置');
   }
 
   async function writeIntrinsics() {
@@ -284,8 +301,10 @@ export function setupCalibration() {
   if (find('cal-capture')) find('cal-capture').onclick = capture;
   if (find('cal-calibrate')) find('cal-calibrate').onclick = calibrate;
   if (find('cal-handeye')) find('cal-handeye').onclick = solveHandeye;
-  if (find('cal-write-intrinsics')) find('cal-write-intrinsics').onclick = writeIntrinsics;
-  if (find('cal-write-handeye')) find('cal-write-handeye').onclick = writeHandeye;
+  if (find('cal-apply-intrinsics')) find('cal-apply-intrinsics').onclick = writeIntrinsics;
+  if (find('cal-apply-handeye')) find('cal-apply-handeye').onclick = writeHandeye;
+  if (find('cal-reset-intrinsics')) find('cal-reset-intrinsics').onclick = () => resetResult('intrinsics');
+  if (find('cal-reset-handeye')) find('cal-reset-handeye').onclick = () => resetResult('handeye');
   if (find('cal-clear')) find('cal-clear').onclick = clearViews;
 
   let loaded = false;

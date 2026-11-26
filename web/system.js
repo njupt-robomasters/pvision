@@ -15,26 +15,39 @@ export function setupSystem(section) {
   };
   function serviceLabel(state) { return SERVICE_LABEL[state] ?? state ?? '—'; }
   function formatUptime(s) {
-    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-    return `${h} 时 ${m} 分`;
+    if (s == null) return '—';
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    return d ? `${d} 天 ${h} 时 ${m} 分` : `${h} 时 ${m} 分`;
   }
 
   async function loadStatus() {
     try {
       const d = await request('system');
       setText('sys-hostname', d.hostname || '—');
-      setText('sys-aim-state', serviceLabel(d.services?.aim));
+      setText('sys-cpu', d.cpu || '—');
+      setText('sys-gpu', d.gpu?.name || '未识别');
+      setText('sys-gpu-load', d.gpu?.utilization != null
+        ? `${d.gpu.utilization.toFixed(0)} %${d.gpu.memory ? ` · 显存 ${d.gpu.memory}` : ''}` : '不可读');
+      // 服务由 pvision.sh install 注册成 systemd 的 aim；这里说明是否被托管、当前是否在跑
+      const aimState = d.services?.aim;
+      setText('sys-aim-state', aimState === 'no-systemd' || aimState == null ? '未托管（手动运行）'
+        : `已托管 · ${serviceLabel(aimState)}`);
       const aim = find('sys-aim-state');
       if (aim) aim.dataset.state = d.services?.aim ?? '';
       if (d.memory_mb?.MemTotal) {
         const used = d.memory_mb.MemTotal - (d.memory_mb.MemAvailable ?? 0);
         setText('sys-memory', `${used} / ${d.memory_mb.MemTotal} MB`);
       }
-      if (d.uptime_s != null) setText('sys-uptime', formatUptime(d.uptime_s));
-      // 三个数字分别是 1 / 5 / 15 分钟平均负载，除以核数才是占用率
+      if (d.disk?.total_gb) {
+        setText('sys-disk', `剩余 ${d.disk.free_gb} / 共 ${d.disk.total_gb} GB`);
+      }
+      setText('sys-uptime', formatUptime(d.uptime_s));
+      setText('sys-service-uptime', formatUptime(d.service_uptime_s));
+      // CPU 与 GPU 统一显示占用百分比，括号里给原始读数
       if (d.load) {
         const cores = d.cores ?? navigator.hardwareConcurrency;
-        setText('sys-load', `${d.load.map(v => v.toFixed(2)).join(' · ')}（1/5/15 分钟 · ${cores} 核）`);
+        const used = Math.min(100, d.load[0] / cores * 100);
+        setText('sys-load', `${used.toFixed(0)} %（1/5/15 分钟 ${d.load.map(v => v.toFixed(2)).join(' · ')} · ${cores} 核）`);
       }
       setText('sys-time', d.time || '');
     } catch {}

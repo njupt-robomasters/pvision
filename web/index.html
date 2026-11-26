@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>自瞄后端 · Potential</title>
-  <link rel="stylesheet" href="app.css?v=16"><script type="module" src="app.js?v=16"></script>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="app.css?v=17"><script type="module" src="app.js?v=17"></script>
 </head>
 <body>
-  <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
+  <header class="mast"><div class="mast-inner"><div class="brand"><img class="brand-mark" src="logo.png" alt="" width="26" height="26"> POTENTIAL <small>VISION LAB</small></div>
     <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-front" role="tab" aria-selected="false" aria-controls="frontend" tabindex="-1">自瞄前端</button><button id="tab-link" role="tab" aria-selected="false" aria-controls="link" tabindex="-1">下位机通信</button><button id="tab-cam" role="tab" aria-selected="false" aria-controls="camera-cal" tabindex="-1">相机标定</button><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真设置</button><button id="tab-cal" role="tab" aria-selected="false" aria-controls="calibration" tabindex="-1">云台响应测试</button><button id="tab-sys" role="tab" aria-selected="false" aria-controls="system" tabindex="-1">系统设置</button></nav></div></header>
   <main>
     <div class="page-head"><h1 id="page-title">自瞄后端</h1>
@@ -14,25 +15,25 @@
     </div>
     <div id="config-bar" class="config-bar" role="group" aria-label="参数文件">
       <label>参数文件 <select id="config-select" aria-label="当前参数文件" disabled></select></label>
+      <output id="config-status" role="status"></output>
       <div class="actions">
         <button id="config-apply" type="button" class="primary" disabled>应用到内存</button>
         <button id="config-save" type="button" disabled>保存到文件</button>
         <button id="config-reload" type="button" disabled>重新加载</button>
         <button id="config-default" type="button" title="把当前文件设为该数据源的开机默认" disabled>设为默认</button>
       </div>
-      <output id="config-status" role="status"></output>
     </div>
+    <p id="page-notice" class="page-notice" role="status" hidden></p>
 
     <!-- ================= 自瞄后端：实车诊断 ================= -->
     <section id="aim" role="tabpanel" aria-labelledby="tab-aim" tabindex="-1">
     <div class="workspace" id="overview">
-      <section class="card camera-card"><div class="title"><h2>相机画面</h2><span id="detections" class="badge">—</span></div>
-        <div class="feed"><canvas id="camera" class="camera-output" width="704" height="400" aria-label="相机画面与装甲板标注"></canvas><div id="camera-empty" class="placeholder" hidden><b>等待画面</b><span>连接相机或启动自瞄服务后自动显示；识别框会叠加在画面上</span></div></div>
+      <section class="card camera-card"><div class="title"><h2>相机画面</h2><span id="camera-state" class="badge">未连接</span></div>
+        <div class="feed"><canvas id="camera" class="camera-output" width="704" height="400" aria-label="相机画面与装甲板标注"></canvas>
+          <div id="camera-hud" class="feed-hud" hidden></div>
+          <div id="camera-empty" class="placeholder empty-state" hidden><b>等待画面</b></div></div>
       </section>
-      <aside class="rail"><section class="card stream"><div class="title"><h2>数据状态</h2><i class="signal" id="signal" aria-hidden="true"></i></div>
-        <p id="status" role="status">正在连接后端</p><div id="telemetry">—</div>
-          <dl id="fire-state"><div><dt>己方颜色</dt><dd id="team-self">—</dd></div><div><dt>敌方颜色</dt><dd id="team-enemy">—</dd></div><div><dt>上报弹速</dt><dd id="bullet-speed">—</dd></div><div><dt>接收频率</dt><dd id="link-rate">—</dd></div><div><dt>前端推理</dt><dd id="infer-front">—</dd></div><div><dt>后端环路</dt><dd id="infer-total">—</dd></div><div><dt>推理设备</dt><dd id="infer-device">—</dd></div></dl></section>
-        <section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
+      <aside class="rail"><section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
           <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>装甲板灯色</dt><dd id="model-color">未上报</dd></div><div><dt>中心 XYZ</dt><dd id="center">—</dd></div><div><dt>朝向</dt><dd id="heading">—</dd></div><div><dt>双半径</dt><dd id="radius">—</dd></div></dl>
         </section></aside>
     </div>
@@ -48,15 +49,15 @@
         <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled><button id="return-live" disabled>回到实时</button></div>
       </section>
       <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动预测</h2><div class="axis-scales"><label>左轴 · 位置 <select data-scale="m" aria-label="位置轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label><label>右轴 · 转速 <select data-scale="rad/s" aria-label="转速轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label></div></div><div id="metric" class="picker" role="group" aria-label="预测通道"></div>
-        <div class="plot"><canvas id="chart" aria-label="运动预测历史曲线"></canvas><span id="chart-empty">等待预测样本</span></div>
+        <div class="plot"><canvas id="chart" aria-label="运动预测历史曲线"></canvas><div id="chart-empty" class="empty-state"><b>等待数据</b></div></div>
         <div class="readout"><output id="metric-time"></output><div id="metric-value" class="readings"></div></div></section>
       <section class="card response-card"><div class="title"><h2>云台追踪</h2><span id="curve-source" class="badge">—</span></div>
         <div id="rig-traces" class="picker" role="group" aria-label="偏航与俯仰通道"></div>
-        <div class="plot"><canvas id="rig-chart" aria-label="云台角度历史曲线"></canvas><span id="rig-chart-empty" class="plot-empty">等待样本</span></div>
+        <div class="plot"><canvas id="rig-chart" aria-label="云台角度历史曲线"></canvas><div id="rig-chart-empty" class="empty-state"><b>等待数据</b></div></div>
         <div class="readout"><output id="rig-time"></output><div id="rig-readings" class="readings"></div></div></section>
       <section class="card" id="fire-plot"><div class="title"><h2>开火诊断</h2><span id="fire-summary" class="badge">—</span></div>
         <div id="fire-traces" class="picker" role="group" aria-label="开火诊断通道"></div>
-        <div class="plot"><canvas id="fire-chart" aria-label="瞄准误差、容差与开火历史曲线"></canvas><span id="fire-empty" class="plot-empty">等待跟踪目标</span></div>
+        <div class="plot"><canvas id="fire-chart" aria-label="瞄准误差、容差与开火历史曲线"></canvas><div id="fire-empty" class="empty-state"><b>等待数据</b></div></div>
         <output id="fire-current"></output>
         <div class="readout"><output id="fire-time"></output><div id="fire-readings" class="readings"></div></div></section>
       </div>
@@ -77,11 +78,8 @@
         <div class="curve-stack">
           <section class="card camera-card"><div class="title"><h2>识别画面</h2><span id="front-detections" class="badge">—</span></div>
             <div class="feed"><canvas id="front-camera" class="camera-output" width="704" height="400" aria-label="实车画面与装甲板识别框"></canvas>
-              <div id="front-camera-empty" class="placeholder"><b>等待画面</b><span>启动自瞄服务并连接相机后自动显示；识别框会叠加在画面上</span></div></div>
-          </section>
-          <section class="card" id="roi-card" hidden><div class="title"><h2>ROI 裁剪预览</h2><span id="roi-size" class="badge">—</span></div>
-            <div class="feed"><canvas id="roi-camera" class="camera-output" width="704" height="400" aria-label="只用 ROI 区域裁出来的识别输入"></canvas>
-              <div id="roi-camera-empty" class="placeholder"><b>等待画面</b><span>勾选「启用 ROI 裁剪」后显示实际送进识别网络的画面</span></div></div>
+              <div id="front-hud" class="feed-hud" hidden></div>
+              <div id="front-camera-empty" class="placeholder empty-state"><b>等待画面</b></div></div>
           </section>
         </div>
       </div>
@@ -99,12 +97,12 @@
         <div class="curve-stack">
           <section class="card"><div class="title"><h2>IMU 姿态</h2><span id="link-imu-badge" class="badge">—</span></div>
             <div class="feed"><canvas id="link-imu" class="camera-output" width="704" height="360" aria-label="下位机上报的四元数解算出的横滚、俯仰、偏航，可拖动旋转"></canvas>
+              <div id="link-imu-empty" class="placeholder empty-state"><b>等待画面</b></div>
               <div class="orbit-buttons"><button id="link-imu-reset" type="button">视角复位</button></div></div>
             <div class="readout"><div id="link-euler" class="readings"></div></div>
           </section>
           <section class="card"><div class="title"><h2>下位机上报</h2><span id="link-source" class="badge">—</span></div>
             <dl id="link-data" class="sys-info">
-              <div><dt>协议连接</dt><dd id="link-protocol">—</dd></div>
               <div><dt>敌方颜色</dt><dd id="link-enemy">—</dd></div>
               <div><dt>己方颜色</dt><dd id="link-self">—</dd></div>
               <div><dt>上报弹速</dt><dd id="link-speed">—</dd></div>
@@ -128,18 +126,18 @@
                 <label>内角点行数 <input id="cal-rows" type="number" min="2" max="40" step="1" value="11"></label>
                 <label>方格边长 (mm) <input id="cal-square" type="number" min="1" max="500" step="any" value="30"></label>
               </div>
-              <div class="rig-actions">
+              <div class="cal-actions">
                 <button id="cal-capture" class="primary" disabled>从实车抓拍</button>
                 <button id="cal-clear" disabled>清空</button>
-                <output id="cal-status" role="status"></output>
               </div>
-              <div id="cal-views" class="cal-view-list">暂无抓拍</div>
-              <output id="cal-view-count" class="cal-count"></output>
+              <output id="cal-status" role="status"></output>
+              <div class="cal-view-head"><span>抓拍列表</span><output id="cal-view-count" class="cal-count"></output></div>
+              <div id="cal-views" class="cal-view-list"><span class="cal-empty">暂无抓拍</span></div>
             </div>
             <div class="cal-live">
               <figure>
                 <canvas id="cal-live" class="camera-output" width="640" height="360" aria-label="实车实时画面，用于对准棋盘格"></canvas>
-                <span id="cal-live-empty" class="plot-empty">等待画面</span>
+                <div id="cal-live-empty" class="placeholder empty-state"><b>等待画面</b></div>
                 <figcaption>实时画面：把棋盘格摆满画面并倾斜</figcaption>
               </figure>
               <figure id="cal-preview-figure" hidden>
@@ -149,12 +147,13 @@
             </div>
           </div>
         </section>
-        <section class="card">
+        <section class="card cal-result-card">
           <div class="title"><h2>相机内参</h2><span id="cal-intrinsics-badge" class="badge">未求解</span></div>
           <p class="field-note">焦距、光心与畸变系数。至少 6 张有效抓拍，建议 15 张以上，覆盖画面四角与不同倾角。</p>
-          <div class="rig-actions">
+          <div class="cal-actions">
             <button id="cal-calibrate" class="primary" disabled>求解内参</button>
-            <button id="cal-write-intrinsics" disabled>写入车端配置</button>
+            <button id="cal-apply-intrinsics" disabled>应用到内存</button>
+            <button id="cal-reset-intrinsics" type="button" disabled>恢复</button>
           </div>
           <div id="cal-intrinsics-result" hidden>
             <dl class="cal-result">
@@ -166,12 +165,13 @@
             </dl>
           </div>
         </section>
-        <section class="card">
+        <section class="card cal-result-card">
           <div class="title"><h2>相机外参</h2><span id="cal-handeye-badge" class="badge">未求解</span></div>
           <p class="field-note">相机到云台的旋转与平移，用同一批抓拍求解：每张抓拍同时取当时的云台姿态（IMU 四元数），所以抓拍时云台要覆盖多个偏航和俯仰角。需先完成内参。</p>
-          <div class="rig-actions">
+          <div class="cal-actions">
             <button id="cal-handeye" class="primary" disabled>求解外参</button>
-            <button id="cal-write-handeye" disabled>写入车端配置</button>
+            <button id="cal-apply-handeye" disabled>应用到内存</button>
+            <button id="cal-reset-handeye" type="button" disabled>恢复</button>
           </div>
           <div id="cal-handeye-result" hidden>
             <dl class="cal-result">
@@ -189,79 +189,84 @@
     <section id="calibration" role="tabpanel" aria-labelledby="tab-cal" tabindex="-1" hidden>
       <div class="rig-page">
         <section class="card rig-card" id="gimbal-test-card">
-          <div class="title"><h2>云台响应测试</h2><span id="gimbal-test-badge" class="badge">待机</span></div>
-          <p class="field-note">在云台上叠加阶跃、正弦或扫频，测试期间强制不开火。曲线常驻显示指令角与实际角，拖动平移、滚轮缩放、双击回到全段。</p>
+          <div class="title"><h2>云台响应测试</h2><span id="gimbal-test-badge" class="badge">未连接</span></div>
+          <p class="field-note">在云台上叠加阶跃、正弦或扫频，测试期间强制不开火，测试指令会覆盖自瞄输出。曲线一直记录期望角与实际角，拖动平移、滚轮缩放、双击回到全段。</p>
           <div class="rig-test-body">
-            <form id="gimbal-test-form" class="fields rig-form" novalidate>
-              <label>轴
-                <select id="gt-axis" name="axis">
-                  <option value="yaw">偏航</option>
-                  <option value="pitch">俯仰</option>
-                </select>
-              </label>
-              <label>模式
-                <select id="gt-mode" name="mode">
-                  <option value="step">阶跃</option>
-                  <option value="sine">正弦</option>
-                  <option value="sweep">扫频</option>
-                </select>
-              </label>
-              <label>幅度 (°) <input id="gt-amplitude" name="amplitude_deg" type="number" value="5" min="-30" max="30" step="any" required></label>
-              <label id="gt-frequency-field"><span id="gt-frequency-label">频率 (Hz)</span> <input id="gt-frequency" name="frequency_hz" type="number" value="1" min="0.05" max="20" step="any" required></label>
-              <label>持续 (s) <input id="gt-duration" name="duration_s" type="number" value="5" min="0.5" max="30" step="any" required></label>
-              <span id="gt-limits" class="gt-limits">
-                <label>上升时间上限 (s) <input id="gt-limit-rise" name="limit_rise" type="number" value="0.10" min="0" step="any"></label>
-                <label>超调上限 (%) <input id="gt-limit-overshoot" name="limit_overshoot" type="number" value="15" min="0" step="any"></label>
-                <label>稳态误差上限 (°) <input id="gt-limit-error" name="limit_error" type="number" value="0.5" min="0" step="any"></label>
-              </span>
-            </form>
-            <div class="rig-plot">
-              <div class="plot"><canvas id="gt-chart" aria-label="云台指令角与实际角曲线"></canvas><span id="gt-empty" class="plot-empty">等待遥测：指令角与实际角一直记录</span></div>
+            <div class="rig-controls">
+              <form id="gimbal-test-form" class="fields rig-form" novalidate>
+                <label>轴
+                  <select id="gt-axis" name="axis">
+                    <option value="yaw">偏航</option>
+                    <option value="pitch">俯仰</option>
+                  </select>
+                </label>
+                <label>模式
+                  <select id="gt-mode" name="mode">
+                    <option value="step">阶跃</option>
+                    <option value="sine">正弦</option>
+                    <option value="sweep">扫频</option>
+                  </select>
+                </label>
+                <label>幅度 (°) <input id="gt-amplitude" name="amplitude_deg" type="number" value="5" min="-30" max="30" step="any" required></label>
+                <label id="gt-frequency-field"><span id="gt-frequency-label">频率 (Hz)</span> <input id="gt-frequency" name="frequency_hz" type="number" value="1" min="0.05" max="20" step="any" required></label>
+                <label>持续 (s) <input id="gt-duration" name="duration_s" type="number" value="5" min="0.5" max="30" step="any" required></label>
+                <span id="gt-limits" class="gt-limits">
+                  <label>上升时间上限 (s) <input id="gt-limit-rise" name="limit_rise" type="number" value="0.10" min="0" step="any"></label>
+                  <label>超调上限 (%) <input id="gt-limit-overshoot" name="limit_overshoot" type="number" value="15" min="0" step="any"></label>
+                  <label>稳态误差上限 (°) <input id="gt-limit-error" name="limit_error" type="number" value="0.5" min="0" step="any"></label>
+                </span>
+              </form>
               <div class="rig-actions">
                 <button id="gt-start" class="primary" disabled>开始测试</button>
-                <button id="gt-stop" disabled>停止</button>
                 <button id="gt-clear" type="button" disabled>清空曲线</button>
-                <output id="gt-status" role="status"></output>
+              </div>
+              <output id="gt-status" role="status"></output>
+            </div>
+            <div class="rig-plot">
+              <div class="plot"><canvas id="gt-chart" aria-label="云台期望角与实际角曲线"></canvas>
+                <div id="gt-empty" class="empty-state"><b>等待数据</b></div>
               </div>
             </div>
           </div>
           <div class="rig-analysis">
             <section class="rig-metrics">
               <h3>指标</h3>
-              <dl id="gt-results" class="sys-info" hidden></dl>
+              <dl id="gt-results" class="metrics-grid" hidden></dl>
             </section>
             <section class="rig-verdict">
               <h3>分析</h3>
-              <p id="gt-verdict">跑一次测试后给出结论与建议；阶跃的合格线在参数里，改上限立即重判。</p>
+              <p id="gt-verdict">跑一次测试后给出结论；阶跃的合格线在左边参数里，改上限立即重判。</p>
             </section>
           </div>
         </section>
 
         <section class="card rig-card delay-card" id="delay-card">
-          <div class="title"><h2>IMU 与视觉延迟</h2><span id="delay-badge" class="badge">待机</span></div>
+          <div class="title"><h2>IMU 与视觉延迟</h2><span id="delay-badge" class="badge">未连接</span></div>
           <p class="field-note">让云台做正弦或匀速摆动：车端逐帧算画面角增量（相位相关），网页把画面角速度与 IMU 偏航角速度做互相关，找图像相对 IMU 的滞后。画面上的箭头是这一帧的画面角速度方向与大小。</p>
           <div class="rig-test-body">
-            <form id="delay-form" class="fields rig-form" novalidate>
-              <label>采集时长 (s) <input id="delay-seconds" name="seconds" type="number" value="6" min="2" max="20" step="1"></label>
-              <label>搜索范围 (±s) <input id="delay-limit" name="limit" type="number" value="0.2" min="0.05" max="0.5" step="0.05"></label>
-            </form>
-            <div class="rig-plot">
-              <div class="delay-preview"><canvas id="delay-camera" aria-label="实车画面与画面角速度箭头"></canvas>
-                <span id="delay-camera-empty" class="plot-empty">等待画面</span>
-                <span id="delay-flow" class="delay-flow" hidden>—</span></div>
-              <div class="plot"><canvas id="delay-chart" aria-label="画面角速度与 IMU 偏航角速度曲线"></canvas><span id="delay-chart-empty" class="plot-empty">等待遥测：画面角速度与 IMU 偏航角速度</span></div>
+            <div class="rig-controls">
+              <form id="delay-form" class="fields rig-form" novalidate>
+                <label>采集时长 (s) <input id="delay-seconds" name="seconds" type="number" value="6" min="2" max="20" step="1"></label>
+                <label>搜索范围 (±s) <input id="delay-limit" name="limit" type="number" value="0.2" min="0.05" max="0.5" step="0.05"></label>
+              </form>
               <div class="rig-actions">
                 <button id="delay-start" class="primary" disabled>开始采集</button>
-                <button id="delay-stop" type="button" disabled>停止并拟合</button>
                 <button id="delay-write" type="button" disabled>写入配置</button>
-                <output id="delay-status" role="status"></output>
               </div>
+              <output id="delay-status" role="status"></output>
+            </div>
+            <div class="rig-plot">
+              <div class="delay-preview"><canvas id="delay-camera" aria-label="实车画面与画面角速度箭头"></canvas>
+                <div id="delay-camera-empty" class="empty-state"><b>等待画面</b><p>连上实车后显示画面与画面角速度箭头</p></div>
+                <span id="delay-flow" class="delay-flow" hidden>—</span></div>
+              <div class="plot"><canvas id="delay-chart" aria-label="画面角速度与 IMU 偏航角速度曲线"></canvas>
+                <div id="delay-chart-empty" class="empty-state"><b>等待数据</b></div></div>
             </div>
           </div>
           <div class="rig-analysis">
             <section class="rig-metrics">
               <h3>指标</h3>
-              <dl id="delay-results" class="sys-info" hidden></dl>
+              <dl id="delay-results" class="metrics-grid" hidden></dl>
             </section>
             <section class="rig-verdict">
               <h3>分析</h3>
@@ -269,6 +274,8 @@
             </section>
           </div>
         </section>
+      </div>
+    </section>
     </section>
 
     <!-- ================= 仿真：只吃仿真数据 ================= -->
@@ -277,7 +284,7 @@
       <div id="console-dock"></div>
       <div id="sim-layout" class="sim-layout">
       <div class="sim-left">
-      <section class="card"><div class="title"><h2>相机预览</h2><span id="sim-camera-details" class="badge">—</span></div><div class="feed"><canvas id="sim-camera" class="camera-output" width="704" height="400" aria-label="当前仿真相机帧"></canvas></div></section>
+      <section class="card"><div class="title"><h2>相机预览</h2><span id="sim-camera-details" class="badge">—</span></div><div class="feed"><canvas id="sim-camera" class="camera-output" width="704" height="400" aria-label="当前仿真相机帧"></canvas><div id="sim-camera-empty" class="placeholder empty-state"><b>等待画面</b></div></div></section>
       <section class="card"><div class="scene"><div class="scene-meta"><span class="scene-title">3D 场地预览</span></div><canvas id="arena" width="704" height="400" aria-label="拖动旋转，滚轮缩放的 3D 场地预览"></canvas>
           <div class="orbit-buttons"><button id="orbit-focus" aria-pressed="true">跟车</button><button id="orbit-reset">视角复位</button></div></div>
       </section>
@@ -285,10 +292,10 @@
       <div id="sim-config-dock"><form id="settings" class="card" novalidate><div class="settings-heading"><h2>仿真参数</h2></div>
           <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><div id="camera-mount-fields" class="fields"></div><div id="camera-noise-fields" class="fields"></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC 标称参数：1440 × 1080，Bayer RG 8，全幅最高 249.1 fps；水平视场角 43.23° 按全幅和标定焦距 1817.31 px 换算。外参一律取上面的安装真值。</p></details>
           <details id="rig-settings"><summary>云台</summary><div id="rig-fields" class="fields"></div></details>
-          <details id="shooter-settings"><summary>发射机构</summary><div id="shooter-fields" class="fields"></div><p class="field-note">下位机上报弹速进入车端 Aimer；散布和枪管偏差只作用于仿真弹丸，用来练习标定 yaw / pitch 补偿。</p></details>
-          <details id="bullet-physics-settings"><summary>弹丸物理</summary><div id="bullet-physics-fields" class="fields"></div><p class="field-note">2027 规则：17 mm 弹丸直径 16.8 mm、质量 3.2 g，初速上限 25 m/s。drag_coefficient = 0 时不计空气阻力。</p></details>
+          <details id="shooter-settings"><summary>发射机构</summary><div id="shooter-fields" class="fields"></div><p class="field-note">下位机上报弹速进入车端 Aimer；散布与枪管偏差只作用于仿真弹丸，偏差相对云台坐标系。</p></details>
+          <details id="bullet-physics-settings"><summary>弹丸物理</summary><div id="bullet-physics-fields" class="fields"></div></details>
           <details id="mount-settings"><summary>装甲板安装</summary>
-            <div id="mount-inner" novalidate><canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、装甲安装中心和离地高度"></canvas><div class="fields" id="mount-fields"></div><p class="field-note">总长、总宽 ≤ 0.80 m；同轴横向偏移最大 ±0.05 m。下边缘离地 ≤ 0.40 m，高差 ≤ 0.10 m。</p></div></details>
+            <div id="mount-inner" novalidate><canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、装甲安装中心和离地高度"></canvas><div class="fields" id="mount-fields"></div><p class="field-note">车体总长与总宽只用于 3D 预览与校验；装甲板位置由前后板半径与横向偏移决定。同轴横向偏移最大 ±0.05 m，下边缘离地 ≤ 0.40 m，高差 ≤ 0.10 m。</p></div></details>
         </form></div>
       </div>
     </section>
@@ -300,10 +307,15 @@
           <div class="title"><h2>运行状态</h2></div>
           <dl class="sys-info">
             <div><dt>主机名</dt><dd id="sys-hostname">—</dd></div>
-            <div><dt>自瞄 + 调试台服务</dt><dd id="sys-aim-state">—</dd></div>
-            <div><dt>内存使用</dt><dd id="sys-memory">—</dd></div>
-            <div><dt>运行时长</dt><dd id="sys-uptime">—</dd></div>
-            <div><dt>CPU 负载</dt><dd id="sys-load">—</dd></div>
+            <div><dt>CPU</dt><dd id="sys-cpu">—</dd></div>
+            <div><dt>CPU 占用</dt><dd id="sys-load">—</dd></div>
+            <div><dt>GPU</dt><dd id="sys-gpu">—</dd></div>
+            <div><dt>GPU 占用</dt><dd id="sys-gpu-load">—</dd></div>
+            <div><dt>内存</dt><dd id="sys-memory">—</dd></div>
+            <div><dt>硬盘</dt><dd id="sys-disk">—</dd></div>
+            <div><dt>系统运行时长</dt><dd id="sys-uptime">—</dd></div>
+            <div><dt>服务运行时长</dt><dd id="sys-service-uptime">—</dd></div>
+            <div><dt>服务托管</dt><dd id="sys-aim-state">—</dd></div>
             <div><dt>系统时间</dt><dd id="sys-time">—</dd></div>
           </dl>
           <div class="sys-buttons">

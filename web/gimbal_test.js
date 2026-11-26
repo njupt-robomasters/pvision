@@ -6,32 +6,45 @@ import { post } from './workbench.js';
 const DEG = 180 / Math.PI;
 const LIVE_SECONDS = 60;   // 常驻曲线保留最近 60 s，够看整段阶跃与扫频
 
-export function setupGimbalTest({canStart, source}) {
+export function setupGimbalTest({ready}) {
   const get = id => document.getElementById(id);
   const form = get('gimbal-test-form');
   const start = get('gt-start');
-  const stop = get('gt-stop');
   const status = get('gt-status');
   const badge = get('gimbal-test-badge');
   const canvas = get('gt-chart');
   const empty = get('gt-empty');
 
-  let running = false, params = null, samples = [], timer = null, results = null, metrics = null;
+  let online = false, running = false, params = null, samples = [], timer = null, results = null, metrics = null;
 
-  // 实车走 live/cmd，仿真走 sim/session：两边的测试入口不同
-  const send = params => source() === 'sim'
-    ? post('sim/session', {action: 'gimbal-test', ...params})
-    : post('live/cmd', {cmd: 'gimbal_test', ...params});
+  // 云台测试只走实车：车端 DebugLink 的 gimbal_test 指令
+  const send = params => post('live/cmd', {cmd: 'gimbal_test', ...params});
 
   const set = (id, text) => { const el = get(id); if (el && el.textContent !== text) el.textContent = text; };
-  function setBadge(text, active) {
-    if (badge) badge.textContent = text;
-    if (badge) badge.dataset.state = active ? 'active' : '';
+
+  // 按钮与徽标随连接状态和测试状态一起刷新：没连上就只能看，不能开始
+  function refresh(connected = online) {
+    online = connected;
+    if (start) {
+      const label = running ? '停止测试' : '开始测试';
+      if (start.textContent !== label) start.textContent = label;
+      start.disabled = !online && !running;
+      start.dataset.running = String(running);
+    }
+    const clear = get('gt-clear');
+    if (clear) clear.disabled = !online && !samples.length;
+    if (!badge) return;
+    const text = !online ? '未连接' : running ? '测试中' : results ? '已结束' : '待机';
+    if (badge.textContent !== text) badge.textContent = text;
+    badge.dataset.state = !online ? 'off' : running ? 'active' : '';
   }
-  function setButtons() {
-    const avail = canStart();
-    if (start) start.disabled = !avail || running;
-    if (stop) stop.disabled = !avail || !running;
+
+  // 连接断开时立刻收尾，避免按时长算出一段没有样本的假结果
+  function interrupt() {
+    if (!running) return;
+    clearTimeout(timer); timer = null;
+    running = false;
+    set('gt-status', '连接已断开，测试停止');
   }
 
   function readParams() {
@@ -59,12 +72,11 @@ export function setupGimbalTest({canStart, source}) {
   }
 
   async function begin() {
-    if (!canStart() || running) return;
+    if (!online || running) return;
     const next = readParams();
     if (!next || !Number.isFinite(next.amplitude_deg) || !Number.isFinite(next.duration_s)) return;
     params = next; samples = []; results = null; metrics = null; view = null; hover = null; running = true;
-    setButtons(); syncFields();
-    setBadge('测试中', true);
+    refresh(); syncFields();
     const modeName = {step: '阶跃', sine: '正弦', sweep: '扫频'}[params.mode] ?? params.mode;
     set('gt-status', `${params.axis === 'yaw' ? '偏航' : '俯仰'} · ${modeName} ±${params.amplitude_deg}° · 持续 ${params.duration_s} s`);
     paintResults();
@@ -73,7 +85,7 @@ export function setupGimbalTest({canStart, source}) {
       clearTimeout(timer);
       timer = setTimeout(finish, (params.duration_s + 0.6) * 1000);
     } catch (error) {
-      running = false; setButtons(); setBadge('待机', false);
+      running = false; refresh();
       set('gt-status', `启动失败：${error.message}`);
     }
   }
@@ -81,9 +93,9 @@ export function setupGimbalTest({canStart, source}) {
   async function finish() {
     clearTimeout(timer); timer = null;
     if (running) {
-      running = false; setButtons(); setBadge('已结束', false);
+      running = false; refresh();
       compute();
-      set('gt-status', results ? '测试结束，结果见下方' : '测试结束，样本不足，无法给出结果');
+      set('gt-status', results ? '测试结束，结果见下方指标' : '测试结束，样本不足，无法给出结果');
       draw();
     }
     try { await send({mode: 'off'}); } catch {}
@@ -91,8 +103,8 @@ export function setupGimbalTest({canStart, source}) {
 
   async function abort() {
     clearTimeout(timer); timer = null;
-    running = false; setButtons(); setBadge('待机', false);
-    set('gt-status', '已停止');
+    running = false; refresh();
+    set('gt-status', '已手动停止');
     try { await send({mode: 'off'}); } catch {}
     draw();
   }
@@ -218,6 +230,7 @@ export function setupGimbalTest({canStart, source}) {
       return div;
     }));
     list.hidden = rows.length === 0;
+    if (hint) hint.hidden = rows.length > 0;
     paintVerdict();
   }
 
@@ -329,9 +342,18 @@ export function setupGimbalTest({canStart, source}) {
     line(s => s.command, '#8aa79a', true);
     line(s => s.pose, '#1766a1', false);
 
-    ctx.textAlign = 'left'; ctx.font = '11px Consolas, monospace';
-    ctx.fillStyle = '#537365'; ctx.fillText('— 实际角', left + 4, top - 10);
-    ctx.fillStyle = '#8aa79a'; ctx.fillText('-- 指令角', left + 74, top - 10);
+    // 图例：实线是云台实际角，虚线是下发的期望角
+    ctx.textAlign = 'left'; ctx.font = '11.5px Consolas, monospace';
+    let lx = left + 2;
+    for (const [text, color, dashed] of [['实际', '#1766a1', false], ['期望', '#8aa79a', true]]) {
+      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dashed ? [5, 4] : []);
+      ctx.beginPath(); ctx.moveTo(lx, top - 10); ctx.lineTo(lx + 14, top - 10); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#537365'; ctx.fillText(text, lx + 18, top - 6);
+      lx += 56;
+    }
+    // 右上角是曲线当前时刻，按测试起点计
+    ctx.textAlign = 'right'; ctx.fillStyle = '#537365';
+    ctx.fillText(`T+${(samples.at(-1).t - origin).toFixed(2)} s`, right, top - 6);
 
     // 悬停：竖线加读数，读出该时刻的指令角与实际角
     if (hover !== null && shown.length) {
@@ -386,8 +408,7 @@ export function setupGimbalTest({canStart, source}) {
     form.onchange = syncFields;
     form.onsubmit = event => { event.preventDefault(); begin(); };
   }
-  if (start) start.onclick = begin;
-  if (stop) stop.onclick = abort;
+  if (start) start.onclick = () => { if (running) abort(); else begin(); };
   // 改合格线立刻重判，不用重测
   for (const id of ['gt-limit-rise', 'gt-limit-overshoot', 'gt-limit-error']) {
     get(id)?.addEventListener('input', paintResults);
@@ -397,7 +418,9 @@ export function setupGimbalTest({canStart, source}) {
   return {
     sample,
     reset() { samples = []; results = null; metrics = null; view = null; hover = null; paintResults(); draw(); },
-    refreshButtons: setButtons,
+    // 每帧同步连接状态：断开时按钮禁用、徽标显示未连接，正在跑的测试就地收尾
+    refresh(connected) { if (!connected) interrupt(); refresh(connected); },
+    active: () => running,
     show() { draw(); },
   };
 }

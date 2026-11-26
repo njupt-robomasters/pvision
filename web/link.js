@@ -103,10 +103,7 @@ function drawEuler(canvas, q) {
     ctx.fillStyle = color; ctx.font = '11px inherit'; ctx.textAlign = 'center';
     ctx.fillText(text, end[0], end[1] - 6);
   }
-  if (!q) {
-    ctx.fillStyle = '#597067'; ctx.font = '13px inherit'; ctx.textAlign = 'center';
-    ctx.fillText('等待下位机上报四元数', cx, H - 16);
-  }
+  if (!q) return;
 }
 
 export function setupLink(section) {
@@ -173,9 +170,9 @@ export function setupLink(section) {
     }
   }
 
-  // 串口候选：建字段时就取一次，点开输入框即有候选；候选为空时聚焦再补取
+  // 串口候选：输入框下方直接列出本机探测到的设备，点一下就填入；datalist 同时保留
   let portsLoading = false, portSeq = 0;
-  async function loadPorts(list) {
+  async function loadPorts(list, input, hint) {
     if (portsLoading) return;
     portsLoading = true;
     try {
@@ -188,16 +185,30 @@ export function setupLink(section) {
           return option;
         }));
       }
-    } catch {} finally { portsLoading = false; }
+      if (!hint) return;
+      if (!paths.length) { hint.textContent = '未探测到串口，可直接填写设备路径'; return; }
+      hint.replaceChildren(document.createTextNode('本机串口：'));
+      for (const path of paths) {
+        const chip = document.createElement('button');
+        chip.type = 'button'; chip.className = 'port-chip'; chip.textContent = path;
+        chip.onclick = () => { input.value = path; input.dispatchEvent(new Event('input', {bubbles: true})); };
+        hint.append(chip);
+      }
+    } catch {
+      if (hint) hint.textContent = '串口探测失败，可直接填写设备路径';
+    } finally { portsLoading = false; }
   }
   function attachPorts(input) {
     const list = document.createElement('datalist');
     list.id = `link-port-options-${++portSeq}`;
     input.setAttribute('list', list.id);
     input.autocomplete = 'off';
-    input.after(list);
-    loadPorts(list);
-    input.onfocus = () => { if (!list.options.length) loadPorts(list); };
+    const hint = document.createElement('span');
+    hint.className = 'port-hint';
+    hint.textContent = '正在探测本机串口…';
+    input.after(hint, list);
+    loadPorts(list, input, hint);
+    input.onfocus = () => { if (!list.options.length) loadPorts(list, input, hint); };
   }
 
   const endpoint = source => `params/${source}/link`;
@@ -282,8 +293,22 @@ export function displayLink(frame, sourceName) {
   const quaternion = Array.isArray(frame?.rig?.imu?.q_wxyz) ? frame.rig.imu.q_wxyz : null;
   const angles = euler(quaternion);
   drawEuler(document.getElementById('link-imu'), quaternion);
+  // 右上角状态：连上并收到四元数才算已上报，频率一起写在徽标里
   const badge = document.getElementById('link-imu-badge');
-  if (badge) badge.textContent = angles ? '已上报' : '无数据';
+  if (badge) {
+    const hz = Number.isFinite(frame?.link_hz) ? ` · ${frame.link_hz.toFixed(0)} Hz` : '';
+    badge.textContent = angles ? `已上报${hz}` : sourceName === null && !frame ? '未连接' : '无数据';
+    badge.dataset.state = angles ? 'active' : 'off';
+  }
+  // 没姿态时用统一的空状态盖住画布，画布本身不再写提示文字
+  const empty = document.getElementById('link-imu-empty');
+  if (empty) {
+    empty.hidden = Boolean(quaternion);
+    for (const item of empty.querySelectorAll('[data-step]')) {
+      const ok = item.dataset.step === 'link' ? sourceName !== null : Boolean(quaternion);
+      item.classList.toggle('ok', ok);
+    }
+  }
   const readings = document.getElementById('link-euler');
   if (readings) {
     readings.replaceChildren(...['roll', 'pitch', 'yaw'].map((key, index) => {
@@ -300,7 +325,6 @@ export function displayLink(frame, sourceName) {
   const own = frame?.is_red != null ? (frame.is_red ? 'red' : 'blue') : {red: 'blue', blue: 'red'}[enemy] ?? null;
   const speed = sourceName === 'sim' ? frame?.bullet_speed : frame?.bullet_speed_reported;
   set('link-source', sourceName === 'sim' ? '仿真上报' : '实车上报');
-  set('link-protocol', frame?.protocol_connected == null ? '—' : frame.protocol_connected ? '已连接' : '未连接');
   set('link-speed', Number.isFinite(speed) ? `${speed.toFixed(1)} m/s` : '未上报');
   set('link-enemy', colorName(enemy));
   set('link-self', colorName(own));

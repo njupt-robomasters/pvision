@@ -234,6 +234,11 @@ class Profile:
             self.applied.clear()
             self.settings.clear()
 
+    def apply_keys(self, section, values):
+        """标定结果这类不在分组里的键：先写进内存的已应用改动，页头保存时才落盘。"""
+        with self.lock:
+            self.applied.setdefault(section, {}).update(values)
+
     def write_keys(self, values):
         """标定结果等直接写文件的键（不经过已应用状态）。"""
         with self.lock:

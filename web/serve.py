@@ -147,6 +147,10 @@ class Handler(SimpleHTTPRequestHandler):
                 payload = self.read_body()
                 return self.send_json(200, self.calibration.solve_handeye(
                     payload['camera_matrix'], payload['distort_coeffs'], payload['R_gimbal2imubody']))
+            if path == '/api/calibration/apply':
+                payload = self.read_body()
+                self._profile_for('real').apply_keys('frontend', payload['values'])
+                return self.send_json(200, {})
             if path == '/api/calibration/write':
                 payload = self.read_body()
                 profile = self._profile_for(payload.get('source', 'real'))
@@ -212,7 +216,7 @@ class Handler(SimpleHTTPRequestHandler):
     # ---- 实车 ----
     def handle_live_get(self, endpoint, url):
         if self.live is None:
-            return self.error(503, '实车链路未启动')
+            return self.error(503, '车端调试链路未启动')
         if endpoint == 'telemetry':
             query = parse_qs(url.query, max_num_fields=3)
             epoch = int(query.get('epoch', [-1])[0])
@@ -238,7 +242,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def handle_live_post(self, endpoint):
         if self.live is None:
-            return self.error(503, '实车链路未启动')
+            return self.error(503, '车端调试链路未启动')
         if endpoint == 'cmd':
             payload = self.read_body()
             return self.send_json(200, live_command(self, endpoint, payload))
@@ -468,7 +472,7 @@ class Stream:
                 # 只报告一次：这一路服务没启动，网页照常显示另一路
                 if name not in self.missing:
                     self.missing.add(name)
-                    self.send({'type': name, 'error': '仿真服务未启动' if name == 'sim' else '实车链路未启动'})
+                    self.send({'type': name, 'error': '仿真服务未启动' if name == 'sim' else '车端调试链路未启动'})
                 continue
             cursor = self.cursors[name]
             try:
@@ -482,9 +486,9 @@ class Stream:
             # 网页渲染慢时积压只会越滚越大：一次最多给 40 帧，超出就只发最近的，
             # 曲线略有断点也比发送缓冲无限堆积、整页越来越卡强
             frames = snapshot.get('frames') or []
-            if len(frames) > MAX_FRAMES_PER_PUSH:
-                snapshot['frames'] = frames[-MAX_FRAMES_PER_PUSH:]
-                snapshot['dropped'] = len(frames) - MAX_FRAMES_PER_PUSH
+            if len(frames) > self.MAX_FRAMES_PER_PUSH:
+                snapshot['frames'] = frames[-self.MAX_FRAMES_PER_PUSH:]
+                snapshot['dropped'] = len(frames) - self.MAX_FRAMES_PER_PUSH
             self.send({'type': name, 'data': snapshot})
         if self.watches['image'] and self.handler.live is not None:
             self.push_image()
@@ -534,7 +538,7 @@ def live_command(handler, path, payload):
     """实车命令：cmd 直接下发并等应答；enemy_color / config 记入会话，车端重连后重发。"""
     live = handler.live
     if live is None:
-        raise RuntimeError('实车链路未启动')
+        raise RuntimeError('车端调试链路未启动')
     if path == 'cmd':
         return live.send(payload) or {}
     if path == 'enemy-color':
@@ -588,7 +592,7 @@ def serial_ports(sysfs='/sys', devices='/dev'):
 
 def main():
     parser = argparse.ArgumentParser(description='sp_cdc 网页调试台')
-    parser.add_argument('--port', type=int, default=8766)
+    parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--sim-config', default=None, help='仿真初始配置（默认取 configs/defaults.yaml 的 sim）')
     parser.add_argument('--car-config', default=None, help='实车初始配置（默认取 configs/defaults.yaml 的 real）')
     parser.add_argument('--car-socket', default='/tmp/pvision.sock', help='车端 DebugLink 的 Unix 域套接字路径')
@@ -597,16 +601,35 @@ def main():
     modes.add_argument('--car-only', action='store_true', help='只连车端，不启仿真')
     options = parser.parse_args()
 
-    import socket
-    def get_local_ip():
+    def local_addresses():
+        """本机全部网卡的 IPv4：小电脑常有线无线各一块，逐个打印便于在手机或另一台电脑上选对地址。"""
+        import socket as sock
+        found = []
         try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.connect(('8.8.8.8', 80))
-            return s.getsockname()[0]
-        except Exception:
-            return '0.0.0.0'
-        finally:
-            s.close()
+            import fcntl
+            import struct
+            for _, name in sock.if_nameindex():
+                with sock.socket(sock.AF_INET, sock.SOCK_DGRAM) as probe:
+                    try:
+                        packed = fcntl.ioctl(probe.fileno(), 0x8915,  # SIOCGIFADDR
+                                             struct.pack('256s', name[:15].encode()))
+                    except OSError:
+                        continue
+                    found.append(sock.inet_ntoa(packed[20:24]))
+        except (ImportError, OSError):
+            # 非 Linux：主机名解析加一条默认路由探路
+            try:
+                found.extend(info[4][0] for info in sock.getaddrinfo(sock.gethostname(), None, sock.AF_INET))
+            except OSError:
+                pass
+            with sock.socket(sock.AF_INET, sock.SOCK_DGRAM) as probe:
+                try:
+                    probe.connect(('8.8.8.8', 80))
+                    found.append(probe.getsockname()[0])
+                except OSError:
+                    pass
+        unique = [address for address in dict.fromkeys(found) if not address.startswith('127.')]
+        return unique or ['0.0.0.0']
 
     simulation = live_link = backend = sim_profile = car_profile = None
     calibration = Calibration()
@@ -623,14 +646,11 @@ def main():
         handler = partial(Handler, simulation=simulation, live=live_link,
                           sim_profile=sim_profile, car_profile=car_profile, calibration=calibration)
         with ThreadingHTTPServer(('0.0.0.0', options.port), handler) as server:
-            ip = get_local_ip()
             ts = __import__('time').strftime('%Y-%m-%d %H:%M:%S')
-            try:
-                is_direct = sys.stdin.isatty()
-            except Exception:
-                is_direct = False
-            if is_direct:
-                print(f'[{ts}] [web] 调试台 http://{ip}:{server.server_port}/', flush=True)
+            # 每块网卡都打一行，手机或另一台电脑按同一局域网的地址访问
+            for address in local_addresses():
+                print(f'[{ts}] [web] 调试台 http://{address}:{server.server_port}/', flush=True)
+            print(f'[{ts}] [web] 本机 http://127.0.0.1:{server.server_port}/', flush=True)
             server.serve_forever()
     except KeyboardInterrupt:
         pass

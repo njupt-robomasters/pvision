@@ -8,10 +8,9 @@ const WINDOW_S = 20;      // 常驻曲线保留最近 20 s
 const PAD = {left: 46, right: 12, top: 26, bottom: 24};
 const DEG = 180 / Math.PI;
 
-export function setupDelayTest({source}) {
+export function setupDelayTest() {
   const get = id => document.getElementById(id);
   const start = get('delay-start');
-  const stop = get('delay-stop');
   const write = get('delay-write');
   const badge = get('delay-badge');
   const status = get('delay-status');
@@ -21,24 +20,31 @@ export function setupDelayTest({source}) {
   const empty = get('delay-chart-empty');
   const flowLabel = get('delay-flow');
 
-  let running = false, result = null, timer = null;
+  let online = false, running = false, result = null, timer = null;
   let series = [];          // {t, flow, imu}
   let previous = null;      // 上一帧的 (t, yaw)，用来求 IMU 偏航角速度
 
-  const live = () => source() === 'live';
   const set = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
-
-  function setButtons() {
-    const ready = live();
-    if (start) start.disabled = !ready || running;
-    if (stop) stop.disabled = !ready || !running;
-    if (write) write.disabled = !ready || running || !result;
-  }
-
-  function setBadge(text, active) {
+  const setBadge = (text, active) => {
     if (!badge) return;
-    badge.textContent = text;
+    if (badge.textContent !== text) badge.textContent = text;
     badge.dataset.state = active ? 'active' : '';
+  };
+
+  // 延迟标定只走实车：车端逐帧算 flow_rad，网页只负责开始、拟合与写盘
+  function refresh(connected = online) {
+    online = connected;
+    if (start) {
+      const label = running ? '停止并拟合' : '开始采集';
+      if (start.textContent !== label) start.textContent = label;
+      start.disabled = !online && !running;
+      start.dataset.running = String(running);
+    }
+    if (write) write.disabled = !online && !result;
+    if (!badge) return;
+    const text = !online ? '未连接' : running ? '采集中' : result ? '已测' : '待机';
+    if (badge.textContent !== text) badge.textContent = text;
+    badge.dataset.state = !online ? 'off' : running ? 'active' : '';
   }
 
   function paint() {
@@ -191,14 +197,15 @@ export function setupDelayTest({source}) {
   async function finish() {
     clearTimeout(timer); timer = null;
     if (!running) return;
-    running = false; setButtons(); setBadge('拟合中', true);
+    running = false; refresh();
+    setBadge('拟合中', true);
     const seconds = Number(get('delay-seconds')?.value) || 6;
     const limit = Number(get('delay-limit')?.value) || 0.2;
     try {
       result = await post('live/delay-fit', {seconds, limit});
       paint();
       setBadge('已测', false);
-      set(status, '拟合完成');
+      set(status, '拟合完成，结果见下方指标');
     } catch (error) {
       result = null; paint();
       setBadge('待机', false);
@@ -207,17 +214,17 @@ export function setupDelayTest({source}) {
   }
 
   async function begin() {
-    if (!live() || running) return;
+    if (!online || running) return;
     const seconds = Math.max(2, Math.min(20, Number(get('delay-seconds')?.value) || 6));
     result = null; paint();
-    running = true; setButtons(); setBadge('采集中', true);
+    running = true; refresh();
     set(status, `采集 ${seconds} s：现在摆动云台`);
     try {
       await post('live/delay-begin', {seconds});
       clearTimeout(timer);
       timer = setTimeout(finish, (seconds + 0.3) * 1000);
     } catch (error) {
-      running = false; setButtons(); setBadge('待机', false);
+      running = false; refresh();
       set(status, `启动失败：${error.message}`);
     }
   }
@@ -232,21 +239,21 @@ export function setupDelayTest({source}) {
     }
   }
 
-  if (start) start.onclick = begin;
-  if (stop) stop.onclick = finish;
+  if (start) start.onclick = () => { if (running) finish(); else begin(); };
   if (write) write.onclick = writeConfig;
   window.addEventListener('resize', draw);
-  setButtons();
+  refresh();
 
   return {
     sample,
     overlay,
-    refreshButtons: setButtons,
+    // 每帧同步连接状态：断开时按钮禁用、徽标显示未连接
+    refresh,
     show() { draw(); },
     reset() {
       result = null; running = false; clearTimeout(timer); timer = null;
       series = []; previous = null;
-      paint(); setBadge('待机', false); setButtons(); draw();
+      paint(); refresh(); draw();
     },
   };
 }

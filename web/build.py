@@ -15,7 +15,8 @@ def main():
     names = ('index.html', 'workbench.js', 'app.css', 'app.js', 'stream.js',
              'scene.js', 'chart.js', 'drive.js', 'rig_chart.js', 'settings.js', 'panel.js',
              'aim_profile.js', 'fire_chart.js', 'calibration.js', 'system.js', 'config_bar.js',
-             'frontend_profile.js', 'gimbal_test.js', 'delay_test.js', 'link.js')
+             'frontend_profile.js', 'gimbal_test.js', 'delay_test.js', 'link.js',
+             'logo.png', 'favicon.png', 'brand.png')
     for name in names:
         copyfile(SOURCE / name, OUTPUT / name)
     # 删掉改名前的残留：旧文件留在构建目录会让页面加载到两份同名模块
