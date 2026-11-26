@@ -235,7 +235,9 @@ export function setupDelayTest() {
     if (!result) return;
     try {
       const data = await post('live/delay-write', {value: result.delay_s});
-      set(status, `已写入 ${data.path} 的 image_delay_s = ${data.value}`);
+      set(status, data.applied
+        ? `已写入 ${data.path} 的 image_delay_s = ${data.value}，车端已按新值重建自瞄`
+        : `已写入 ${data.path} 的 image_delay_s = ${data.value}，车端未连接，重载配置后生效`);
     } catch (error) {
       set(status, `写入失败：${error.message}`);
     }

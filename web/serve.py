@@ -656,7 +656,14 @@ def live_command(handler, path, payload):
     if path == 'delay-write':
         value = round(float(payload['value']), 4)
         handler.car_profile.write_keys({'image_delay_s': value})
-        return {'value': value, 'path': relative(handler.car_profile.path)}
+        # 写盘后让车端按新文件重建 Aimer，新值立刻参与外推；车端不在线就等下次重载
+        try:
+            live.remember('config', {'cmd': 'config', 'path': str(handler.car_profile.path),
+                                     'rebuild': False})
+            applied = True
+        except RuntimeError:
+            applied = False
+        return {'value': value, 'path': relative(handler.car_profile.path), 'applied': applied}
     if path == 'config':
         before = handler.car_profile.current('backend').copy()
         handler.car_profile.select(payload['path'])

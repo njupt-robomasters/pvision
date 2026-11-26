@@ -50,6 +50,7 @@ private:
   double lock_id_ = -1;
   double high_speed_delay_time_;
   double low_speed_delay_time_;
+  double image_delay_s_;
   double decision_speed_;
   double apparent_speed_threshold_;
   double min_spin_speed_;

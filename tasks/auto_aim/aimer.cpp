@@ -91,6 +91,15 @@ Aimer::Aimer(const std::string & config_path)
   }
   high_speed_delay_time_ = yaml["high_speed_delay_time"].as<double>();
   low_speed_delay_time_ = yaml["low_speed_delay_time"].as<double>();
+  // 图像相对 IMU 的时延（s），由「云台响应测试」页的延迟标定写入；缺省 0 表示不额外补偿。
+  // 与人工整定的 high/low_speed_delay_time 相加，整定过的车把这两项按标定前的口径重测
+  image_delay_s_ = yaml["image_delay_s"] ? yaml["image_delay_s"].as<double>() : 0.0;
+  if (!std::isfinite(image_delay_s_) || image_delay_s_ < 0.0 || image_delay_s_ > 0.5) {
+    throw std::invalid_argument("image_delay_s must be finite and within [0, 0.5] s");
+  }
+  if (image_delay_s_ > 0.0) {
+    tools::logger()->info("[Aimer] image_delay_s = {:.1f} ms", image_delay_s_ * 1000);
+  }
   decision_speed_ = yaml["decision_speed"].as<double>();
   // 视在角速度阈值(rad/s)：平移引起的方位角速度 + 自旋；缺省沿用 decision_speed
   apparent_speed_threshold_ =
@@ -112,8 +121,10 @@ io::Command Aimer::aim(
   const double r2 = ex[0] * ex[0] + ex[2] * ex[2];
   const double omega_center = (r2 > 1e-6) ? std::abs((ex[0] * ex[3] - ex[2] * ex[1]) / r2) : 0.0;
   const double omega_apparent = omega_center + std::abs(ex[7]);
+  // 人工整定的延迟补偿（detector + tracker + 发弹）+ 标定得到的图像相对 IMU 的时延
   double delay_time =
-    omega_apparent > apparent_speed_threshold_ ? high_speed_delay_time_ : low_speed_delay_time_;
+    (omega_apparent > apparent_speed_threshold_ ? high_speed_delay_time_ : low_speed_delay_time_) +
+    image_delay_s_;
 
   if (bullet_speed < 14) bullet_speed = 23;
 
