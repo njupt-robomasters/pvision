@@ -38,7 +38,7 @@ class LiveLink:
         self.next_id = 1
         # 网页会话状态：重连时重发；画面推流参数来自系统设置（configs/system.yaml）
         self.session = {'stream': {'cmd': 'stream', 'image': False, **(stream or {'fps': 30, 'scale': 0.5, 'quality': 70}), 'flow': False},
-                        'enemy_color': None, 'config': None, 'detector': None}
+                        'enemy_color': None, 'config': None, 'detector': None, 'log': None}
         self.image_wanted_until = 0.0
         self.flow_wanted_until = 0.0
         self.flow_until = 0.0  # 延迟标定期间强制开画面运动
@@ -271,7 +271,7 @@ class LiveLink:
             if session['enemy_color']:
                 self.send(session['enemy_color'], wait=False)
             for key in ('config', 'detector', 'log'):
-                if session[key]:
+                if session.get(key):
                     self.send(session[key], wait=False)
         except RuntimeError:
             pass
