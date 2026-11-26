@@ -24,17 +24,18 @@ export function setupSystem(section) {
       const d = await request('system');
       setText('sys-hostname', d.hostname || '—');
       setText('sys-aim-state', serviceLabel(d.services?.aim));
-      setText('sys-web-state', serviceLabel(d.services?.web));
       const aim = find('sys-aim-state');
-      const web = find('sys-web-state');
       if (aim) aim.dataset.state = d.services?.aim ?? '';
-      if (web) web.dataset.state = d.services?.web ?? '';
       if (d.memory_mb?.MemTotal) {
         const used = d.memory_mb.MemTotal - (d.memory_mb.MemAvailable ?? 0);
         setText('sys-memory', `${used} / ${d.memory_mb.MemTotal} MB`);
       }
       if (d.uptime_s != null) setText('sys-uptime', formatUptime(d.uptime_s));
-      if (d.load) setText('sys-load', d.load.map(v => v.toFixed(2)).join(' '));
+      // 三个数字分别是 1 / 5 / 15 分钟平均负载，除以核数才是占用率
+      if (d.load) {
+        const cores = d.cores ?? navigator.hardwareConcurrency;
+        setText('sys-load', `${d.load.map(v => v.toFixed(2)).join(' · ')}（1/5/15 分钟平均，共 ${cores} 核）`);
+      }
       setText('sys-time', d.time || '');
     } catch {}
   }

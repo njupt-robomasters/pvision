@@ -43,13 +43,15 @@ HikRobot::~HikRobot()
   tools::logger()->info("HikRobot destructed.");
 }
 
-void HikRobot::read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp)
+bool HikRobot::read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp)
 {
   CameraData data;
-  queue_.pop(data);
+  // 无相机时队列永远为空：限时等待，让主循环有机会响应退出信号
+  if (!queue_.pop_for(data, 100ms)) return false;
 
   img = data.img;
   timestamp = data.timestamp;
+  return true;
 }
 
 void HikRobot::capture_start()

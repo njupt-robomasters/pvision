@@ -20,7 +20,7 @@ from configs import Profile, list_configs, model_choices, read_default, resolve
 from live import LiveLink
 from sim.aim import AimBackend
 from sim.session import Simulation, needs_tracker_rebuild
-from sim.settings import drive_command, load_defaults
+from sim.settings import FIELDS, FLAGS, drive_command, load_defaults
 from sim.world import FlatWorld
 from system import describe as sys_describe, run as sys_run
 
@@ -152,7 +152,10 @@ class Handler(SimpleHTTPRequestHandler):
             since = int(query.get('since', [-1])[0])
             return self.send_json(200, self.simulation.snapshot(epoch, since))
         if endpoint == 'settings':
-            return self.send_json(200, {'fields': list(load_defaults().keys()),
+            # fields: 名称 → [下限, 上限]，None 表示不限；前端据此设置 input 的 min/max
+            bounds = {name: list(limit) for name, limit in FIELDS.items()}
+            bounds.update({name: [None, None] for name in FLAGS})
+            return self.send_json(200, {'fields': bounds,
                                         'defaults': load_defaults(), 'current': self.simulation.settings})
         return self.error(404, '不存在的仿真接口')
 
@@ -179,7 +182,16 @@ class Handler(SimpleHTTPRequestHandler):
             if result is None:
                 return self.error(404, '暂无画面')
             t, jpeg, scale = result
-            return self.send_binary('image/jpeg', jpeg)
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/jpeg')
+            self.send_header('Cache-Control', 'no-store')
+            # 图像帧时刻与缩放下发给前端，用来把画面和同一时刻的遥测对齐
+            self.send_header('X-Frame-Time', str(t))
+            self.send_header('X-Frame-Scale', str(scale))
+            self.send_header('Content-Length', str(len(jpeg)))
+            self.end_headers()
+            self.wfile.write(jpeg)
+            return
         return self.error(404, '不存在的实车接口')
 
     def handle_live_post(self, endpoint):
@@ -224,6 +236,7 @@ class Handler(SimpleHTTPRequestHandler):
     def handle_params_get(self, endpoint):
         parts = endpoint.split('/', 1)
         source, section = parts[0], (parts[1] if len(parts) > 1 else None)
+        section = section or None  # 尾部斜杠不算分组
         profile = self._profile_for(source)
         if section is None:
             return self.send_json(200, {'configs': list_configs(), 'default': read_default(),
@@ -233,6 +246,7 @@ class Handler(SimpleHTTPRequestHandler):
     def handle_params_post(self, endpoint):
         parts = endpoint.split('/', 1)
         source, section = parts[0], (parts[1] if len(parts) > 1 else None)
+        section = section or None  # 尾部斜杠不算分组
         profile = self._profile_for(source)
         payload = self.read_body()
         action = payload.get('action')
@@ -322,7 +336,7 @@ def main():
         if not options.car_only:
             sim_profile = Profile(options.sim_config)
             settings = load_defaults(options.sim_settings)
-            backend = AimBackend(BUILD / 'aim_backend')
+            backend = AimBackend(BUILD / 'pvision_sim')
             simulation = Simulation(FlatWorld(), settings, sim_profile, backend)
         if not options.sim_only:
             live_link = LiveLink(options.car_port)

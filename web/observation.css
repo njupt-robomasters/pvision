@@ -269,6 +269,130 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 /* ---- 快捷台按钮状态美化 ---- */
 #approve-fire[aria-pressed=true] { color: #fff; border-color: #b93940; background: #b93940; font-weight: 650; }
 #approve-fire[aria-pressed=true]:not(:disabled):hover { background: #a23036; }
+
+/* ================= 5 页结构 / 统一折叠箭头 / 对齐修正 ================= */
+
+/* <details> 折叠箭头统一：一律隐藏原生 marker，改用左侧自绘三角，
+   避免 flex 布局的 summary 没有箭头、普通 summary 有箭头的不一致 */
+:is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) summary {
+  list-style: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+:is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) summary::-webkit-details-marker { display: none; }
+:is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) summary::before {
+  content: '';
+  flex: none;
+  width: 0;
+  height: 0;
+  align-self: center;
+  border-left: 5px solid var(--pine);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  transition: transform .12s ease;
+}
+:is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) details[open] > summary::before { transform: rotate(90deg); }
+:is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) summary > small { margin-left: auto; }
+
+/* 自瞄前端：左参数、右识别画面 */
+.frontend-layout { grid-template-columns: minmax(280px, .85fr) minmax(0, 2.2fr); }
+#frontend-parameters { min-width: 0; border-right: 1px solid var(--line); padding: 8px 14px 0 0; }
+#frontend-parameters h2 { margin: 0 0 10px; font-size: 15px; }
+#frontend-parameters details { margin: 8px 0; }
+#frontend-parameters details > :is(label, .config-path) { display: block; padding-bottom: 10px; }
+#frontend-parameters [role=status] { display: block; min-height: 1.5em; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .frontend-layout { grid-template-columns: minmax(0, 1fr); }
+  #frontend-parameters { border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 10px; }
+}
+
+/* 相机预览区：画面铺满容器，占位文字居中 */
+.frontend-layout .feed { position: relative; }
+.frontend-layout .feed .camera-output { display: block; width: 100%; height: auto; border-radius: 8px; background: #101418; }
+
+/* 标定页：实时预览 + 云台测试排版 */
+.cal-live { position: relative; margin: 10px 16px 6px; }
+.cal-live canvas { display: block; width: 100%; max-width: 640px; height: auto; border-radius: 8px; background: #101418; }
+.cal-live .plot-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #8b949e; font-size: 13px; pointer-events: none; }
+.gimbal-test-card > .field-note { padding: 0 16px 6px; margin: 0; }
+.gimbal-test-card > .fields { padding: 0 16px 8px; }
+.gimbal-test-card .profile-actions { padding: 0 16px 4px; }
+#gt-status { display: block; min-height: 1.5em; padding: 0 16px 12px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.gimbal-test-card .badge { margin-right: 16px; }
+
+/* 命中散布：浅底高对比，铺满卡片 */
+#shots-card .shots-panel { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 14px; }
+#shots-canvas { width: 100%; height: 200px; border: 1px solid var(--line); border-radius: 8px; background: #f4f7f5; }
+#shots-card .shots-stats { font: 12px/1.6 Consolas, monospace; color: var(--pine); }
+
+/* 开关式按钮（跟随自瞄 / 批准开火）：与其它按钮同尺寸同对齐 */
+button.toggle { min-height: 34px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--pine); font: 600 13px/1.2 inherit; }
+button.toggle[aria-pressed=true] { color: #fff; border-color: #13755b; background: #13755b; }
+button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
+.drive-head .toggle { margin-left: auto; }
+
+/* 控制台三栏：目标车辆 / 云台 / 发射机构（纵向排布，各占整行） */
+.console .console-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.console .console-grid > section { min-width: 0; padding: 10px 12px; }
+.console .console-grid > section + section { border-top: 1px solid var(--line); }
+.console .console-grid > section .fields { max-width: none; width: 100%; }
+.console-body { overflow-x: hidden; }
+.console .drive-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.console .drive-head h3 { margin: 0; font-size: 13px; white-space: nowrap; }
+.console .drive-head .toggle { margin-left: auto; white-space: nowrap; flex: none; }
+.console #shooter-quick { padding-top: 8px; }
+.console .fields label { min-width: 0; }
+.console .fields input { min-width: 0; width: 100%; }
+
+/* 数据源切换：实车 / 仿真 */
+.source-switch { display: inline-flex; border: 2px solid var(--accent); border-radius: 8px; overflow: hidden; background: #f0f8f5; }
+.source-switch button { min-height: 34px; padding: 4px 16px; border: 0; border-radius: 0; background: transparent; color: var(--pine); font: 600 13px/1.2 inherit; }
+.source-switch button[aria-pressed=true] { color: #fff; background: var(--pine); }
+
+/* 仿真控制台：默认尺寸放得下全部内容；右下角可直接拖动缩放，去掉 ⤡ 按钮 */
+.console.floating {
+  width: min(680px, calc(100vw - 16px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  resize: both;
+  min-width: 360px;
+  min-height: 320px;
+}
+#resize-sim { display: none; }
+/* 两列等宽，子项一律允许收缩，避免长内容把栏宽撑出面板 */
+.console, .console * { box-sizing: border-box; }
+.console .console-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.console .console-grid > section { padding: 8px 12px; min-width: 0; overflow-wrap: anywhere; }
+.console .console-grid > section + section { border-top: 0; border-left: 1px solid var(--line); padding-top: 8px; }
+.console .console-grid > section:nth-child(2n+1) { border-left: 0; }
+.console .console-grid > section:nth-child(n+3) { border-top: 1px solid var(--line); }
+.console .drive-head { display: block; margin-bottom: 6px; }
+.console .drive-head h3 { margin: 0 0 6px; }
+/* 用 id 提权，避免被通用 button 规则压回最小宽度 */
+.console #rig-follow, .console #approve-fire { display: block; width: 100%; min-width: 0; padding: 7px 12px; text-align: center; white-space: normal; }
+.console .console-body { padding-bottom: 4px; }
+.console .fields { gap: 6px 12px; }
+.console .manual { padding: 0 0 8px; }
+.console .sim-bar { padding-block: 6px; }
+.console .console-foot { padding-block: 4px; }
+
+/* 系统页：单列罗列，数字带含义 */
+.sys-page { display: grid; gap: 14px; max-width: 900px; }
+.sys-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 16px 10px; margin: 0; }
+.sys-info > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid #eef3f0; }
+.sys-info > div:last-child { border-bottom: 0; }
+.sys-info dt { color: var(--muted); font-size: 13px; padding-top: 0; }
+.sys-info dd { margin: 0; font: 600 13px/1.4 Consolas, monospace; color: var(--pine); text-align: right; }
+.sys-info dd[data-state=active] { color: #13755b; }
+.sys-info dd[data-state=inactive], .sys-info dd[data-state=failed] { color: #b93940; }
+#sys-actions-card .field-note, #system .field-note { padding: 0 16px 12px; margin: 0; }
+#system .sys-buttons { padding: 12px 16px 6px; }
+
+/* 页头按钮 */
+#open-console { min-height: 34px; padding: 5px 14px; border: 2px solid var(--accent); border-radius: 8px; background: #f0f8f5; color: var(--pine); font: 600 13px/1.2 inherit; }
+#open-console[aria-expanded=true] { color: #fff; background: var(--pine); }
 #approve-fire[aria-pressed=false]:not(:disabled):hover { border-color: #d67b82; background: #fdf2f4; }
 #rig-follow { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
 #rig-follow:checked + span, .drive-head label:has(#rig-follow:checked) { color: var(--pine); font-weight: 650; }

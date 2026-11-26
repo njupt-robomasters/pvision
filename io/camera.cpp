@@ -24,7 +24,7 @@ public:
     next_ = std::chrono::steady_clock::now();
   }
 
-  void read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp) override
+  bool read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp) override
   {
     std::this_thread::sleep_until(next_);
     next_ += period_;
@@ -33,6 +33,7 @@ public:
       capture_.read(img);
     }
     timestamp = std::chrono::steady_clock::now();
+    return true;
   }
 
 private:
@@ -73,10 +74,11 @@ Camera::Camera(const std::string & config_path)
   }
 }
 
-void Camera::read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp)
+bool Camera::read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp)
 {
-  camera_->read(img, timestamp);
+  if (!camera_->read(img, timestamp)) return false;
   if (rotate_180_ && !img.empty()) cv::rotate(img, img, cv::ROTATE_180);
+  return true;
 }
 
 }  // namespace io

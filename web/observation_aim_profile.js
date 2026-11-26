@@ -1,16 +1,15 @@
 import { request, post } from './workbench.js';
 
-const ENDPOINT = 'params/sim/backend';
-
-// 字段配置从服务端 /api/params/sim/backend 返回的 schema 动态构建，
+// 字段配置从服务端 /api/params/{source}/backend 返回的 schema 动态构建，
 // groups 只提供本地的显示顺序和分组标签（与 web/params.py 的 BACKEND_GROUPS 对应）
 const GROUP_ORDER = ['tracker', 'select', 'offset', 'delay', 'shooter', 'bullet', 'mpc'];
 
-export function setupAimProfile(form) {
+export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
   if (!form) return () => {};
-  const find = id => form.querySelector(`#${id}`);
-  const status = find('aim-profile-status');
-  const buttons = ['aim-apply', 'aim-save', 'aim-reload', 'aim-import'].map(find);
+  const ENDPOINT = `params/${source}/backend`;
+  const find = id => form.querySelector(`#${prefix}-${id}`);
+  const status = find('profile-status');
+  const buttons = ['apply', 'save', 'reload', 'import'].map(find);
   const inputs = new Map();
   let busy = false, applied = {}, loaded = false, schemaGroups = [];
 
@@ -32,7 +31,7 @@ export function setupAimProfile(form) {
   }
 
   function buildGroups(schemaData) {
-    const container = find('aim-groups');
+    const container = find('groups');
     container.replaceChildren();
     schemaGroups = [];
     // 按 GROUP_ORDER 排列，服务端返回里没有的分组跳过
@@ -75,7 +74,7 @@ export function setupAimProfile(form) {
     try {
       const data = await request(ENDPOINT);
       buildGroups(data.fields);
-      const pathLabel = find('aim-file-name');
+      const pathLabel = find('file-name');
       if (pathLabel) pathLabel.textContent = `参数文件 ${data.path}`;
       applied = data.current; writeAll(applied); loaded = true;
       status.textContent = '';
@@ -117,10 +116,11 @@ export function setupAimProfile(form) {
   }
 
   form.oninput = event => { if (event.target.name) { markDirty(); status.textContent = '草稿待应用'; } };
-  form.onsubmit = event => { event.preventDefault(); edit('apply'); };
-  if (find('aim-save')) find('aim-save').onclick = () => edit('save');
-  if (find('aim-reload')) find('aim-reload').onclick = () => edit('reload');
-  if (find('aim-import')) find('aim-import').onclick = () => edit('import');
+  if (form.tagName === 'FORM') form.onsubmit = event => { event.preventDefault(); edit('apply'); };
+  if (find('apply')) find('apply').onclick = () => edit('apply');
+  if (find('save')) find('save').onclick = () => edit('save');
+  if (find('reload')) find('reload').onclick = () => edit('reload');
+  if (find('import')) find('import').onclick = () => edit('import');
 
   return show => {
     const wasHidden = form.hidden;

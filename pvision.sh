@@ -119,7 +119,21 @@ cmd_run() {
     AIM_PID=$!
     python3 "$WEB_SERVE" &
     WEB_PID=$!
-    trap "echo; echo '[pvision] 停止...'; kill $AIM_PID $WEB_PID 2>/dev/null; wait $AIM_PID $WEB_PID 2>/dev/null; exit 0" INT TERM
+    # 先解除 trap，避免第二次 Ctrl+C 重入导致反复打印；子进程有 3 s 时间正常退出，否则强杀
+    cleanup() {
+        trap - INT TERM
+        echo
+        echo "[pvision] 停止..."
+        kill "$AIM_PID" "$WEB_PID" 2>/dev/null || true
+        for _ in $(seq 30); do
+            kill -0 "$AIM_PID" 2>/dev/null || break
+            sleep 0.1
+        done
+        kill -9 "$AIM_PID" "$WEB_PID" 2>/dev/null || true
+        wait "$AIM_PID" "$WEB_PID" 2>/dev/null || true
+        exit 130
+    }
+    trap cleanup INT TERM
     wait $AIM_PID
     code=$?
     if [[ $code -ne 0 && $code -ne 130 && $code -ne 143 ]]; then

@@ -81,13 +81,14 @@ cv::Mat USBCamera::read()
   return img_;
 }
 
-void USBCamera::read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp)
+bool USBCamera::read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp)
 {
   CameraData data;
-  queue_.pop(data);
+  if (!queue_.pop_for(data, std::chrono::milliseconds(100))) return false;
 
   img = data.img;
   timestamp = data.timestamp;
+  return true;
 }
 
 void USBCamera::open()

@@ -55,7 +55,9 @@ export function setupSettings({fields, defaults, current}) {
       if (minimum !== null) input.min = minimum;
       if (maximum !== null) input.max = maximum;
       if (quick && name !== 'travel_m') speedSteps(input);
-      label.append(input); document.getElementById(group).append(label);
+      label.append(input);
+      const host = document.getElementById(group);
+      if (host) host.append(label);
     }
   }
   const canvas = document.getElementById('mount-plan');
@@ -93,7 +95,9 @@ export function setupSettings({fields, defaults, current}) {
     }
   };
   form.addEventListener('input', draw);
-  document.getElementById('team-color').addEventListener('input', draw);
-  document.getElementById('installation').addEventListener('toggle', draw);
+  document.getElementById('team-color')?.addEventListener('input', draw);
+  // 车体与安装已并入“相机安装与车体”分组，展开时重绘
+  document.getElementById('camera-mount-settings')?.addEventListener('toggle', draw);
+  document.getElementById('installation')?.addEventListener('toggle', draw);
   new ResizeObserver(draw).observe(canvas);
 }

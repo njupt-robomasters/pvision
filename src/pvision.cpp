@@ -128,10 +128,8 @@ int main(int argc, char * argv[])
   double fps = 0;
 
   while (!exiter.exit()) {
-    camera->read(img, t);
-    const auto loop_start = steady_clock::now();
-
     // ---- 调试台命令 ----
+    // 放在取帧之前：相机未就绪时也能从网页下发调参、抓拍等命令
     if (was_connected && !link.connected()) {
       web_enemy.reset();
       stream_image = flow_enabled = capture_pending = test.active = false;
@@ -200,6 +198,13 @@ int main(int argc, char * argv[])
       }
       link.send(ack);
     }
+
+    if (!camera->read(img, t)) {
+      // 相机未就绪（无相机或断连）：让出 CPU，回到循环顶部检查退出信号
+      std::this_thread::sleep_for(milliseconds(20));
+      continue;
+    }
+    const auto loop_start = steady_clock::now();
 
     // ---- 自瞄 ----
     const auto q = minipc.q();

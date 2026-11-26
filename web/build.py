@@ -23,12 +23,7 @@ def main():
                     '-o', OUTPUT.parent / 'libcamera_rig.so'], check=True)
     subprocess.run([*compiler, SOURCE / 'sim/camera_rig.cpp', tools / 'math_tools.cpp',
                     '-o', OUTPUT.parent / 'camera_rig'], check=True)
-    subprocess.run([*compiler, '-I', tinympc.parent, SOURCE / 'sim/aim_backend.cpp',
-                    *(aim / f'{name}.cpp' for name in ('armor', 'solver', 'target', 'tracker', 'aimer', 'shooter', 'backend')),
-                    aim / 'planner' / 'planner.cpp',
-                    *(tinympc / f'{name}.cpp' for name in ('admm', 'tiny_api', 'codegen', 'rho_benchmark')),
-                    *(tools / f'{name}.cpp' for name in ('math_tools', 'extended_kalman_filter', 'trajectory')),
-                    *shlex.split(libraries), '-o', OUTPUT.parent / 'aim_backend'], check=True)
+    # 仿真推理进程由 CMake 构建（build/pvision_sim），与实车 pvision 链接同一套算法
 
     for name in ('index.html', 'workbench.js', 'observation.css', 'observation.js',
                  'observation_scene.js', 'observation_chart.js', 'observation_drive.js',

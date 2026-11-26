@@ -43,9 +43,21 @@ add_subdirectory(tasks/auto_aim)
 
 set(SP_DEPS ${OpenCV_LIBS} fmt::fmt yaml-cpp spdlog::spdlog nlohmann_json::nlohmann_json)
 
-################## 主程序 ##################
+################## 共用算法栈 ##################
+# 实车 pvision 与仿真 pvision_sim 链接同一份识别 / EKF / 解算 / 火控，
+# 只替换“图像从哪来”这一层，保证 sim 与 real 行为一致。
+# auto_aim、tools 是 OBJECT 库，必须直接出现在链接列表里才会把目标文件带进可执行文件。
+set(VISION_CORE auto_aim tools)
+
+################## 主程序（实车）##################
 add_executable(pvision src/pvision.cpp)
-target_link_libraries(pvision auto_aim tools io ${SP_DEPS})
+target_link_libraries(pvision ${VISION_CORE} io ${SP_DEPS})
+
+################## 仿真推理进程 ##################
+# 与实车同一套算法；图像由仿真场景经 stdin/stdout JSON 注入。
+add_executable(pvision_sim web/sim/aim_backend.cpp)
+target_include_directories(pvision_sim PRIVATE ${PROJECT_SOURCE_DIR}/tasks/auto_aim/planner)
+target_link_libraries(pvision_sim ${VISION_CORE} ${SP_DEPS})
 
 ################## 能量机关（保留，不进主程序；需要 Ceres）##################
 option(BUILD_AUTO_BUFF "编译能量机关库与 auto_buff_test" OFF)

@@ -1,6 +1,7 @@
 #ifndef TOOLS__THREAD_SAFE_QUEUE_HPP
 #define TOOLS__THREAD_SAFE_QUEUE_HPP
 
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <iostream>
@@ -60,6 +61,17 @@ public:
     T value = std::move(queue_.front());
     queue_.pop();
     return std::move(value);
+  }
+
+  // 限时取：超时返回 false。主循环靠它定期检查退出标志，避免无数据时永久阻塞。
+  bool pop_for(T & value, std::chrono::milliseconds timeout)
+  {
+    std::unique_lock<std::mutex> lock(mutex_);
+    if (!not_empty_condition_.wait_for(lock, timeout, [this] { return !queue_.empty(); }))
+      return false;
+    value = std::move(queue_.front());
+    queue_.pop();
+    return true;
   }
 
   T front()

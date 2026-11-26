@@ -17,7 +17,7 @@ public:
   USBCamera(const std::string & open_name, const std::string & config_path);
   ~USBCamera();
   cv::Mat read();
-  void read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp) override;
+  bool read(cv::Mat & img, std::chrono::steady_clock::time_point & timestamp) override;
   std::string device_name;
 
 private:

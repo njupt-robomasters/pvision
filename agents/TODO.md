@@ -29,14 +29,21 @@
 
 ## 技术债待办
 
-- **DebugLink → WebSocket**（已规划）：浏览器直连 pvision，去掉 serve.py 中转的 TCP 连接，减少一个端口。改动范围：`tools/debug_link.cpp`（换成 libwebsockets 或 uWebSockets）、`web/live.py`（废弃）、前端 JS（`LiveLink` 改 WebSocket）。先做完串口配置和 sim2real 再动。
-- **串口端口在系统设置页可配置**：`/dev/c_board` 目前写死在 yaml，需 Web UI 字段 + `/api/system/serial-port` POST 接口 + C++ 侧热重载（重开串口线程）。
-- **sim2real 对齐**：仿真和实车跑同一套识别 → EKF → 控制代码；目前仿真走 Python AimBackend，实车走 C++ pvision，需讨论架构方向。
+- **进程分层（2026-11-26 用户确认）**：Python 只做网页与静态服务，不跑任何算法；仿真引擎也要 C++，与实车共用同一套识别/EKF/火控。计划抽 `vision_core` 静态库，`pvision`（实车）与 `pvision-sim`（仿真）两个可执行各链一次；web 只通过本地套接字**只读订阅**遥测，写参数走同一条通道下发并由 pvision ack。
+- **DebugLink 去端口**：TCP 9871 改为 Unix 域套接字（`/tmp/pvision.sock`），浏览器只面对 8766。等进程分层落地后一起做。
+- **串口端口在系统设置页可配置**：`/dev/c_board` 目前写死在 yaml，需 Web UI 字段 + 接口 + C++ 侧热重载（重开串口线程）。
+- **参数文件分离**：`configs/car.yaml` / `configs/sim.yaml` 同结构、互不覆盖，页面里写清两者差异。
+- **去掉 sentry 命名**：`configs/sentry.yaml`、日志前缀、脚本文案全局改名。
+- **IMU 到画面延迟**：既是可应用参数（写入 car.yaml，供解算使用），也要能自动测量。`src/pvision.cpp:270` 已用 `cv::phaseCorrelate` 算 `flow_rad`，可直接与 IMU 角速度做互相关求延迟；另提供人工填入入口。
+- 诊断页：IMU 三轴方向核对（只分析）、画面与 IMU 延迟（可应用）、云台响应测试。
 
 ## 平台线待办
 
-- 根页标签为自瞄后端、仿真设置；运动预测曲线沿用更新前的预测。后续地图优先复用 `wheel_leg_lab` 的米制场地数据。
-- 实车只读联调待接入现有 UDP，按 README 核对观测坐标和断流。实车画面和完整 EKF 视图需要对应数据字段。
+- 页面归属（2026-11-26 用户确认）：自瞄前端含识别参数、YOLO 推理耗时、相机内外参标定；自瞄后端为默认页，含 EKF/推理耗时和中央板命中等展开式诊断；另有仿真设置、诊断页、系统设置。
+- 页签记忆存 localStorage（仅本地浏览器），参数改动对所有浏览器共享。
+- 快捷控制台三栏纵向排布，跟随自瞄/批准开火为同尺寸开关按钮。
+- 模型文件与识别配置绑定，不做人工下拉；先适配现有两个模型。
+- 3D 场地预览首帧空白，需在布局完成后主动绘制一次。
 - 已确认（2026-11-25）：仿真单独维护参数文件 `configs/sim_aim.yaml`，网页只写这个文件，不写回 `configs/sentry.yaml`；车端参数由人对照合入。
 - 虚拟云台固有频率、阻尼、延迟为演示值，需实车扫频或阶跃辨识后替换，才能用仿真结果指导 `high/low_speed_delay_time`。当前模型是「纯延迟 + 二阶位置响应 + 角加速度限幅」，对匀速目标有恒定滞后 2ζ/ωn；实车级联位置/速度环带积分时斜坡稳态误差趋零，按 `docs/roadmap.md` 4.2 换成力矩限幅物理模型。
 - 规划中：Web「云台响应」专页（roadmap 第 9 项）：阶跃、正弦扫频、Bode 图、相位换算等效延迟，仿真与实车曲线叠加对比，作为虚拟云台辨识的验收依据。

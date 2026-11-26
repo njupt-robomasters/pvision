@@ -38,7 +38,8 @@ def describe():
     except OSError:
         uptime = None
     return {'hostname': os.uname().nodename, 'services': {key: service_state(name) for key, name in SERVICES.items()},
-            'load': load, 'memory_mb': memory, 'uptime_s': uptime, 'time': time.strftime('%Y-%m-%d %H:%M:%S')}
+            'load': load, 'cores': os.cpu_count(), 'memory_mb': memory, 'uptime_s': uptime,
+            'time': time.strftime('%Y-%m-%d %H:%M:%S')}
 
 
 def run(action):

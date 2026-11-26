@@ -21,20 +21,7 @@
 #include "tasks/auto_aim/backend.hpp"
 #include "tools/logger.hpp"
 
-namespace tools
-{
-// 车端日志会写 logs/ 并打印到 stdout；仿真只把告警送到 stderr，stdout 留给 JSON 协议
-std::shared_ptr<spdlog::logger> logger()
-{
-  static auto instance = [] {
-    auto sink = std::make_shared<spdlog::sinks::stderr_color_sink_mt>();
-    auto created = std::make_shared<spdlog::logger>("aim_backend", sink);
-    created->set_level(spdlog::level::warn);
-    return created;
-  }();
-  return instance;
-}
-}  // namespace tools
+#include <cstdlib>
 
 namespace
 {
@@ -84,6 +71,9 @@ nlohmann::json frame(Session & session, std::istringstream & input)
 
 int main()
 {
+  // 仿真推理进程：stdout 专用于 JSON 协议，日志只走 stderr 且不写盘
+  setenv("PVISION_LOG_FILE", "0", 0);
+  setenv("PVISION_LOG_STDOUT", "0", 0);
   Session session;
   for (std::string line; std::getline(std::cin, line);) {
     std::istringstream input(line);
