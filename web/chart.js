@@ -124,7 +124,8 @@ export function drawSeries(canvas, frames, selected, series, scales = null, view
 // single=true 时通道互斥：点了这个就取消别的，同一 group 的多条曲线一起显示
 export function historyPlot({canvas, picker, readings, clock, empty, specs, visibleFrames, seek,
                              scaleControls = [], view = null, sync: notify = () => {},
-                             onControl = () => {}, single = false}) {
+                             onControl = () => true, single = false, maxSpan = () => Infinity,
+                             onLiveFull = () => {}}) {
   let hoverX = null, state, active = [], yZoom = 1, dragging = false;
   const buttons = [], values = new Map();
   const scales = scaleControls.length ? {} : null;
@@ -161,7 +162,7 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
     readings.replaceChildren(...active.map(spec => values.get(spec.key)));
     const units = new Set(active.map(spec => spec.unit));
     for (const control of scaleControls) control.disabled = !units.has(control.dataset.scale);
-    canvas.style.height = `${scales ? (units.has('m/s') && units.size > 1 ? 300 : 194) : Math.max(150, units.size * 90 + 24)}px`;
+    canvas.style.height = `${scales ? (units.has('m/s') && units.size > 1 ? 300 : 194) : Math.max(220, units.size * 150 + 24)}px`;
     render();
   }
   function render() {
@@ -188,12 +189,15 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
     const dataStart = frames[0].time, dataEnd = frames.at(-1).time;
     const t0 = view.t0 ?? dataStart, t1 = view.t1 ?? dataEnd;
     const anchor = t0 + fraction * (t1 - t0);
-    const span = Math.max(0.3, Math.min(dataEnd - dataStart, (t1 - t0) / factor));
+    // 上限取当前时间窗口而不是整段缓冲：缩到最小时停在窗口长度上，不会把整段历史吸进来
+    const limit = Math.min(dataEnd - dataStart, Math.max(1.0, maxSpan()));
+    const span = Math.max(0.3, Math.min(limit, (t1 - t0) / factor));
+    // 实时状态下缩回整窗 = 跟上最新帧（“吸附”），暂停时保持不动
+    if (span >= limit - 1e-6) { view.t0 = null; view.t1 = null; onLiveFull(); notify(); return; }
     let next0 = anchor - fraction * span, next1 = next0 + span;
     if (next0 < dataStart) { next0 = dataStart; next1 = dataStart + span; }
     if (next1 > dataEnd) { next1 = dataEnd; next0 = dataEnd - span; }
-    if (span >= dataEnd - dataStart - 1e-6) { view.t0 = null; view.t1 = null; }
-    else { view.t0 = next0; view.t1 = next1; }
+    view.t0 = next0; view.t1 = next1;
     notify();
   }
 

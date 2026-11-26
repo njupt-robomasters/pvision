@@ -82,28 +82,31 @@ YOLO::YOLO(const std::string & config_path) : detector_(config_path, false)
     .scale(255.0);
   model = ppp.build();
 
-  // AUTO 由 OpenVINO 选择设备：有 Intel GPU 时用 GPU，否则 CPU；AUTO 不可用时自动降级 CPU
+  // 这台小电脑上 OpenVINO 的 AUTO（含 AUTO:GPU,CPU）一律选到 CPU，只有直接写 GPU 才用核显，
+  // 所以 AUTO 自己按「GPU 优先、失败退 CPU」逐个尝试，不再依赖 AUTO 插件的选择。
   // device_ 记录实际编译成功的设备，降级后网页和日志显示 CPU，避免设成 GPU 却仍跑 CPU 时看不出来
-  std::string compiled_device = device;
-  try {
-    compiled_model_ = core_.compile_model(
-      model, device, ov::hint::performance_mode(ov::hint::PerformanceMode::LATENCY));
-  } catch (const ov::Exception & e) {
-    if (device == "CPU") throw;
-    tools::logger()->warn("[YOLO] device={} 不可用（{}），降级为 CPU", device, e.what());
-    compiled_model_ = core_.compile_model(
-      model, "CPU", ov::hint::performance_mode(ov::hint::PerformanceMode::LATENCY));
-    compiled_device = "CPU";
-  }
-  request_ = compiled_model_.create_infer_request();
-  device_ = compiled_device;
-  if (device == "AUTO") {
+  const std::vector<std::string> candidates = device == "AUTO" ? std::vector<std::string>{"GPU", "CPU"}
+                                                              : std::vector<std::string>{device};
+  std::string compiled_device = candidates.back();
+  std::string last_error;
+  bool loaded = false;
+  for (const auto & candidate : candidates) {
     try {
-      const auto devices = compiled_model_.get_property(ov::execution_devices);
-      if (!devices.empty()) device_ = "AUTO:" + devices.front();
-    } catch (const ov::Exception &) {
+      compiled_model_ = core_.compile_model(
+        model, candidate, ov::hint::performance_mode(ov::hint::PerformanceMode::LATENCY));
+      compiled_device = candidate;
+      loaded = true;
+      break;
+    } catch (const ov::Exception & e) {
+      last_error = e.what();
+      if (candidate == candidates.back()) throw;
+      tools::logger()->warn("[YOLO] device={} 不可用（{}），改试 {}", candidate, last_error,
+                            candidates.back());
     }
   }
+  (void)loaded;
+  request_ = compiled_model_.create_infer_request();
+  device_ = device == "AUTO" ? "AUTO:(" + compiled_device + ")" : compiled_device;
   letterbox_ = cv::Mat(input_height_, input_width_, CV_8UC3, cv::Scalar::all(FILL));
   tools::logger()->info(
     "[YOLO] {} contract={} input={}x{} device={} colors={}/{}/{}/{}", model_path_,

@@ -44,13 +44,13 @@
         </form>
       </aside>
       <div class="curve-stack" id="curves">
-      <section id="transport" class="card"><div class="time-info"><h2><label for="timeline">回放时间轴</label></h2><output id="time">—</output><label>窗口 <select id="view-window"><option value="10">10 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">120 s</option></select></label><button id="play-pause" type="button" aria-pressed="false" disabled>暂停</button><button id="return-live" type="button" disabled>回到实时</button></div>
+      <section id="transport" class="card"><div class="time-info"><h2><label for="timeline">回放时间轴</label></h2><output id="time">—</output><span class="window-pick"><select id="view-window" aria-label="时间窗口"><option value="10">10 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">120 s</option></select></span><button id="play-pause" type="button" aria-pressed="false" disabled>暂停</button></div>
         <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled></div>
-        <div class="timeline-tools"><span class="field-note">滚轮在图内缩 X（三图同步），在纵轴刻度区缩该图 Y；拖动=回看；双击复位。</span><input id="diag-note" type="text" maxlength="120" placeholder="备注：这次在看什么（可选）"><button id="diag-save" type="button" disabled>保存诊断（当前窗口）</button></div>
+        <div class="timeline-tools"><button id="diag-save" type="button" disabled>保存诊断</button><button id="diag-download" type="button" disabled>下载诊断</button><span class="field-note">滚轮在图内缩 X，在纵轴刻度区缩 Y；拖动 = 回看；双击复位</span></div>
         <output id="diag-status" role="status"></output>
       </section>
-      <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动预测</h2><div class="axis-scales"><label>左轴 · 位置 <select data-scale="m" aria-label="位置轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label><label>右轴 · 转速 <select data-scale="rad/s" aria-label="转速轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label></div></div><div id="metric" class="picker" role="group" aria-label="预测通道"></div>
-        <div class="plot"><canvas id="chart" aria-label="运动预测历史曲线"></canvas><div id="chart-empty" class="empty-state"><b>等待数据</b></div></div>
+      <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动观测</h2><div class="axis-scales"><label>左轴 · 位置 <select data-scale="m" aria-label="位置轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label><label>右轴 · 转速 <select data-scale="rad/s" aria-label="转速轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label></div></div><div id="metric" class="picker" role="group" aria-label="预测通道"></div>
+        <div class="plot"><canvas id="chart" aria-label="运动观测历史曲线"></canvas><div id="chart-empty" class="empty-state"><b>等待数据</b></div></div>
         <div class="readout"><output id="metric-time"></output><div id="metric-value" class="readings"></div></div></section>
       <section class="card response-card"><div class="title"><h2>云台追踪</h2><span id="curve-source" class="badge">—</span></div>
         <div id="rig-traces" class="picker" role="group" aria-label="偏航与俯仰通道"></div>
@@ -120,7 +120,8 @@
           <div class="title"><h2>棋盘格抓拍</h2><span id="cal-count-badge" class="badge">暂无抓拍</span></div>
           <p class="field-note">内参：棋盘格动、相机不动；外参：棋盘格不动、云台带着相机动。抓拍只留在内存里，刷新页面或重启服务即清空。</p>
           <div class="cal-capture-body">
-            <div class="cal-capture-controls">
+            <div class="cal-block">
+              <h3>设置与抓拍</h3>
               <div class="cal-pattern fields">
                 <label>内角点列数 <input id="cal-cols" type="number" min="2" max="40" step="1" value="8"></label>
                 <label>内角点行数 <input id="cal-rows" type="number" min="2" max="40" step="1" value="11"></label>
@@ -132,29 +133,33 @@
               </div>
               <label class="cal-board-toggle"><input id="cal-board-preview" type="checkbox"> 预览棋盘格（开启后才检测角点）</label>
               <output id="cal-status" role="status"></output>
-              <div class="cal-view-head"><span>抓拍列表</span><output id="cal-view-count" class="cal-count"></output></div>
-              <div id="cal-views" class="cal-view-list"><span class="cal-empty">暂无抓拍</span></div>
             </div>
-            <div class="cal-live">
+            <div class="cal-block">
+              <h3>实时画面</h3>
               <figure>
                 <canvas id="cal-live" class="camera-output" width="640" height="360" aria-label="实车实时画面，用于对准棋盘格"></canvas>
                 <canvas id="cal-live-overlay" class="cal-overlay" aria-hidden="true"></canvas>
                 <div id="cal-live-empty" class="placeholder empty-state"><b>等待画面</b></div>
-                <figcaption>实时画面：把棋盘格摆满画面并倾斜</figcaption>
+                <figcaption>把棋盘格摆满画面并倾斜</figcaption>
               </figure>
             </div>
-            <div class="cal-review">
+            <div class="cal-block">
+              <h3>回看</h3>
               <figure>
                 <img id="cal-review-image" class="cal-preview" alt="回看抓拍角点" hidden>
-                <div id="cal-review-empty" class="placeholder empty-state"><b>点左侧抓拍回看</b></div>
-                <figcaption id="cal-review-caption">回看：点左侧任意一张查看角点，可删除或清空</figcaption>
+                <div id="cal-review-empty" class="placeholder empty-state"><b>点下方列表回看</b></div>
+                <figcaption id="cal-review-caption">点下方任意一张查看角点，可删除</figcaption>
               </figure>
             </div>
+          </div>
+          <div class="cal-block cal-list-block">
+            <h3>抓拍列表 <output id="cal-view-count" class="cal-count"></output></h3>
+            <div id="cal-views" class="cal-view-list"><span class="cal-empty">暂无抓拍：车端在线后点「从实车抓拍」</span></div>
           </div>
         </section>
         <section class="card cal-result-card">
           <div class="title"><h2>相机内参</h2><span id="cal-intrinsics-badge" class="badge">未求解</span></div>
-          <p class="field-note">焦距、光心与畸变系数。至少 6 张有效抓拍，建议 15 张以上，覆盖画面四角与不同倾角。</p>
+          <p class="field-note">焦距、光心与畸变。至少 6 张有效抓拍，建议 15 张以上，覆盖画面四角与不同倾角。</p>
           <div class="cal-actions">
             <button id="cal-calibrate" class="primary" disabled>求解内参</button>
           </div>
@@ -164,13 +169,13 @@
               <div><dt>RMS 重投影误差</dt><dd id="cal-rms">—</dd><dd id="cal-rms-old">—</dd></div>
               <div><dt>fx / fy (px)</dt><dd id="cal-focal">—</dd><dd id="cal-focal-old">—</dd></div>
               <div><dt>cx / cy (px)</dt><dd id="cal-center">—</dd><dd id="cal-center-old">—</dd></div>
-              <div class="cal-full"><dt>畸变系数 k1 k2 p1 p2 k3</dt><dd id="cal-dist">—</dd><dd id="cal-dist-old">—</dd></div>
+              <div class="cal-full"><dt>畸变系数</dt><dd id="cal-dist">—</dd><dd id="cal-dist-old">—</dd></div>
             </dl>
           </div>
           <div class="cal-matrix">
-            <div class="cal-matrix-head"><span>内参矩阵 K</span></div>
+            <div class="cal-matrix-head"><span>内参矩阵</span><span class="cal-hint">横向焦距 fx、纵向焦距 fy、光心 cx / cy</span></div>
             <div class="cal-grid cal-grid-3" data-matrix="camera_matrix"></div>
-            <div class="cal-matrix-head"><span>畸变系数 k1 k2 p1 p2 k3</span></div>
+            <div class="cal-matrix-head"><span>畸变系数</span><span class="cal-hint">径向 1、径向 2、切向 1、切向 2、径向 3</span></div>
             <div class="cal-grid cal-grid-5" data-matrix="distort_coeffs"></div>
             <p class="field-note">每个格子对应一个数，默认取当前配置文件；求解结果会填到这里，改完用页头「应用到内存」「保存到文件」。</p>
           </div>
@@ -190,9 +195,9 @@
             </dl>
           </div>
           <div class="cal-matrix">
-            <div class="cal-matrix-head"><span>旋转 R_camera2gimbal</span></div>
+            <div class="cal-matrix-head"><span>旋转：相机 → 云台</span><span class="cal-hint">行 = 云台轴，列 = 相机轴</span></div>
             <div class="cal-grid cal-grid-3" data-matrix="R_camera2gimbal"></div>
-            <div class="cal-matrix-head"><span>平移 t_camera2gimbal (m)</span></div>
+            <div class="cal-matrix-head"><span>平移：相机 → 云台</span><span class="cal-hint">单位 m</span></div>
             <div class="cal-grid cal-grid-3" data-matrix="t_camera2gimbal"></div>
           </div>
         </section>

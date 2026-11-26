@@ -176,8 +176,9 @@ class Profile:
         """文件内容叠加全部已应用改动，供车端或仿真后端加载。"""
         with self.lock:
             config = load_map(self.path)
-            for values in self.applied.values():
-                config.update(params.to_yaml(values))
+            for section, values in self.applied.items():
+                # 已应用只存改动项，to_yaml 展开两点补偿时要同组四个键齐全，先用文件值补齐
+                config.update(params.to_yaml({**self.file_values(section), **values}))
             config.update(self.settings)
             return config
 
@@ -210,7 +211,8 @@ class Profile:
     def save(self, section):
         with self.lock:
             if self.applied.get(section):
-                dump_with_comments(self.path, params.to_yaml(self.applied[section]))
+                values = {**self.file_values(section), **self.applied[section]}
+                dump_with_comments(self.path, params.to_yaml(values))
             self.applied.pop(section, None)
 
     def save_all(self):
@@ -221,7 +223,9 @@ class Profile:
         with self.lock:
             values = {}
             for section in SECTIONS:
-                values.update(params.to_yaml(self.applied.get(section, {})))
+                applied = self.applied.get(section)
+                if applied:
+                    values.update(params.to_yaml({**self.file_values(section), **applied}))
             values.update(self.settings)
             if values:
                 dump_with_comments(self.path, values)

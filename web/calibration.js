@@ -42,14 +42,30 @@ export function setupCalibration({ready}) {
     return document.querySelector(`[data-matrix="${name}"]`);
   }
 
+  // 每格的短标签：用人话写清楚这个数是干什么的，不用 fx / k1 这类符号
+  const ROWS = ['行1', '行2', '行3'], COLS = ['列1', '列2', '列3'];
+  const MATRIX_TAGS = {
+    camera_matrix: ['fx 横向焦距', '0 固定', 'cx 光心横', '0 固定', 'fy 纵向焦距', 'cy 光心纵', '0 固定', '0 固定', '1 固定'],
+    distort_coeffs: ['径向 1', '径向 2', '切向 1', '切向 2', '径向 3'],
+    R_camera2gimbal: ROWS.flatMap(row => COLS.map(col => `${row}·${col}`)),
+    t_camera2gimbal: ['前向 x (m)', '左向 y (m)', '向上 z (m)'],
+  };
+
   function buildMatrix(name) {
     const host = gridHost(name);
     if (!host) return;
+    const tags = MATRIX_TAGS[name] ?? [];
     host.replaceChildren(...Array.from({length: MATRIX_CELLS[name]}, (_, index) => {
+      const cell = document.createElement('label');
+      cell.className = 'cal-cell';
+      const tag = document.createElement('span');
+      tag.textContent = tags[index] ?? `第 ${index + 1} 个数`;
       const input = document.createElement('input');
       input.type = 'number'; input.step = 'any'; input.name = `${name}_${index}`;
-      input.setAttribute('aria-label', `${name} 第 ${index + 1} 个数`);
-      return input;
+      input.setAttribute('aria-label', tag.textContent);
+      input.title = tag.textContent;
+      cell.append(tag, input);
+      return cell;
     }));
   }
 
@@ -58,7 +74,10 @@ export function setupCalibration({ready}) {
     if (!host) return;
     const cells = [...host.querySelectorAll('input')];
     const list = Array.isArray(values) ? values : [];
-    cells.forEach((input, index) => { input.value = Number.isFinite(list[index]) ? list[index] : ''; });
+    // 显示时截到 6 位小数：1799.7907393538478 这种长度在格子里读不了，6 位对像素级参数足够
+    cells.forEach((input, index) => {
+      input.value = Number.isFinite(list[index]) ? Number(list[index].toFixed(6)) : '';
+    });
   }
 
   function readMatrix(name) {

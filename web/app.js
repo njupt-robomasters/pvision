@@ -108,7 +108,8 @@ const linkPanel = setupLink(get('link'));
 const diagnosticsPanel = setupDiagnostics({
   // 导出时长与曲线窗口一致：看的是哪一段，存的就是哪一段
   seconds: () => Number(currentWindow()), save: () => get('diag-save'), status: () => get('diag-status'),
-  files: () => get('diag-files'), refresh: () => get('diag-refresh'), note: () => get('diag-note'),
+  download: () => get('diag-download'),
+  files: () => get('diag-files'), refresh: () => get('diag-refresh'),
   // 页面上下文：让之后读包的人（或 AI）知道当时在看什么
   context: () => ({
     page: activePage(), source: source(), window_s: Number(currentWindow()),
@@ -140,18 +141,13 @@ const palette = ['#1766a1', '#13755b', '#985113', '#8240a0', '#ae4051', '#586099
 // 三张图共用一个时间窗：缩放、拖动与回放光标同步
 const plotView = {t0: null, t1: null};
 function syncPlots() { [prediction, rigPlot, firePlot].forEach(plot => plot.sync?.()); }
-// 图表滚轮：暂停中返回 true（交给图表缩放），否则先回到实时并吞掉这一滚
-function chartWheel() {
-  if (paused) return true;
-  resumeLive();
-  display();
-  return false;
-}
-const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek, view: plotView, sync: syncPlots, onControl: chartWheel, scaleControls: [...get('diagnostics').querySelectorAll('[data-scale]')],
-  single: true,
+// 图表滚轮：任何状态都以指针为中心缩放；缩回整窗时若在实时状态就吸附回最新帧
+const chartLiveFull = () => { if (!paused) { resumeLive(); display(); } };
+const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek, view: plotView, sync: syncPlots, onControl: () => true, onLiveFull: chartLiveFull, single: true,
+  maxSpan: () => Number(currentWindow()),
   specs: Object.entries(channels).map(([key, spec], index) => ({...spec, key, color: palette[index], initial: key === 'spin_rad_s', read: frame => channelValue(frame, key)}))});
-const rigPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels, visibleFrames, seek, view: plotView, sync: syncPlots, onControl: chartWheel, single: true});
-const firePlot = historyPlot({canvas: get('fire-chart'), picker: get('fire-traces'), readings: get('fire-readings'), clock: get('fire-time'), empty: get('fire-empty'), visibleFrames, seek, specs: fireChannels, view: plotView, sync: syncPlots, onControl: chartWheel});
+const rigPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels, visibleFrames, seek, view: plotView, sync: syncPlots, onControl: () => true, onLiveFull: chartLiveFull, single: true});
+const firePlot = historyPlot({canvas: get('fire-chart'), picker: get('fire-traces'), readings: get('fire-readings'), clock: get('fire-time'), empty: get('fire-empty'), visibleFrames, seek, specs: fireChannels, view: plotView, sync: syncPlots, onControl: () => true, onLiveFull: chartLiveFull});
 const clearHover = () => [prediction, rigPlot, firePlot].forEach(plot => plot.clearHover());
 const resetPlots = () => [prediction, rigPlot, firePlot].forEach(plot => plot.reset?.());
 const panel = get('quick-console');
@@ -401,7 +397,8 @@ const trackerStates = {lost: '丢失', detecting: '确认中', tracking: '跟踪
 function displayFire(frames, frame, reviewing) {
   firePlot.draw({frames, selected: frame, reviewing, emptyText: '等待数据'});
   const shooting = frames.filter(item => item.aim?.shoot).length;
-  get('fire-summary').textContent = frames.length ? `窗口内 ${shooting} / ${frames.length} 帧在开火` : '等待样本';
+  // 只给窗口内开火占比：帧数对判断没有帮助
+  get('fire-summary').textContent = frames.length ? `开火 ${(shooting / frames.length * 100).toFixed(0)}%` : '等待样本';
   const aim = frame?.aim;
   get('fire-current').textContent = aim ? `${trackerStates[aim.state] ?? aim.state} · ${selectionModes[aim.select_mode] ?? '—'}${aim.yaw_error_deg != null ? ` · 偏航误差 ${aim.yaw_error_deg.toFixed(2)}° / 容差 ${aim.tolerance_deg}°` : ''}${aim.shoot ? ' · 开火' : ''}` : '火控未输出';
 }
@@ -622,7 +619,7 @@ function displayLive() {
   const nearest = (imageFrame?.armors ?? []).reduce(
     (min, armor) => (Number.isFinite(armor.distance) ? Math.min(min, armor.distance) : min), Infinity);
   get('front-detections').textContent = Number.isFinite(nearest) ? `最近 ${nearest.toFixed(2)} m` : '无观测';
-  get('curve-source').textContent = '实车 · 有效指令 / IMU 反馈';
+  get('curve-source').hidden = true;
 }
 
 function display() {
@@ -664,12 +661,16 @@ function display() {
       const hud = [Number.isFinite(frame?.source_hz) ? `${frame.source_hz} Hz` : null,
         width && height ? `${width}×${height}` : null, reviewing ? '历史帧' : '合成观测'].filter(Boolean).join(' · ');
       paintHud('camera-hud', hud);
+      get('curve-source').hidden = false;
       get('curve-source').textContent = `仿真 · ${frame?.rig.mode === 'follow' ? '跟随' : '手动'}设定 / 虚拟姿态`;
     } else {
       displayLive();
     }
     // 测试期间云台指令来自测试信号，覆盖自瞄输出，曲线以测试为准
-    if (gimbalTest.active()) get('curve-source').textContent = '云台测试 · 测试指令覆盖自瞄输出';
+    if (gimbalTest.active()) {
+      get('curve-source').hidden = false;
+      get('curve-source').textContent = '云台测试 · 测试指令覆盖自瞄输出';
+    }
     const model = frame?.model;
     drawModel(get('model'), model, frame?.team_color);
     // 徽标只显示有判断价值的状态：跟踪中 / 确认中 / 丢失 / 无遥测，颜色分绿黄红
@@ -703,7 +704,6 @@ function display() {
     playPause.textContent = paused ? '继续' : '暂停';
     playPause.setAttribute('aria-pressed', String(paused));
     playPause.title = paused ? '继续跟随最新帧' : '暂停：窗口钉在当前时刻，滚轮可缩放';
-    get('return-live').disabled = busy || (!paused && selected === null);
   } else if (page === 'link') {
     // 下位机通信：IMU 姿态取当前数据源的帧（仿真取虚拟云台，实车取下位机上报）
     const store = sourceChoice === 'sim' ? sim : live;
@@ -870,13 +870,11 @@ get('rig-follow').onclick = async () => {
 get('start').onclick = () => change(sim.running ? 'pause' : 'start');
 get('reset').onclick = () => change('reset');
 get('clear-shots').onclick = () => change('clear-shots');
-// 暂停=窗口钉在最后一帧、可自由缩放；再次点击继续跟随
+// 暂停=窗口钉在最后一帧、可自由缩放；再次点击继续跟随最新帧
 get('play-pause').onclick = () => {
   if (paused) resumeLive(); else pauseHere();
   display();
 };
-// 回到实时：跟最新帧、清掉缩放与回看光标
-get('return-live').onclick = () => { resumeLive(); display(); };
 get('approve-fire').onclick = async () => {
   await change('approve-fire', {enabled: !sim.fire_approved});
   get('approve-fire').setAttribute('aria-pressed', String(Boolean(sim.fire_approved)));
@@ -887,9 +885,10 @@ gimbalTest = setupGimbalTest({ready: liveReady});
 delayTest = setupDelayTest();
 get('gt-clear').onclick = () => gimbalTest.reset();
 
-// 拖动只是一次回看：不改变暂停状态，滚轮一滚就回到实时
+// 拖动即回看：直接进入暂停态，按钮变成「继续」；滚轮再一滚回到实时
 function seek(id) {
   if (busy) return;
+  pauseHere();
   selected = id; clearHover(); display();
 }
 // 进度条覆盖整段网页缓冲，回看期间不随新帧移动

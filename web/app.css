@@ -416,10 +416,10 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .cal-count { display: block; color: var(--muted); font-size: 12px; }
 .cal-live { display: grid; gap: 12px; align-content: start; }
 .cal-live figure { position: relative; margin: 0; display: grid; gap: 6px; }
-.cal-live canvas { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #101418; }
+.cal-live canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 8px; background: #101418; }
 .cal-live figure > .empty-state { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 16 / 9; align-items: center; text-align: center; border-radius: 8px; }
 .cal-live figcaption, .cal-review figcaption { font-size: 12.5px; line-height: 1.45; color: var(--muted); min-height: 2.9em; }
-.cal-preview { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: #101418; }
+.cal-preview { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: #101418; }
 .cal-result { display: grid; gap: 0; padding: 0 16px 10px; margin: 0; }
 .cal-result > div { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid #edf1ee; }
 .cal-result > div:last-child { border-bottom: 0; }
@@ -580,7 +580,7 @@ h3 { font-size: 14.5px; }
 .view-dialog img { display: block; width: 100%; height: auto; }
 
 /* 棋盘格抓拍：实时预览角点覆盖层、回看栏 */
-.cal-overlay { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 16 / 9; pointer-events: none; border-radius: 8px; }
+.cal-overlay { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: 16 / 9; pointer-events: none; border-radius: 8px; }
 .cal-board-toggle { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
 .cal-review figure { position: relative; margin: 0; display: grid; gap: 6px; }
 .cal-review .empty-state { aspect-ratio: 16 / 9; align-items: center; text-align: center; border-radius: 8px; border: 1px dashed var(--line); }
@@ -592,8 +592,12 @@ h3 { font-size: 14.5px; }
 .timeline-tools .field-note { flex: 1; min-width: 220px; padding: 0; margin: 0; }
 .timeline-tools button { white-space: nowrap; }
 .time-info { gap: 10px; }
-.time-info button { min-height: 28px; font-size: 12px; padding-inline: 14px; }
+.time-info button { min-height: 28px; font-size: 12.5px; padding-inline: 16px; border-radius: 20px; }
+/* 实时状态显示「暂停」用中性色；暂停状态显示「继续」用强调色，一眼看出当前不在跟随 */
+.time-info button[aria-pressed="false"] { color: #324e43; }
 .time-info button[aria-pressed="true"] { font-weight: 650; color: #fff; border-color: var(--accent); background: var(--accent); }
+.time-info button[aria-pressed="true"]:hover { background: #0d6152; }
+.window-pick select { min-width: 82px; min-height: 28px; padding: 3px 10px; border-radius: 20px; font-size: 12.5px; background: #f4f8f6; border-color: var(--line); }
 #diag-status { display: block; min-height: 0; color: var(--muted); font-size: 12px; }
 #diag-status:empty { display: none; }
 #diag-status a, .diag-file a { color: var(--accent); font-weight: 650; }
@@ -602,3 +606,21 @@ h3 { font-size: 14.5px; }
 .diag-file span:first-child { overflow: hidden; text-overflow: ellipsis; }
 .diag-file .muted { color: var(--muted); }
 @media (max-width: 720px) { .timeline-row { flex-wrap: wrap; } .diag-file { grid-template-columns: minmax(0, 1fr) auto; } }
+
+
+/* 标定页：每块单独成框，图和文字各在自己的框里，列表单独一块 */
+.cal-block { display: grid; gap: 8px; align-content: start; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfdfc; min-width: 0; }
+.cal-block > h3 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; color: var(--muted); display: flex; align-items: baseline; gap: 8px; }
+.cal-list-block { margin: 0 16px 16px; }
+.cal-list-block .cal-view-list { max-height: 96px; overflow-y: auto; }
+.cal-capture-body .cal-actions { padding: 0; }
+.cal-capture-body .cal-pattern { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.cal-grid { display: grid; gap: 6px; max-width: 430px; }
+.cal-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cal-grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cal-cell { display: grid; gap: 2px; min-width: 0; }
+.cal-cell span { font-size: 10.5px; line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-cell input { min-height: 30px; padding: 3px 6px; font-size: 11.5px; font-variant-numeric: tabular-nums; min-width: 0; }
+.cal-hint { font-size: 11px; color: var(--muted); font-weight: 400; }
+.cal-matrix { padding: 0 16px 12px; display: grid; gap: 8px; }
+.cal-matrix-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }

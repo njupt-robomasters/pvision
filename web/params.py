@@ -13,11 +13,6 @@ BACKEND_GROUPS = [
         ('max_temp_lost_count', '暂失保留', '帧', 'int', 0, 1000, 'tracking 中丢失后继续预测的帧数，超过后回到 lost'),
         ('outpost_max_temp_lost_count', '前哨站暂失保留', '帧', 'int', 0, 1000, '目标为前哨站时的暂失保留帧数'),
     ]),
-    ('select', '选板', 'aimer.cpp', [
-        ('min_spin_speed', '小陀螺判定', 'rad/s', 'float', 0, 30, '|ω| 不超过此值按平动选板，超过按来板/离板角选板'),
-        ('comming_angle', '来板角', '°', 'float', 0, 180, '小陀螺时，装甲板偏离「车心—云台」连线不超过此角才可选'),
-        ('leaving_angle', '离板角', '°', 'float', 0, 180, '沿转向越过连线此角度后放弃当前板'),
-    ]),
     ('offset', '瞄准补偿（两点标定）', 'aimer.cpp', [
         ('yaw_offset_near_m', '偏航近点距离', 'm', 'float', 0, 20, '偏航补偿按目标水平距离在近、远两点间线性插值，范围外取端点'),
         ('yaw_offset_near_deg', '偏航近点补偿', '°', 'float', -10, 10, '加到指令偏航，左正'),
@@ -27,6 +22,11 @@ BACKEND_GROUPS = [
         ('pitch_offset_near_deg', '俯仰近点补偿', '°', 'float', -10, 10, '正值抬高枪口'),
         ('pitch_offset_far_m', '俯仰远点距离', 'm', 'float', 0, 20, '须大于俯仰近点距离'),
         ('pitch_offset_far_deg', '俯仰远点补偿', '°', 'float', -10, 10, '正值抬高枪口'),
+    ]),
+    ('select', '选板', 'aimer.cpp', [
+        ('min_spin_speed', '小陀螺判定', 'rad/s', 'float', 0, 30, '|ω| 不超过此值按平动选板，超过按来板/离板角选板'),
+        ('comming_angle', '来板角', '°', 'float', 0, 180, '小陀螺时，装甲板偏离「车心—云台」连线不超过此角才可选'),
+        ('leaving_angle', '离板角', '°', 'float', 0, 180, '沿转向越过连线此角度后放弃当前板'),
     ]),
     ('delay', '延迟补偿', 'aimer.cpp', [
         ('apparent_speed_threshold', '高速判定', 'rad/s', 'float', 0, 50, '视在角速度 = 车心方位角速度 + |自旋|，超过即用高速延迟'),
@@ -47,23 +47,6 @@ BACKEND_GROUPS = [
 ]
 
 FRONTEND_GROUPS = [
-    ('camera', '相机', 'hikrobot.cpp', [
-        ('exposure_ms', '曝光', 'ms', 'float', 0.05, 50, '应用时重开相机，约 1 s 无画面'),
-        ('image_delay_s', '图像时延', 's', 'float', -0.2, 0.2, '图像相对 IMU 的滞后，正值表示图像晚到；由云台响应测试页的延迟标定写入'),
-        ('gain', '增益', 'dB', 'float', 0, 24, ''),
-        ('use_roi', '启用 ROI 裁剪', '', 'bool', None, None, '勾选后才在 ROI 内识别，下面的裁剪参数才对识别生效'),
-        ('roi_x', 'ROI 左边缘', 'px', 'int', 0, 4000, ''),
-        ('roi_y', 'ROI 上边缘', 'px', 'int', 0, 4000, ''),
-        ('roi_width', 'ROI 宽', 'px', 'int', -1, 4000, '-1 表示到图像右边缘'),
-        ('roi_height', 'ROI 高', 'px', 'int', -1, 4000, '-1 表示到图像下边缘'),
-    ]),
-    ('detector', '识别网络', 'yolo.cpp', [
-        ('model_path', '模型文件', '', 'choice', None, None, 'assets/ 下的 OpenVINO 模型，V5/V8 按输出形状自动识别'),
-        ('device', '推理设备', '', 'choice:AUTO|GPU|CPU', None, None, 'AUTO：有 GPU 用 GPU，否则 CPU'),
-        ('use_traditional', '传统灯条修正角点', '', 'bool', None, None, '用二值化灯条二次修正网络角点，仅不裁切 ROI 时生效'),
-        ('model_confidence', '置信度下限', '', 'float', 0.05, 0.99, 'V5 为目标置信度，V8 为最大类别分'),
-        ('threshold', '灯条二值化阈值', '', 'int', 0, 255, '传统修正的灰度阈值'),
-    ]),
 ]
 
 # 下位机通信：串口链路与下位机上报的弹速区间
