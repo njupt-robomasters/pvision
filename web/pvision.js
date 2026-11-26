@@ -20,6 +20,19 @@ const get = (id) => document.getElementById(id);
 addEventListener('error', event => { const el = get('status'); if (el) el.textContent = `前端错误：${event.message}`; });
 addEventListener('unhandledrejection', event => { const el = get('status'); if (el) el.textContent = `前端错误：${event.reason?.message ?? event.reason}`; });
 const form = get('settings');
+// 仿真参数走页头参数栏：应用改当前会话、保存写回文件、重新加载读回文件
+const simulatorPanel = {
+  dirty: () => [...form.querySelectorAll('[name]')].some(input => {
+    const value = input.type === 'checkbox' ? input.checked : Number(input.value);
+    return value !== sim.settings[input.name];
+  }),
+  apply: () => change('patch-settings', {values: readSettings(form)}, get('config-status')),
+  save: () => post('sim/settings', {action: 'save'}),
+  reload: async () => {
+    await post('sim/settings', {action: 'reload'});
+    setSettings(form, sim.settings);
+  },
+};
 const HOME = { azimuth: -.85, elevation: .48, zoom: 1, follow: true };
 const view = { ...HOME };
 const stores = { sim: { frames: [] }, live: { frames: [] } };
@@ -51,7 +64,7 @@ const stream = createStream({
 useRealtime(stream);
 // 历史只在网页端积累：回看时停止记录、时间轴固定；打开网页与回到实时都从当前时刻重新记录
 const HISTORY_SECONDS = 60;   // 250 Hz 下约 40 MB
-let selected = null, ready = false, busy = false, defaults, environmentDefaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
+let selected = null, ready = false, busy = false, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 let gimbalTest = null;   // 云台响应测试面板，模块底部创建
 let consoleExpanded = false;
 const SCATTER_FADE_S = 6;
@@ -88,7 +101,7 @@ const linkPanel = setupLink(get('link'));
 // 页头参数文件栏：实车与仿真各用自己目录下的文件，页面内按钮与页头按钮走同一套动作
 const configBar = setupConfigBar({
   source: () => source() === 'sim' ? 'sim' : 'car',
-  handlers: { aim: aimProfile, frontend: frontendProfile, link: linkPanel },
+  handlers: { aim: aimProfile, frontend: frontendProfile, link: linkPanel, simulator: simulatorPanel },
   onChanged: async () => {
     updatePanels();
     const active = { aim: aimProfile, frontend: frontendProfile, link: linkPanel }[activePage()];
@@ -258,7 +271,7 @@ function showConnectionError(message) {
   get('status').textContent = message;
   get('rig-chart-empty').textContent = message;
   get('rig-chart-empty').hidden = false;
-  get('settings-status').textContent = message;
+  get('config-status').textContent = message;
 }
 
 function paintCamera(id, frame) {
@@ -548,8 +561,8 @@ async function refresh() {
 function setBusy(value) {
   busy = value;
   const locked = value || !ready;
-  for (const id of ['start', 'reset', 'team-color', 'translate', 'rotate', 'defaults']) get(id).disabled = locked;
-  for (const button of [...modeButtons, ...configForms.map(group => group.querySelector('[type=submit]'))]) button.disabled = locked;
+  for (const id of ['start', 'reset', 'team-color', 'translate', 'rotate']) get(id).disabled = locked;
+  for (const button of [...modeButtons, ...configForms.flatMap(group => [...group.querySelectorAll('[type=submit]')])]) button.disabled = locked;
   for (const group of quickGroups) for (const input of group.querySelectorAll('input[name]')) input.disabled = locked;
   updateRigInputs();
   get('view-window').disabled = value;
@@ -686,7 +699,8 @@ for (const group of quickGroups) {
   });
 }
 for (const group of configForms) {
-  const status = group.querySelector('output[role=status]');
+  // 仿真参数没有卡内状态位，提示统一走页头参数栏
+  const status = get('config-status');
   group.oninput = event => { if (event.target.name) status.textContent = '参数待应用'; };
   group.onsubmit = async event => {
     event.preventDefault();
@@ -704,34 +718,12 @@ form.addEventListener('input', () => {
     get('camera-vfov').textContent = `对应垂直视场角 ${degrees(2 * Math.atan(height.valueAsNumber / width.valueAsNumber * Math.tan(radians(hfov.valueAsNumber) / 2))).toFixed(1)}°`;
   }
 });
-get('save-settings').onclick = async () => {
-  const status = get('settings-status');
-  try {
-    const data = await post('sim/settings', {action: 'save'});
-    status.textContent = `已保存到 ${data.path ?? 'configs/sim_settings.yaml'}`;
-  } catch (error) {
-    status.textContent = `保存失败：${error.message}`;
-  }
-};
-get('defaults').onclick = async () => {
-  if (await change('patch-settings', {values: environmentDefaults}, get('settings-status'))) {
-    for (const group of configForms) {
-      setSettings(group, sim.settings); group.querySelector('output[role=status]').textContent = '';
-    }
-    for (const group of quickGroups) setSettings(group, sim.settings);
-    validQuick.clear();
-    get('settings-status').textContent = '已恢复默认值';
-  }
-};
 
 async function prepareSim() {
   const settings = await request('sim/settings');
-  defaults = settings.defaults;
-  environmentDefaults = Object.fromEntries(Object.entries(defaults).filter(([key]) => !settings.rig_fields?.includes(key)));
-  get('sim-origin').textContent = '默认值来自 configs/sim_settings.yaml';
+  get('sim-origin').textContent = `仿真参数文件：${settings.path}`;
   setupSettings(settings);
   setSettings(form, settings.current);
-  get('settings-status').textContent = '';
   await stream.next('sim');
   ready = true;
 }

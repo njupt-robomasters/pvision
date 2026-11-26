@@ -13,6 +13,7 @@ from pathlib import Path
 import yaml
 
 import params
+from sim.settings import SIM_KEYS
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / 'configs'
@@ -81,9 +82,9 @@ def dump_with_comments(path, values):
 
 
 def list_configs(source=None):
-    """configs/ 下可作为车端参数的配置（含识别模型与相机内参）。
+    """configs/ 下可作为该数据源参数的配置（含识别模型与相机内参）。
 
-    实车与仿真共用同一批文件，可以交叉选用来对比调参；source 只影响默认项。
+    仿真参数写在仿真源的文件里，实车文件不含这些键；两边各列各的文件。
     """
     result = []
     for path in sorted(CONFIGS.glob('*.yaml')):
@@ -91,7 +92,9 @@ def list_configs(source=None):
             values = load_map(path)
         except (ValueError, OSError):
             continue
-        if 'model_path' in values and 'camera_matrix' in values:
+        if 'model_path' not in values or 'camera_matrix' not in values:
+            continue
+        if source is None or (SIM_KEYS <= values.keys()) == (source == 'sim'):
             result.append(relative(path))
     return result
 

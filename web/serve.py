@@ -26,13 +26,12 @@ from configs import Profile, dump_with_comments, list_configs, model_choices, re
 from live import LiveLink
 from sim.aim import AimBackend
 from sim.session import Simulation, needs_tracker_rebuild
-from sim.settings import FIELDS, FLAGS, drive_command, load_defaults
+from sim.settings import FIELDS, FLAGS, drive_command, read_settings
 from sim.world import FlatWorld
 from system import describe as sys_describe, run as sys_run
 
 BUILD = Path(__file__).resolve().parents[1] / 'build'
 ROOT = Path(__file__).resolve().parents[1]
-SIM_SETTINGS = ROOT / 'configs' / 'sim_settings.yaml'
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -190,8 +189,8 @@ class Handler(SimpleHTTPRequestHandler):
             # fields: 名称 → [下限, 上限]，None 表示不限；前端据此设置 input 的 min/max
             bounds = {name: list(limit) for name, limit in FIELDS.items()}
             bounds.update({name: [None, None] for name in FLAGS})
-            return self.send_json(200, {'fields': bounds,
-                                        'defaults': load_defaults(), 'current': self.simulation.settings})
+            return self.send_json(200, {'fields': bounds, 'current': self.simulation.settings,
+                                        'path': relative(self.sim_profile.path)})
         return self.error(404, '不存在的仿真接口')
 
     def handle_sim_post(self, endpoint):
@@ -203,11 +202,15 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_json(200, {'epoch': epoch})
         if endpoint == 'settings':
             payload = self.read_body()
-            if payload.get('action') != 'save':
+            action = payload.get('action')
+            if action == 'save':
+                # 保留注释与键顺序，只替换值；仿真参数与车端参数同在一个文件
+                dump_with_comments(self.sim_profile.path, self.simulation.settings)
+            elif action == 'reload':
+                self.simulation.set_settings(read_settings(self.sim_profile.path))
+            else:
                 return self.error(400, '未知操作')
-            # 保留注释与键顺序，只替换值
-            dump_with_comments(SIM_SETTINGS, self.simulation.settings)
-            return self.send_json(200, {'path': relative(SIM_SETTINGS)})
+            return self.send_json(200, {'path': relative(self.sim_profile.path)})
         return self.error(404, '不存在的仿真接口')
 
     # ---- 实车 ----
@@ -302,10 +305,12 @@ class Handler(SimpleHTTPRequestHandler):
         action = payload.get('action')
         if section is None:
             if action == 'select':
+                # 仿真源换文件时连仿真参数一起换，文件里没有仿真参数就直接拒绝
+                settings = read_settings(resolve(payload['path'])) if source == 'sim' else None
                 profile.select(payload['path'])
                 if source == 'sim' and self.simulation:
                     self.simulation.profile = profile
-                    self.simulation.reconfigure(True)
+                    self.simulation.set_settings(settings)
                 return self.send_json(200, {})
             if action == 'set-default':
                 profile.set_default()
@@ -539,7 +544,6 @@ def main():
     parser.add_argument('--port', type=int, default=8766)
     parser.add_argument('--sim-config', default=None, help='仿真初始配置（默认取 configs/system.yaml 的 sim）')
     parser.add_argument('--car-config', default=None, help='实车初始配置（默认取 configs/system.yaml 的 real）')
-    parser.add_argument('--sim-settings', default='configs/sim_settings.yaml', help='仿真环境参数文件')
     parser.add_argument('--car-socket', default='/tmp/pvision.sock', help='车端 DebugLink 的 Unix 域套接字路径')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--sim-only', action='store_true', help='只启仿真，不连车端')
@@ -564,7 +568,7 @@ def main():
         car_profile = Profile('real', options.car_config)
         if not options.car_only:
             sim_profile = Profile('sim', options.sim_config)
-            settings = load_defaults(options.sim_settings)
+            settings = read_settings(sim_profile.path)
             backend = AimBackend(BUILD / 'pvision_sim')
             simulation = Simulation(FlatWorld(backend.model()), settings, sim_profile, backend)
         if not options.sim_only:

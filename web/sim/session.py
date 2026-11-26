@@ -50,6 +50,12 @@ class Simulation:
         self.thread = threading.Thread(target=self.loop, daemon=True)
         self.thread.start()
 
+    def set_settings(self, settings):
+        """整体替换仿真参数（换配置文件或从文件重新加载）；相机、云台、弹道都按新值现取。"""
+        with self.condition:
+            self.settings = settings
+            self.reconfigure(True)
+
     def reconfigure(self, rebuild_tracker):
         """所选配置文件或网页改动变化后重建火控；失败时抛 ValueError，旧参数继续生效。"""
         with self.condition:

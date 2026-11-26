@@ -17,12 +17,12 @@ export function setupConfigBar({source, handlers, onChanged}) {
   const label = value => String(value);
 
   function setStatus(text) { if (status) status.textContent = text; }
-  // 有未应用的改动才能「应用到内存」，内存与文件不一致才能「保存到文件」
+  // 有未应用的改动才能「应用到内存」；页内 handler 自带应用/保存/重载时按它自己的状态
   function refreshButtons() {
     const handler = handlers[page];
     buttons.reload.disabled = busy || !path;
     buttons.default.disabled = busy || !path;
-    buttons.save.disabled = busy || !path || !fileDirty;
+    buttons.save.disabled = busy || !path || (handler ? false : !fileDirty);
     buttons.apply.disabled = busy || !path || !handler || !handler.dirty?.();
     if (select) select.disabled = busy;
   }
@@ -67,7 +67,6 @@ export function setupConfigBar({source, handlers, onChanged}) {
       renderOptions(meta);
       bar.title = `${meta.path} · 默认 ${meta.default ?? '—'}`;
       fileDirty = Boolean(meta.dirty);
-      if (!fileDirty) setStatus('');
     } catch (error) {
       setStatus(`读取失败：${error.message}`);
     }
@@ -103,6 +102,21 @@ export function setupConfigBar({source, handlers, onChanged}) {
     await load();
   }
 
+  // 页内 handler 自己的保存/重载：成功后重读页头状态，失败只提示
+  async function runHandler(name, text) {
+    if (busy) return;
+    busy = true; refreshButtons();
+    try {
+      await handlers[page][name]();
+      setStatus(text);
+      await onChanged?.();
+    } catch (error) {
+      setStatus(`操作失败：${error.message}`);
+    }
+    busy = false; refreshButtons();
+    await load();
+  }
+
   if (select) {
     // 每次展开或点击都重扫磁盘，新增的文件立刻可见；选项没变就不动 DOM
     select.onpointerdown = rescan;
@@ -111,12 +125,19 @@ export function setupConfigBar({source, handlers, onChanged}) {
   }
   buttons.apply.onclick = () => {
     const handler = handlers[page];
-    if (!handler) { setStatus('当前页没有可应用的参数'); return; }
+    if (!handler?.apply) { setStatus('当前页没有可应用的参数'); return; }
     setStatus('');
-    Promise.resolve(handler.apply?.()).then(load);
+    Promise.resolve(handler.apply()).then(() => { setStatus('已应用到内存'); return load(true); });
   };
-  buttons.save.onclick = () => fileAction('save', '已保存到文件（同时生效）');
-  buttons.reload.onclick = () => fileAction('reload', '已从文件重新加载');
+  // 页内 handler 自带保存/重载时优先用它（仿真参数），否则走通用的整文件操作
+  buttons.save.onclick = () => {
+    const handler = handlers[page];
+    return handler?.save ? runHandler('save', '已保存到文件') : fileAction('save', '已保存到文件（同时生效）');
+  };
+  buttons.reload.onclick = () => {
+    const handler = handlers[page];
+    return handler?.reload ? runHandler('reload', '已从文件重新加载') : fileAction('reload', '已从文件重新加载');
+  };
   buttons.default.onclick = () => fileAction('set-default', '已设为该数据源的默认配置');
 
   return {

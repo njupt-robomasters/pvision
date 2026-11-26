@@ -1,14 +1,12 @@
-"""仿真环境参数（configs/sim_settings.yaml）：字段、范围、校验，以及快捷台操作的格式检查。
+"""仿真环境参数：字段、范围、校验，以及快捷台操作的格式检查。
 
-仿真参数只在会话内生效，服务重启后回到文件值；网页「保存」写回文件。
+仿真参数与车端参数写在同一个配置文件里（仿真源默认 configs/sim.yaml），
+网页改的是会话内存，页头「保存到文件」写回该文件；实车配置文件不含这些键。
 """
 import math
 from pathlib import Path
 
 import yaml
-
-ROOT = Path(__file__).resolve().parents[2]
-DEFAULTS = ROOT / 'configs' / 'sim_settings.yaml'
 
 # 名称: (下限, 上限)；None 表示不限
 RIG_FIELDS = {'rig_delay_s': (0, 5), 'rig_accel_rad_s2': (0.01, 2000), 'rig_yaw_hz': (0.2, 30),
@@ -32,6 +30,8 @@ FIELDS = {
     'offset_y_m': (-.05, .05), 'offset_x_m': (-.05, .05), 'edge_x_m': (0, .4), 'edge_y_m': (0, .4),
 }
 FLAGS = ()
+# 仿真参数的全部键：出现在配置文件里即视为仿真源可用的文件
+SIM_KEYS = FIELDS.keys() | set(FLAGS) | {'team_color'}
 CAMERA_FIELDS = ('camera_width_px', 'camera_height_px', 'camera_hfov_deg', 'camera_x_m', 'camera_y_m', 'camera_z_m',
                  'camera_yaw_deg', 'camera_pitch_deg', 'camera_roll_deg')
 
@@ -67,8 +67,13 @@ def validate(parameters):
     return parameters
 
 
-def load_defaults(path=DEFAULTS):
-    return validate(yaml.safe_load(Path(path).read_text(encoding='utf-8')))
+def read_settings(path):
+    """从合并后的配置文件里取出仿真参数；缺键说明该文件不是仿真源用的配置。"""
+    values = yaml.safe_load(Path(path).read_text(encoding='utf-8')) or {}
+    missing = SIM_KEYS - values.keys()
+    if missing:
+        raise ValueError(f'{Path(path).name} 缺少仿真参数 {sorted(missing)[0]}，仿真源请选含仿真参数的文件')
+    return validate({key: values[key] for key in SIM_KEYS})
 
 
 def drive_command(command):
