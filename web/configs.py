@@ -13,7 +13,7 @@ from pathlib import Path
 import yaml
 
 import params
-from sim.settings import SIM_KEYS
+from sim.settings import SIM_KEYS, read_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / 'configs'
@@ -81,10 +81,11 @@ def dump_with_comments(path, values):
     write_text(path, '\n'.join(output) + '\n')
 
 
-def list_configs(source=None):
-    """configs/ 下可作为该数据源参数的配置（含识别模型与相机内参）。
+def list_configs():
+    """configs/ 下能整体充当运行配置的文件：含识别模型与相机内参。
 
-    仿真参数写在仿真源的文件里，实车文件不含这些键；两边各列各的文件。
+    标定结果、系统设置这类只写单个键的文件不算，免得选中后缺一堆参数。
+    返回值第二项表示文件带不带仿真环境参数，仿真源只能用带的那份。
     """
     result = []
     for path in sorted(CONFIGS.glob('*.yaml')):
@@ -92,10 +93,8 @@ def list_configs(source=None):
             values = load_map(path)
         except (ValueError, OSError):
             continue
-        if 'model_path' not in values or 'camera_matrix' not in values:
-            continue
-        if source is None or (SIM_KEYS <= values.keys()) == (source == 'sim'):
-            result.append(relative(path))
+        if 'model_path' in values and 'camera_matrix' in values:
+            result.append((relative(path), SIM_KEYS <= values.keys()))
     return result
 
 
@@ -142,6 +141,7 @@ class Profile:
         self.source = source
         self.path = resolve(name or read_default(source))
         self.applied = {}  # 分组 → 已应用的字段值（覆盖文件）
+        self.settings = {}  # 仿真环境参数里已应用未写盘的改动（仅仿真源有）
         self.directory = tempfile.TemporaryDirectory(prefix='sp_web.')
         self.version = 0
 
@@ -153,14 +153,22 @@ class Profile:
             return {**self.file_values(section), **self.applied.get(section, {})}
 
     def dirty(self):
-        """有已应用到内存但没写盘的分组。"""
+        """有已应用到内存但没写盘的内容（分区参数或仿真参数）。"""
         with self.lock:
-            return any(self.applied.values())
+            return any(self.applied.values()) or bool(self.settings)
+
+    def apply_settings(self, values):
+        """仿真参数应用到内存：只记与文件不同的键，全部改回文件值时视为没有改动。"""
+        with self.lock:
+            file_values = read_settings(self.path)
+            self.settings = {key: value for key, value in values.items() if file_values.get(key) != value}
 
     def describe(self, section):
         with self.lock:
             file_values = self.file_values(section)
-            return {'path': relative(self.path), 'absolute': str(self.path), 'files': list_configs(self.source),
+            return {'path': relative(self.path), 'absolute': str(self.path),
+                    'files': [name for name, _ in list_configs()],
+                    'sim_files': [name for name, sim in list_configs() if sim],
                     'default': read_default(self.source), 'fields': params.schema(SECTIONS[section], model_choices()),
                     'file': file_values, 'current': {**file_values, **self.applied.get(section, {})},
                     'dirty': bool(self.applied.get(section))}
@@ -171,6 +179,7 @@ class Profile:
             config = load_map(self.path)
             for values in self.applied.values():
                 config.update(params.to_yaml(values))
+            config.update(self.settings)
             return config
 
     def write_merged(self, extra=None):
@@ -201,8 +210,30 @@ class Profile:
 
     def save(self, section):
         with self.lock:
-            dump_with_comments(self.path, params.to_yaml(self.current(section)))
+            if self.applied.get(section):
+                dump_with_comments(self.path, params.to_yaml(self.applied[section]))
             self.applied.pop(section, None)
+
+    def save_all(self):
+        """整文件保存：所有分区参数与仿真参数一起落盘。
+
+        只写真正改过的键，没改的行连同注释原样留着，不被重新排版。
+        """
+        with self.lock:
+            values = {}
+            for section in SECTIONS:
+                values.update(params.to_yaml(self.applied.get(section, {})))
+            values.update(self.settings)
+            if values:
+                dump_with_comments(self.path, values)
+            self.applied.clear()
+            self.settings.clear()
+
+    def reset(self):
+        """丢掉内存里的已应用改动，回到文件内容。"""
+        with self.lock:
+            self.applied.clear()
+            self.settings.clear()
 
     def write_keys(self, values):
         """标定结果等直接写文件的键（不经过已应用状态）。"""
@@ -213,6 +244,7 @@ class Profile:
         with self.lock:
             self.path = resolve(name)
             self.applied.clear()
+            self.settings.clear()
 
     def set_default(self):
         with self.lock:

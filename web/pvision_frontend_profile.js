@@ -137,6 +137,7 @@ export function setupFrontendProfile(container) {
       }[action] ?? '已完成';
     } catch (error) {
       if (statusEl) statusEl.textContent = `操作失败：${error.message}`;
+      throw error;  // 页头参数栏据此提示，不能报成功
     }
     busy = false; refreshButtons();
   }

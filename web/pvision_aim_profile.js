@@ -97,8 +97,9 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
     try {
       const data = await post(ENDPOINT, payload);
       if (data.file && action === 'reload') {
-        writeAll(data.file);
-        setStatus('已重新读取参数文件 · 标黄字段待应用');
+        // 整份重载已清掉内存改动，表单直接回到文件值，不再标黄
+        applied = data.file; writeAll(applied);
+        setStatus('已重新读取参数文件');
       } else if (data.current) {
         applied = data.current; writeAll(applied);
         setStatus(action === 'apply' ? '已应用到仿真火控' : '已把当前应用值写入参数文件');
@@ -111,15 +112,18 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
       }
     } catch (error) {
       setStatus(`操作失败：${error.message}`);
+      throw error;  // 页头参数栏据此提示，不能报成功
     } finally { busy = false; refreshControls(); }
   }
 
   form.oninput = event => { if (event.target.name) { markDirty(); setStatus('草稿待应用'); } };
-  if (form.tagName === 'FORM') form.onsubmit = event => { event.preventDefault(); edit('apply'); };
-  if (find('apply')) find('apply').onclick = () => edit('apply');
-  if (find('save')) find('save').onclick = () => edit('save');
-  if (find('reload')) find('reload').onclick = () => edit('reload');
-  if (find('import')) find('import').onclick = () => edit('import');
+  // 页内按钮自己吞掉异常：错误已写在本页状态栏，不再冒泡成未处理拒绝
+  const run = action => edit(action).catch(() => {});
+  if (form.tagName === 'FORM') form.onsubmit = event => { event.preventDefault(); run('apply'); };
+  if (find('apply')) find('apply').onclick = () => run('apply');
+  if (find('save')) find('save').onclick = () => run('save');
+  if (find('reload')) find('reload').onclick = () => run('reload');
+  if (find('import')) find('import').onclick = () => run('import');
 
   // 页内按钮与页头共用配置文件栏走同一套动作
   const dirty = () => [...inputs].some(([name, input]) => readInput(input) !== applied[name]);

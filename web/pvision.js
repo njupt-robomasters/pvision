@@ -21,17 +21,13 @@ addEventListener('error', event => { const el = get('status'); if (el) el.textCo
 addEventListener('unhandledrejection', event => { const el = get('status'); if (el) el.textContent = `前端错误：${event.reason?.message ?? event.reason}`; });
 const form = get('settings');
 // 仿真参数走页头参数栏：应用改当前会话、保存写回文件、重新加载读回文件
+// 仿真设置页只管应用：改动记进仿真实例内存，保存与重新加载走页头整份文件
 const simulatorPanel = {
   dirty: () => [...form.querySelectorAll('[name]')].some(input => {
     const value = input.type === 'checkbox' ? input.checked : Number(input.value);
     return value !== sim.settings[input.name];
   }),
   apply: () => change('patch-settings', {values: readSettings(form)}, get('config-status')),
-  save: () => post('sim/settings', {action: 'save'}),
-  reload: async () => {
-    await post('sim/settings', {action: 'reload'});
-    setSettings(form, sim.settings);
-  },
 };
 const HOME = { azimuth: -.85, elevation: .48, zoom: 1, follow: true };
 const view = { ...HOME };
@@ -84,6 +80,8 @@ for (const button of document.querySelectorAll('[data-source]')) {
     for (const other of document.querySelectorAll('[data-source]'))
       other.setAttribute('aria-pressed', String(other === button));
     selected = null; clearHover(); updatePanels(); display();
+    // 换数据源才需要重读参数栏；切页签不重读，避免每次点页签都刷一次
+    configBar.refresh();
   };
 }
 const active = () => stores[source()];
@@ -156,7 +154,6 @@ function updatePanels() {
   showCalibration(page === 'camera-cal' ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
   systemPanel.show(page === 'system');
   configBar.setPage(page);
-  configBar.refresh();
 }
 
 const selectTab = tabs(get('workspace-tabs'), id => {
@@ -709,12 +706,12 @@ try {
   setBusy(false);
   // ?console=1 直接展开快捷控制台（自测与截图用）
   if (new URLSearchParams(location.search).get('console') === '1') { consoleExpanded = true; layoutConsole(); }
-  updatePanels(); display(); refresh();
+  updatePanels(); configBar.refresh(); display(); refresh();
 } catch (error) {
   // 仿真服务不可用时实车页面照常工作：只禁用仿真相关面板，继续轮询实车链路
   ready = true;
   get('sim-layout').hidden = true;
   get('sim-unavailable').hidden = false;
   get('sim-unavailable').textContent = `仿真不可用：${error.message}`;
-  updatePanels(); layoutConsole(); display(); refresh();
+  updatePanels(); configBar.refresh(); layoutConsole(); display(); refresh();
 }

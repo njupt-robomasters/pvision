@@ -247,6 +247,8 @@ class Simulation:
                 if any(values[key] != self.settings[key] for key in CAMERA_FIELDS):
                     self.backend.configure(self.profile.merged(), camera_model(values), values, False)
                 self.settings = values
+                # 记进参数栏的「已应用未保存」：页头保存一次把仿真参数和车端参数一起写盘
+                self.profile.apply_settings(values)
                 if frequency_changed and self.running:
                     self.next_step = time.monotonic() + self.dt
                 self.capture_paused()

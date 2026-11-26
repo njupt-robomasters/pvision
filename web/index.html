@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>自瞄后端 · Potential</title>
-  <link rel="stylesheet" href="pvision.css?v=13"><script type="module" src="pvision.js?v=12"></script>
+  <link rel="stylesheet" href="pvision.css?v=14"><script type="module" src="pvision.js?v=13"></script>
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
@@ -114,30 +114,34 @@
     <!-- ================= 相机标定：棋盘格、内参、手眼 ================= -->
     <section id="camera-cal" role="tabpanel" aria-labelledby="tab-cam" tabindex="-1" hidden>
       <div class="settings-page cal-page">
-        <section class="card">
-          <div class="title"><h2>棋盘格标定</h2></div>
-          <div class="cal-pattern fields">
-            <label>内角点列数 <input id="cal-cols" type="number" min="2" max="40" step="1" value="8"></label>
-            <label>内角点行数 <input id="cal-rows" type="number" min="2" max="40" step="1" value="11"></label>
-            <label>方格边长 (mm) <input id="cal-square" type="number" min="1" max="500" step="any" value="30"></label>
+        <section class="card cal-capture">
+          <div class="title"><h2>棋盘格抓拍</h2><small>内参与外参共用这一批抓拍</small></div>
+          <div class="cal-capture-body">
+            <div class="cal-capture-controls">
+              <div class="cal-pattern fields">
+                <label>内角点列数 <input id="cal-cols" type="number" min="2" max="40" step="1" value="8"></label>
+                <label>内角点行数 <input id="cal-rows" type="number" min="2" max="40" step="1" value="11"></label>
+                <label>方格边长 (mm) <input id="cal-square" type="number" min="1" max="500" step="any" value="30"></label>
+              </div>
+              <div class="actions profile-actions">
+                <button id="cal-capture" class="primary" disabled>从实车抓拍</button>
+                <button id="cal-clear" disabled>清空记录</button>
+              </div>
+              <output id="cal-status" role="status"></output>
+              <div id="cal-views" class="cal-view-list">暂无抓拍</div>
+              <output id="cal-view-count" class="cal-count"></output>
+              <img id="cal-preview" class="cal-preview" alt="最新抓拍角点预览" hidden>
+              <p id="cal-directory" class="config-path"></p>
+            </div>
+            <div class="cal-live"><canvas id="cal-live" class="camera-output" width="640" height="360" aria-label="实车实时画面，用于对准棋盘格"></canvas>
+              <span id="cal-live-empty" class="plot-empty">等待实车画面</span></div>
           </div>
-          <div class="actions profile-actions">
-            <button id="cal-capture" class="primary" disabled>从实车抓拍</button>
-            <button id="cal-clear" disabled>清空记录</button>
-          </div>
-          <output id="cal-status" role="status"></output>
-          <p id="cal-directory" class="config-path"></p>
-          <div class="cal-live"><canvas id="cal-live" class="camera-output" width="640" height="360" aria-label="实车实时画面，用于对准棋盘格"></canvas>
-            <span id="cal-live-empty" class="plot-empty">等待实车画面</span></div>
-          <div id="cal-views" class="cal-view-list">暂无抓拍</div>
-          <output id="cal-view-count" class="cal-count"></output>
-          <img id="cal-preview" class="cal-preview" alt="最新抓拍角点预览" hidden>
         </section>
         <section class="card">
-          <div class="title"><h2>内参标定</h2></div>
-          <p class="field-note">至少 6 张有效抓拍（建议 15 张以上，覆盖画面四角和不同倾角）。</p>
+          <div class="title"><h2>相机内参</h2></div>
+          <p class="field-note">焦距、光心与畸变系数。至少 6 张有效抓拍，建议 15 张以上，覆盖画面四角与不同倾角。</p>
           <div class="actions profile-actions">
-            <button id="cal-calibrate" class="primary" disabled>开始标定</button>
+            <button id="cal-calibrate" class="primary" disabled>求解内参</button>
           </div>
           <div id="cal-intrinsics-result" hidden>
             <dl class="cal-result">
@@ -152,10 +156,10 @@
           </div>
         </section>
         <section class="card">
-          <div class="title"><h2>手眼外参标定</h2></div>
-          <p class="field-note">需先完成内参标定。云台须覆盖多个偏航和俯仰角，R_gimbal2imubody 从车端配置读取（首次可用单位矩阵）。</p>
+          <div class="title"><h2>相机外参</h2></div>
+          <p class="field-note">相机到云台的旋转与平移，用同一批抓拍求解：每张抓拍同时取当时的云台姿态（IMU 四元数），所以抓拍时云台要覆盖多个偏航和俯仰角。需先完成内参。</p>
           <div class="actions profile-actions">
-            <button id="cal-handeye" class="primary" disabled>求解手眼外参</button>
+            <button id="cal-handeye" class="primary" disabled>求解外参</button>
           </div>
           <div id="cal-handeye-result" hidden>
             <dl class="cal-result">

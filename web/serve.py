@@ -2,7 +2,6 @@ import argparse
 import errno
 import glob
 import json
-import math
 import mimetypes
 import select
 import struct
@@ -19,10 +18,8 @@ from websocket import CLOSE, TEXT, Reader, ProtocolError, accept_key, binary, cl
 mimetypes.add_type('text/javascript', '.js')
 mimetypes.add_type('text/css', '.css')
 
-import yaml
-
 from calibration import Calibration
-from configs import Profile, dump_with_comments, list_configs, model_choices, read_default, relative, resolve
+from configs import Profile, list_configs, model_choices, read_default, relative, resolve
 from live import LiveLink
 from sim.aim import AimBackend
 from sim.session import Simulation, needs_tracker_rebuild
@@ -190,7 +187,7 @@ class Handler(SimpleHTTPRequestHandler):
             bounds = {name: list(limit) for name, limit in FIELDS.items()}
             bounds.update({name: [None, None] for name in FLAGS})
             return self.send_json(200, {'fields': bounds, 'current': self.simulation.settings,
-                                        'path': relative(self.sim_profile.path)})
+                                        'path': relative(self.sim_profile.path), 'dirty': self.sim_profile.dirty()})
         return self.error(404, '不存在的仿真接口')
 
     def handle_sim_post(self, endpoint):
@@ -200,17 +197,6 @@ class Handler(SimpleHTTPRequestHandler):
             payload = self.read_body()
             epoch = self.simulation.update(drive_command(payload))
             return self.send_json(200, {'epoch': epoch})
-        if endpoint == 'settings':
-            payload = self.read_body()
-            action = payload.get('action')
-            if action == 'save':
-                # 保留注释与键顺序，只替换值；仿真参数与车端参数同在一个文件
-                dump_with_comments(self.sim_profile.path, self.simulation.settings)
-            elif action == 'reload':
-                self.simulation.set_settings(read_settings(self.sim_profile.path))
-            else:
-                return self.error(400, '未知操作')
-            return self.send_json(200, {'path': relative(self.sim_profile.path)})
         return self.error(404, '不存在的仿真接口')
 
     # ---- 实车 ----
@@ -284,6 +270,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self.sim_profile
         return self.car_profile
 
+    def push_car_config(self, profile, rebuild):
+        """把内存里生效的参数推给运行中的车端；车端没开就跳过，文件里的改动下次启动自然生效。"""
+        if self.live is None:
+            return
+        try:
+            self.live.remember('config', {'cmd': 'config', 'path': str(profile.write_merged()),
+                                          'rebuild': rebuild})
+        except RuntimeError:
+            pass
+
     def handle_params_get(self, endpoint):
         parts = endpoint.split('/', 1)
         source, section = parts[0], (parts[1] if len(parts) > 1 else None)
@@ -291,9 +287,11 @@ class Handler(SimpleHTTPRequestHandler):
         profile = self._profile_for(source)
         if section is None:
             # path 与 configs 都用仓库相对路径，前端才能直接比对上选中项
-            return self.send_json(200, {'configs': list_configs(profile.source), 'default': read_default(profile.source),
-                                        'path': relative(profile.path), 'models': model_choices(),
-                                        'dirty': profile.dirty()})
+            files = list_configs()
+            return self.send_json(200, {'configs': [name for name, _ in files],
+                                        'sim_files': [name for name, sim in files if sim],
+                                        'default': read_default(profile.source), 'models': model_choices(),
+                                        'path': relative(profile.path), 'dirty': profile.dirty()})
         return self.send_json(200, profile.describe(section))
 
     def handle_params_post(self, endpoint):
@@ -316,17 +314,18 @@ class Handler(SimpleHTTPRequestHandler):
                 profile.set_default()
                 return self.send_json(200, {})
             if action in ('save', 'reload'):
-                # 整文件操作：所有分组一起落盘 / 一起重读
-                for name in ('backend', 'frontend', 'link'):
-                    if action == 'save':
-                        profile.save(name)
-                    else:
-                        profile.apply(name, profile.file_values(name))
+                # 整文件操作：分区参数与仿真参数一起落盘 / 一起丢掉内存改动
+                if action == 'save':
+                    profile.save_all()
+                else:
+                    profile.reset()
                 if source == 'sim' and self.simulation:
-                    self.simulation.reconfigure(True)
-                elif source == 'car' and self.live:
-                    self.live.remember('config', {'cmd': 'config', 'path': str(profile.write_merged()),
-                                                  'rebuild': True})
+                    if action == 'reload':
+                        self.simulation.set_settings(read_settings(profile.path))
+                    else:
+                        self.simulation.reconfigure(True)
+                elif source == 'car':
+                    self.push_car_config(profile, True)
                 return self.send_json(200, profile.describe('backend'))
             return self.error(400, '未知操作')
         if action == 'apply':
@@ -336,10 +335,8 @@ class Handler(SimpleHTTPRequestHandler):
             if source == 'sim' and self.simulation:
                 rebuild = needs_tracker_rebuild(before, after)
                 self.simulation.reconfigure(rebuild)
-            elif source == 'car' and self.live:
-                rebuild = needs_tracker_rebuild(before, after)
-                self.live.remember('config', {'cmd': 'config', 'path': str(profile.write_merged()),
-                                              'rebuild': rebuild})
+            elif source == 'car':
+                self.push_car_config(profile, needs_tracker_rebuild(before, after))
             return self.send_json(200, profile.describe(section))
         if action == 'save':
             profile.save(section)
@@ -528,14 +525,21 @@ def parse_since(query):
 
 
 def serial_ports():
-    """下位机串口候选：udev 软链优先，其次常见 CDC / USB 串口节点。"""
+    """下位机串口候选：先列本机实际存在的节点，再补常见节点，输入框按前缀联想。
+
+    常见节点在没有设备时也列出来：选板或换口时先照着改，插上就能用；
+    输入框保留手输，没列到的设备照样能填。
+    """
     ports, seen = [], set()
-    patterns = ('/dev/c_board', '/dev/ttyACM*', '/dev/ttyUSB*', '/dev/serial/by-id/*')
-    for pattern in patterns:
+    for pattern in ('/dev/c_board', '/dev/ttyACM*', '/dev/ttyUSB*', '/dev/serial/by-id/*'):
         for path in sorted(glob.glob(pattern)):
             if path not in seen:
                 seen.add(path)
                 ports.append(path)
+    for name in ['/dev/c_board'] + [f'/dev/ttyACM{index}' for index in range(4)] + [f'/dev/ttyUSB{index}' for index in range(4)]:
+        if name not in seen:
+            seen.add(name)
+            ports.append(name)
     return ports
 
 

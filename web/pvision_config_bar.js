@@ -11,33 +11,38 @@ export function setupConfigBar({source, handlers, onChanged}) {
   const buttons = {apply: find('config-apply'), save: find('config-save'),
                    reload: find('config-reload'), default: find('config-default')};
   const status = find('config-status');
-  let busy = false, page = null, path = null, fileDirty = false, files = null;
+  let busy = false, page = null, path = null, fileDirty = false, files = null, simSource = null;
 
   const endpoint = () => `params/${source()}`;
   const label = value => String(value);
 
   function setStatus(text) { if (status) status.textContent = text; }
-  // 有未应用的改动才能「应用到内存」；页内 handler 自带应用/保存/重载时按它自己的状态
+  // 两个按钮各管各的：有表单改动才能「应用到内存」，内存里有未落盘的改动才能「保存到文件」
+  // 保存的状态由服务端给出，整份文件算一套，任何一页的改动都算数
   function refreshButtons() {
     const handler = handlers[page];
     buttons.reload.disabled = busy || !path;
     buttons.default.disabled = busy || !path;
-    buttons.save.disabled = busy || !path || (handler ? false : !fileDirty);
+    buttons.save.disabled = busy || !path || !fileDirty;
     buttons.apply.disabled = busy || !path || !handler || !handler.dirty?.();
     if (select) select.disabled = busy;
   }
 
   // 选项只在文件集合变化时重建：replaceChildren 会关掉已经展开的原生下拉
+  // 仿真源用不了不带仿真参数的文件，这类选项标灰并从名称上说明
   function renderOptions(meta) {
     if (!select) return;
     const list = meta.configs ?? [];
-    const changed = !files || files.length !== list.length || files.some((file, index) => file !== list[index]);
-    files = list;
+    const capable = new Set(meta.sim_files ?? []);
+    const sim = source() === 'sim';
+    const changed = !files || files.length !== list.length || files.some((file, index) => file !== list[index]) || sim !== simSource;
+    files = list; simSource = sim;
     if (changed) {
       select.replaceChildren();
       for (const file of list) {
         const option = document.createElement('option');
         option.value = file; option.textContent = label(file);
+        if (sim && !capable.has(file)) { option.disabled = true; option.textContent = `${file}（无仿真参数）`; }
         select.append(option);
       }
       if (!list.length) {
@@ -53,7 +58,10 @@ export function setupConfigBar({source, handlers, onChanged}) {
   async function rescan() {
     if (busy) return;
     try {
-      renderOptions(await request(endpoint()));
+      const meta = await request(endpoint());
+      renderOptions(meta);
+      fileDirty = Boolean(meta.dirty);
+      refreshButtons();
     } catch (error) {
       setStatus(`读取失败：${error.message}`);
     }
@@ -98,22 +106,6 @@ export function setupConfigBar({source, handlers, onChanged}) {
     } catch (error) {
       setStatus(`操作失败：${error.message}`);
     }
-    busy = false; refreshButtons();
-    await load();
-  }
-
-  // 页内 handler 自己的保存/重载：成功后重读页头状态，失败只提示
-  async function runHandler(name, text) {
-    if (busy) return;
-    busy = true; refreshButtons();
-    try {
-      await handlers[page][name]();
-      setStatus(text);
-      await onChanged?.();
-    } catch (error) {
-      setStatus(`操作失败：${error.message}`);
-    }
-    busy = false; refreshButtons();
     await load();
   }
 
@@ -123,21 +115,21 @@ export function setupConfigBar({source, handlers, onChanged}) {
     select.onfocus = rescan;
     select.onchange = () => select_(select.value);
   }
-  buttons.apply.onclick = () => {
+  buttons.apply.onclick = async () => {
     const handler = handlers[page];
     if (!handler?.apply) { setStatus('当前页没有可应用的参数'); return; }
-    setStatus('');
-    Promise.resolve(handler.apply()).then(() => { setStatus('已应用到内存'); return load(true); });
+    busy = true; refreshButtons();
+    try {
+      await handler.apply();
+      setStatus('已应用到内存');
+    } catch (error) {
+      setStatus(`应用失败：${error.message}`);
+    }
+    await load();
   };
-  // 页内 handler 自带保存/重载时优先用它（仿真参数），否则走通用的整文件操作
-  buttons.save.onclick = () => {
-    const handler = handlers[page];
-    return handler?.save ? runHandler('save', '已保存到文件') : fileAction('save', '已保存到文件（同时生效）');
-  };
-  buttons.reload.onclick = () => {
-    const handler = handlers[page];
-    return handler?.reload ? runHandler('reload', '已从文件重新加载') : fileAction('reload', '已从文件重新加载');
-  };
+  // 保存与重载都是整份文件，不分页；仿真参数一起写、一起读回
+  buttons.save.onclick = () => fileAction('save', '已保存到文件（同时生效）');
+  buttons.reload.onclick = () => fileAction('reload', '已从文件重新加载');
   buttons.default.onclick = () => fileAction('set-default', '已设为该数据源的默认配置');
 
   return {

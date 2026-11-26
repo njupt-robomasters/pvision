@@ -224,13 +224,13 @@ export function setupLink(section) {
     try {
       const data = await post(endpoint(currentSource), payload);
       if (data.current) { applied = data.current; writeAll(applied); }
-    } catch (error) { /* 顶部参数栏负责提示 */ }
-    busy = false;
+    } catch (error) { throw error; }  // 页头参数栏负责提示
+    finally { busy = false; }
   }
 
   const form = find('link-form');
   if (form) form.oninput = event => { if (event.target.name) markDirty(); };
-  if (form) form.onsubmit = event => { event.preventDefault(); edit('apply'); };
+  if (form) form.onsubmit = event => { event.preventDefault(); edit('apply').catch(() => {}); };
 
   // IMU 示意图：拖动旋转视角，复位按钮回到默认斜俯视
   const imu = document.getElementById('link-imu');
