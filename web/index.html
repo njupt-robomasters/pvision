@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>自瞄后端 · Potential</title>
-  <link rel="stylesheet" href="pvision.css?v=8"><script type="module" src="pvision.js?v=7"></script>
+  <link rel="stylesheet" href="pvision.css?v=9"><script type="module" src="pvision.js?v=8"></script>
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
@@ -31,9 +31,9 @@
       </section>
       <aside class="rail"><section class="card stream"><div class="title"><h2>数据状态</h2><i class="signal" id="signal" aria-hidden="true"></i></div>
         <p id="status" role="status">正在连接后端</p><div id="telemetry">—</div>
-          <dl id="fire-state"><div><dt>己方颜色</dt><dd id="team-self">—</dd></div><div><dt>敌方颜色</dt><dd id="team-enemy">—</dd></div><div><dt>上报弹速</dt><dd id="bullet-speed">—</dd></div><div><dt>接收频率</dt><dd id="link-rate">—</dd></div><div><dt>前端推理 <small>ms</small></dt><dd id="infer-front">—</dd></div><div><dt>后端环路 <small>ms</small></dt><dd id="infer-total">—</dd></div><div><dt>推理设备</dt><dd id="infer-device">—</dd></div></dl></section>
+          <dl id="fire-state"><div><dt>己方颜色</dt><dd id="team-self">—</dd></div><div><dt>敌方颜色</dt><dd id="team-enemy">—</dd></div><div><dt>上报弹速</dt><dd id="bullet-speed">—</dd></div><div><dt>接收频率</dt><dd id="link-rate">—</dd></div><div><dt>前端推理</dt><dd id="infer-front">—</dd></div><div><dt>后端环路</dt><dd id="infer-total">—</dd></div><div><dt>推理设备</dt><dd id="infer-device">—</dd></div></dl></section>
         <section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
-          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>装甲板灯色</dt><dd id="model-color">未上报</dd></div><div><dt>中心 XYZ <small>m</small></dt><dd id="center">—</dd></div><div><dt>朝向 <small>rad</small></dt><dd id="heading">—</dd></div><div><dt>双半径 <small>m</small></dt><dd id="radius">—</dd></div></dl>
+          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>装甲板灯色</dt><dd id="model-color">未上报</dd></div><div><dt>中心 XYZ</dt><dd id="center">—</dd></div><div><dt>朝向</dt><dd id="heading">—</dd></div><div><dt>双半径</dt><dd id="radius">—</dd></div></dl>
         </section></aside>
     </div>
     <div class="analysis-layout">

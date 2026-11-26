@@ -157,9 +157,9 @@ export function setupLink(section) {
         } else if (field.kind === 'text') {
           input = document.createElement('input');
           Object.assign(input, {type: 'text', name: field.name, spellcheck: false, required: true});
-          // 串口设备：给出实际枚举到的节点，可点选也可手输
-          if (field.name === 'com_port') attachPorts(input);
           label.append(`${field.label}`, input);
+          // 串口设备：给出实际枚举到的节点，可点选也可手输（须在 input 入文档后再挂 datalist）
+          if (field.name === 'com_port') attachPorts(input);
         } else {
           input = document.createElement('input');
           Object.assign(input, {type: 'number', name: field.name, step: field.kind === 'int' ? '1' : 'any', required: true});
@@ -173,27 +173,31 @@ export function setupLink(section) {
     }
   }
 
-  // 串口候选：展开输入框时向后端要一次设备列表，挂到 datalist 上
-  let portsLoading = false;
+  // 串口候选：建字段时就取一次，点开输入框即有候选；候选为空时聚焦再补取
+  let portsLoading = false, portSeq = 0;
   async function loadPorts(list) {
     if (portsLoading) return;
     portsLoading = true;
     try {
       const data = await request('link/ports');
-      list.replaceChildren(...(data.ports ?? []).map(path => {
-        const option = document.createElement('option');
-        option.value = path;
-        return option;
-      }));
+      const paths = data.ports ?? [];
+      if (paths.length || !list.options.length) {
+        list.replaceChildren(...paths.map(path => {
+          const option = document.createElement('option');
+          option.value = path;
+          return option;
+        }));
+      }
     } catch {} finally { portsLoading = false; }
   }
   function attachPorts(input) {
     const list = document.createElement('datalist');
-    list.id = 'link-port-options';
+    list.id = `link-port-options-${++portSeq}`;
     input.setAttribute('list', list.id);
     input.autocomplete = 'off';
-    input.onfocus = () => loadPorts(list);
     input.after(list);
+    loadPorts(list);
+    input.onfocus = () => { if (!list.options.length) loadPorts(list); };
   }
 
   const endpoint = source => `params/${source}/link`;

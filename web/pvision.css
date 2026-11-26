@@ -213,7 +213,7 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 #aim-groups label.wide { grid-column: 1 / -1; }
 
 /* ---- 系统设置选项卡 ---- */
-.settings-page { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; padding: 16px; align-items: start; }
+.settings-page { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; padding: 0 0 16px; align-items: start; }
 .sys-info { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; padding: 12px 16px 14px; margin: 0; }
 .sys-info dt { color: var(--muted); font-size: 12px; padding-top: 2px; }
 .sys-info dd { font-size: 13px; font-variant-numeric: tabular-nums; margin: 0; }
@@ -308,7 +308,7 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
   border-bottom: 4px solid transparent;
   transition: transform .12s ease;
 }
-:is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) details[open] > summary::before { transform: rotate(90deg); }
+:is(#backend-parameters, #frontend-parameters, #link-parameters, #sim-config-dock, #sys-params-groups) details[open] > summary::before { transform: rotate(90deg); }
 :is(#backend-parameters, #frontend-parameters, #link-parameters, #sim-config-dock, #sys-params-groups) summary > small { margin-left: auto; }
 
 /* 自瞄前端：左参数、右识别画面 */

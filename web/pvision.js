@@ -148,7 +148,6 @@ function updatePanels() {
 
 const selectTab = tabs(get('workspace-tabs'), id => {
   get('page-title').textContent = get(id)?.textContent ?? id;
-  try { history.replaceState(null, '', `#${get(id)?.id ?? id}`); } catch {}
   selected = null; clearControls(); clearHover(); updatePanels(); layoutConsole(); display();
 });
 function clearControls() { drive.clear(); cameraStick.clear(); }
@@ -425,16 +424,16 @@ function display() {
     const simSource = source() === 'sim';
     const infer = simSource ? null : frame?.infer_ms;
     const loop = simSource ? null : frame?.loop_ms;
-    get('infer-front').textContent = Number.isFinite(infer) ? infer.toFixed(1) : simSource ? '仿真无' : '未上报';
-    get('infer-total').textContent = Number.isFinite(loop) ? loop.toFixed(1) : simSource ? '仿真无' : '未上报';
+    get('infer-front').textContent = Number.isFinite(infer) ? `${infer.toFixed(1)} ms` : simSource ? '仿真无' : '未上报';
+    get('infer-total').textContent = Number.isFinite(loop) ? `${loop.toFixed(1)} ms` : simSource ? '仿真无' : '未上报';
     get('infer-device').textContent = simSource ? '—' : (frame?.device ?? '未上报');
     const model = frame?.model;
     drawModel(get('model'), model, frame?.team_color);
     get('model-color').textContent = { red: '红方', blue: '蓝方' }[frame?.team_color] ?? '未上报';
     get('model-state').textContent = model ? '遥测估计' : '缺少状态';
-    get('center').textContent = model ? model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ') : '—';
-    get('heading').textContent = model ? model[3].toFixed(3) : '—';
-    get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)}` : '—';
+    get('center').textContent = model ? `${model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ')} m` : '—';
+    get('heading').textContent = model ? `${model[3].toFixed(3)} rad` : '—';
+    get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)} m` : '—';
     // 进度条按整段网页缓冲铺开，回看期间右端不动
     const buffer = active().frames, bufferEnd = buffer.at(-1)?.time ?? 0;
     get('timeline').min = buffer[0]?.time ?? 0; get('timeline').max = bufferEnd; get('timeline').value = frame?.time ?? bufferEnd;
@@ -742,9 +741,6 @@ try {
   setBusy(false);
   // ?console=1 直接展开快捷控制台（自测与截图用）
   if (new URLSearchParams(location.search).get('console') === '1') { consoleExpanded = true; layoutConsole(); }
-  // 深链接：#aim / #frontend / #simulator / #calibration / #system 直接打开对应页
-  const target = document.querySelector(`[role=tab][aria-controls="${location.hash.slice(1)}"]`);
-  if (target) { selectTab(target.id); scrollTo(0, 0); }
   updatePanels(); display(); refresh();
 } catch (error) {
   // 仿真服务不可用时实车页面照常工作：只禁用仿真相关面板，继续轮询实车链路

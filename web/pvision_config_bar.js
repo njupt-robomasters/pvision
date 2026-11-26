@@ -11,7 +11,7 @@ export function setupConfigBar({source, handlers, onChanged}) {
   const buttons = {apply: find('config-apply'), save: find('config-save'),
                    reload: find('config-reload'), default: find('config-default')};
   const status = find('config-status');
-  let busy = false, page = null, sourceName = null, path = null, fileDirty = false;
+  let busy = false, page = null, path = null, fileDirty = false, files = null;
 
   const endpoint = () => `params/${source()}`;
   const label = value => String(value);
@@ -27,27 +27,44 @@ export function setupConfigBar({source, handlers, onChanged}) {
     if (select) select.disabled = busy;
   }
 
+  // 选项只在文件集合变化时重建：replaceChildren 会关掉已经展开的原生下拉
+  function renderOptions(meta) {
+    if (!select) return;
+    const list = meta.configs ?? [];
+    const changed = !files || files.length !== list.length || files.some((file, index) => file !== list[index]);
+    files = list;
+    if (changed) {
+      select.replaceChildren();
+      for (const file of list) {
+        const option = document.createElement('option');
+        option.value = file; option.textContent = label(file);
+        select.append(option);
+      }
+      if (!list.length) {
+        const option = document.createElement('option');
+        option.textContent = '该目录没有可用配置';
+        select.append(option);
+      }
+    }
+    if (select.value !== (meta.path ?? '')) select.value = meta.path ?? '';
+  }
+
+  // 展开下拉前重扫磁盘：不进 busy、不禁用控件，选项没变就不动 DOM
+  async function rescan() {
+    if (busy) return;
+    try {
+      renderOptions(await request(endpoint()));
+    } catch (error) {
+      setStatus(`读取失败：${error.message}`);
+    }
+  }
+
   async function load() {
-    const name = source();
-    if (name !== sourceName) { sourceName = name; }
     busy = true; refreshButtons();
     try {
       const meta = await request(endpoint());
       path = meta.path;
-      if (select) {
-        select.replaceChildren();
-        for (const file of meta.configs ?? []) {
-          const option = document.createElement('option');
-          option.value = file; option.textContent = label(file);
-          if (file === meta.path) option.selected = true;
-          select.append(option);
-        }
-        if (!(meta.configs ?? []).length) {
-          const option = document.createElement('option');
-          option.textContent = '该目录没有可用配置';
-          select.append(option);
-        }
-      }
+      renderOptions(meta);
       bar.title = `${meta.path} · 默认 ${meta.default ?? '—'}`;
       fileDirty = Boolean(meta.dirty);
       if (!fileDirty) setStatus('');
@@ -87,9 +104,9 @@ export function setupConfigBar({source, handlers, onChanged}) {
   }
 
   if (select) {
-    // 每次展开或点击都重扫磁盘，新增的文件立刻可见
-    select.onpointerdown = () => { if (!busy) load(); };
-    select.onfocus = () => { if (!busy) load(); };
+    // 每次展开或点击都重扫磁盘，新增的文件立刻可见；选项没变就不动 DOM
+    select.onpointerdown = rescan;
+    select.onfocus = rescan;
     select.onchange = () => select_(select.value);
   }
   buttons.apply.onclick = () => {

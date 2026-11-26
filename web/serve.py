@@ -287,8 +287,9 @@ class Handler(SimpleHTTPRequestHandler):
         section = section or None  # 尾部斜杠不算分组
         profile = self._profile_for(source)
         if section is None:
+            # path 与 configs 都用仓库相对路径，前端才能直接比对上选中项
             return self.send_json(200, {'configs': list_configs(profile.source), 'default': read_default(profile.source),
-                                        'path': str(profile.path), 'models': model_choices(),
+                                        'path': relative(profile.path), 'models': model_choices(),
                                         'dirty': profile.dirty()})
         return self.send_json(200, profile.describe(section))
 

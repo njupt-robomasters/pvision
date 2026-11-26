@@ -186,6 +186,7 @@ class Simulation:
                 self.axes = [0, 0, 0]
                 self.rig_axes = [0, 0]
             elif action == 'reset':
+                self.running = False
                 self.rig = VirtualRig()
                 self.shots = Shots()
                 self.test = None
