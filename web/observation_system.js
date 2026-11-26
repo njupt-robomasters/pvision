@@ -34,7 +34,7 @@ export function setupSystem(section) {
       // 三个数字分别是 1 / 5 / 15 分钟平均负载，除以核数才是占用率
       if (d.load) {
         const cores = d.cores ?? navigator.hardwareConcurrency;
-        setText('sys-load', `${d.load.map(v => v.toFixed(2)).join(' · ')}（1/5/15 分钟平均，共 ${cores} 核）`);
+        setText('sys-load', `${d.load.map(v => v.toFixed(2)).join(' · ')}（1/5/15 分钟 · ${cores} 核）`);
       }
       setText('sys-time', d.time || '');
     } catch {}
@@ -128,6 +128,7 @@ export function setupSystem(section) {
     const statusEl = find('sys-params-status');
     try {
       const data = await request('params/car/system');
+      setText('sys-config-path', data.path ?? '—');
       buildParamFields(data.fields);
       applied = data.current; writeAll(applied); loaded = true;
       if (statusEl) statusEl.textContent = '';

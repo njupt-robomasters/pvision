@@ -7,7 +7,7 @@
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
-    <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-front" role="tab" aria-selected="false" aria-controls="frontend" tabindex="-1">自瞄前端</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真</button><button id="tab-cal" role="tab" aria-selected="false" aria-controls="calibration" tabindex="-1">标定与测试</button><button id="tab-sys" role="tab" aria-selected="false" aria-controls="system" tabindex="-1">系统</button></nav></div></header>
+    <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-front" role="tab" aria-selected="false" aria-controls="frontend" tabindex="-1">自瞄前端</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真设置</button><button id="tab-cal" role="tab" aria-selected="false" aria-controls="calibration" tabindex="-1">标定与测试</button><button id="tab-sys" role="tab" aria-selected="false" aria-controls="system" tabindex="-1">系统设置</button></nav></div></header>
   <main>
     <div class="page-head"><h1 id="page-title">自瞄后端</h1>
       <div class="actions"><div class="source-switch" role="group" aria-label="数据源"><button type="button" data-source="live" aria-pressed="true">实车</button><button type="button" data-source="sim" aria-pressed="false">仿真</button></div><button id="open-console" aria-controls="quick-console" aria-expanded="false">仿真控制台</button></div>
@@ -21,7 +21,7 @@
       </section>
       <aside class="rail"><section class="card stream"><div class="title"><h2>数据状态</h2><i class="signal" id="signal" aria-hidden="true"></i></div>
         <p id="status" role="status">正在连接后端</p><div id="telemetry">—</div>
-          <dl id="fire-state"><div><dt>跟踪状态</dt><dd id="tracker-state">—</dd></div><div><dt>选板策略</dt><dd id="selection-mode">未上报</dd></div><div><dt>开火指令</dt><dd id="fire-flag">—</dd></div></dl></section>
+          <dl id="fire-state"><div><dt>己方颜色</dt><dd id="team-self">—</dd></div><div><dt>敌方颜色</dt><dd id="team-enemy">—</dd></div><div><dt>上报弹速</dt><dd id="bullet-speed">—</dd></div></dl></section>
         <section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
           <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>装甲板灯色</dt><dd id="model-color">未上报</dd></div><div><dt>中心 XYZ <small>m</small></dt><dd id="center">—</dd></div><div><dt>朝向 <small>rad</small></dt><dd id="heading">—</dd></div><div><dt>双半径 <small>m</small></dt><dd id="radius">—</dd></div></dl>
         </section></aside>
@@ -196,29 +196,14 @@
         <div id="fire-timeline" hidden><output id="fire-current"></output><div id="fire-events" class="actions" aria-label="火控事件"></div></div>
         <div class="readout"><output id="fire-time"></output><div id="fire-readings" class="readings"></div></div>
       </section>
-      <section class="card" id="shots-card"><div class="title"><h2>命中散布</h2><span id="shots-summary" class="badge">—</span></div>
-        <div class="shots-panel"><canvas id="shots-canvas" width="360" height="240" aria-label="命中散点（板面坐标）"></canvas>
-          <div class="shots-stats"><output id="shots-totals">—</output></div></div>
-      </section>
       </div>
       <div id="sim-config-dock"><form id="settings" class="card" novalidate><div class="settings-heading"><h2>仿真参数</h2><span class="badge">仅当前会话</span></div><p id="sim-origin" class="config-path"></p>
-          <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC：1440 × 1080，Bayer RG 8，全幅最高 249.1 fps；水平 43.23° 暂按全幅和标定焦距 1817.31 px 换算。</p></details>
-          <details id="camera-mount-settings"><summary>相机安装与车体</summary><div id="camera-mount-fields" class="fields"></div><div class="fields"><label class="check-field"><input type="checkbox" name="extrinsic_from_truth" id="extrinsic_from_truth"> 外参取真值（关闭则用配置文件 R/t_camera2gimbal 练习手眼标定）</label></div>
-            <div id="mount-inner" class="console-form" novalidate><canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、装甲安装中心和离地高度"></canvas><div class="fields" id="mount-fields"></div><p class="field-note">总长、总宽 ≤ 0.80 m；同轴横向偏移最大 ±0.05 m。下边缘离地 ≤ 0.40 m，高差 ≤ 0.10 m。</p></div></details>
+          <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><div id="camera-mount-fields" class="fields"></div><div class="fields"><label class="check-field"><input type="checkbox" name="extrinsic_from_truth" id="extrinsic_from_truth"> 外参取真值（关闭则用配置文件 R/t_camera2gimbal 练习手眼标定）</label></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC：1440 × 1080，Bayer RG 8，全幅最高 249.1 fps；水平 43.23° 暂按全幅和标定焦距 1817.31 px 换算。</p></details>
+          <details id="mount-settings"><summary>装甲板安装</summary>
+            <div id="mount-inner" novalidate><canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、装甲安装中心和离地高度"></canvas><div class="fields" id="mount-fields"></div><p class="field-note">总长、总宽 ≤ 0.80 m；同轴横向偏移最大 ±0.05 m。下边缘离地 ≤ 0.40 m，高差 ≤ 0.10 m。</p></div></details>
           <details id="rig-settings"><summary>云台</summary><div id="rig-fields" class="fields"></div></details>
           <details id="shooter-settings"><summary>发射机构</summary><div id="shooter-fields" class="fields"></div><p class="field-note">下位机上报弹速进入车端 Aimer；散布和枪管偏差只作用于仿真弹丸，用来练习标定 yaw / pitch 补偿。</p></details>
           <details id="bullet-physics-settings"><summary>弹丸物理</summary><div id="bullet-physics-fields" class="fields"></div><p class="field-note">2027 规则：17 mm 弹丸直径 16.8 mm、质量 3.2 g，初速上限 25 m/s。drag_coefficient = 0 时不计空气阻力。</p></details>
-          <details id="sim-aim-settings"><summary>仿真火控参数</summary><div id="sim-aim-profile">
-            <output id="sim-aim-file-name" class="profile-file-label">参数文件</output>
-            <div class="actions profile-actions">
-              <button id="sim-aim-apply" type="button" class="primary" disabled>应用</button>
-              <button id="sim-aim-save" type="button" disabled>保存</button>
-              <button id="sim-aim-reload" type="button" disabled>重新加载</button>
-              <button id="sim-aim-import" type="button" title="读取车端配置的自瞄参数作为草稿，不修改车端文件" disabled>导入车端</button>
-            </div>
-            <output id="sim-aim-profile-status" role="status">正在读取配置</output>
-            <div id="sim-aim-groups"></div>
-          </div></details>
           <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用</button><button type="button" id="defaults" title="恢复仿真设置页及快捷台的默认参数" disabled>恢复默认值</button></div>
           <output id="settings-status" role="status"></output>
         </form></div>
@@ -228,19 +213,8 @@
     <!-- ================= 系统：单列罗列 ================= -->
     <section id="system" role="tabpanel" aria-labelledby="tab-sys" tabindex="-1" hidden>
       <div class="settings-page sys-page">
-        <section class="card sys-status-card">
-          <div class="title"><h2>运行状态</h2></div>
-          <dl class="sys-info">
-            <div><dt>主机名</dt><dd id="sys-hostname">—</dd></div>
-            <div><dt>自瞄 + 调试台服务</dt><dd id="sys-aim-state">—</dd></div>
-            <div><dt>内存使用</dt><dd id="sys-memory">—</dd></div>
-            <div><dt>运行时长</dt><dd id="sys-uptime">—</dd></div>
-            <div><dt>CPU 负载</dt><dd id="sys-load">—</dd></div>
-            <div><dt>系统时间</dt><dd id="sys-time">—</dd></div>
-          </dl>
-        </section>
         <section class="card">
-          <div class="title"><h2>串口与识别</h2><span class="badge">车端配置文件</span></div>
+          <div class="title"><h2>串口与识别</h2><span id="sys-config-path" class="badge">—</span></div>
           <form id="sys-params-form" novalidate>
             <div id="sys-params-groups"></div>
             <div class="actions settings-actions">
@@ -252,8 +226,16 @@
           </form>
           <p class="field-note">串口设备和模型路径修改后需重启自瞄服务生效。</p>
         </section>
-        <section class="card sys-actions-card">
-          <div class="title"><h2>维护操作</h2></div>
+        <section class="card sys-status-card">
+          <div class="title"><h2>运行状态</h2></div>
+          <dl class="sys-info">
+            <div><dt>主机名</dt><dd id="sys-hostname">—</dd></div>
+            <div><dt>自瞄 + 调试台服务</dt><dd id="sys-aim-state">—</dd></div>
+            <div><dt>内存使用</dt><dd id="sys-memory">—</dd></div>
+            <div><dt>运行时长</dt><dd id="sys-uptime">—</dd></div>
+            <div><dt>CPU 负载</dt><dd id="sys-load">—</dd></div>
+            <div><dt>系统时间</dt><dd id="sys-time">—</dd></div>
+          </dl>
           <div class="sys-buttons">
             <button id="sys-restart" class="primary">重启服务</button>
             <button id="sys-reboot" class="danger">重启小电脑</button>
@@ -267,27 +249,34 @@
 
   <aside id="quick-console" class="card console" aria-label="仿真控制台" hidden>
     <div class="console-head"><h2>仿真控制台</h2><div class="actions"><button id="move-sim" title="移动窗口" aria-label="移动窗口">✥</button><button id="dock-sim" title="收起">收起</button></div></div>
-    <div class="console-body"><div class="sim-bar" data-running="false"><div class="sim-actions"><button id="start" class="primary" disabled>开始仿真</button><button id="reset" title="回到初始位姿并清空仿真历史" disabled>复位</button><button id="clear-shots" title="清零命中统计" disabled>清零统计</button></div><div class="run-state"><i aria-hidden="true"></i><span id="run-label">已暂停</span></div><output id="motion">—</output></div>
+    <div class="console-body"><div class="sim-bar" data-running="false"><div class="sim-actions"><button id="start" class="primary" disabled>开始仿真</button><button id="reset" title="回到初始位姿并清空仿真历史" disabled>复位</button></div><div class="run-state"><i aria-hidden="true"></i><span id="run-label">已暂停</span></div><output id="motion">—</output></div>
       <div class="console-grid">
-        <section><div class="drive-head"><h3>目标车辆</h3><label>阵营 <select id="team-color" disabled><option value="red">红方</option><option value="blue">蓝方</option></select></label></div>
-        <div class="mode-picker" role="group" aria-label="目标车辆驾驶模式"><button data-mode="manual" aria-controls="manual" aria-pressed="false" disabled>手动驾驶</button><button data-mode="auto" aria-controls="auto" aria-pressed="false" disabled>自动驾驶</button></div>
-        <div id="manual" class="console-form" hidden><div class="manual"><div id="pad" class="joystick" role="group" aria-label="车辆平移：前后左右" aria-disabled="true"><i></i></div><div><div class="actions"><button type="button" data-turn="1" disabled>⟲ 左转</button><button type="button" data-turn="-1" disabled>⟳ 右转</button></div><p>WASD 平移 · Q / E 转向</p></div></div><div class="fields" id="speeds"></div></div>
-        <div id="auto" class="console-form" hidden><div id="automatic" class="actions"><label><input id="translate" type="checkbox"> 往复平移</label><label><input id="rotate" type="checkbox"> 原地旋转</label></div><div class="fields" id="auto-speeds"></div></div>
+        <section>
+          <div class="drive-head"><h3>目标车辆</h3><label class="head-control">阵营<select id="team-color" disabled><option value="red">红方</option><option value="blue">蓝方</option></select></label></div>
+          <div class="console-form">
+            <div class="mode-picker" role="group" aria-label="目标车辆驾驶模式"><button data-mode="manual" aria-controls="manual" aria-pressed="false" disabled>手动驾驶</button><button data-mode="auto" aria-controls="auto" aria-pressed="false" disabled>自动驾驶</button></div>
+            <div id="manual" hidden><div class="manual"><div id="pad" class="joystick" role="group" aria-label="车辆平移：前后左右" aria-disabled="true"><i></i></div><div><div class="actions"><button type="button" data-turn="1" disabled>⟲ 左转</button><button type="button" data-turn="-1" disabled>⟳ 右转</button></div><p>WASD 平移 · Q / E 转向</p></div></div><div class="fields" id="speeds"></div></div>
+            <div id="auto" hidden><div id="automatic" class="actions"><label><input id="translate" type="checkbox"> 往复平移</label><label><input id="rotate" type="checkbox"> 原地旋转</label></div><div class="fields" id="auto-speeds"></div></div>
+          </div>
         </section>
-        <section><div class="drive-head"><h3>云台</h3><button type="button" id="rig-follow" class="toggle" aria-pressed="false" disabled>跟随自瞄</button></div>
-          <div class="camera-controls"><div class="manual"><div id="rig-pad" class="joystick" role="group" aria-label="云台方向：抬头、低头、左转、右转" aria-disabled="true"><i></i></div><div class="rig-directions"><span>↑ 抬头</span><span>↓ 低头</span><span>← 左转</span><span>→ 右转</span></div></div>
+        <section>
+          <div class="drive-head"><h3>云台</h3><button type="button" id="rig-follow" class="toggle" aria-pressed="false" disabled>跟随自瞄</button></div>
+          <div class="console-form"><div class="camera-controls">
+            <div class="manual"><div id="rig-pad" class="joystick" role="group" aria-label="云台方向：抬头、低头、左转、右转" aria-disabled="true"><i></i></div><div class="rig-directions"><span>↑ 抬头</span><span>↓ 低头</span><span>← 左转</span><span>→ 右转</span></div></div>
             <div class="fields rig-readback"><label>当前偏航（°，左正）<input id="rig-yaw" data-axis="yaw_rad" type="number" placeholder="—" title="输入偏航角，留空保持" min="-180" max="180" step="any" disabled></label><label>当前俯仰（°，下正）<input id="rig-pitch" data-axis="pitch_rad" type="number" placeholder="—" title="输入俯仰角，留空保持" min="-90" max="90" step="any" disabled></label></div>
             <div class="fields" id="rig-speed"></div>
-          </div></section>
-        <section><div class="drive-head"><h3>发射机构</h3><button type="button" id="approve-fire" class="toggle" aria-pressed="false" title="批准开火：自瞄发出开火指令时才实际发射" disabled>批准开火</button></div>
-          <div class="fields" id="shooter-quick">
-            <label title="上报弹速 · 快捷台覆盖仿真设置页的值">上报弹速 (m/s) <input name="bullet_speed_m_s" type="number" min="0" max="40" step="any" disabled></label>
-            <label title="拨弹频率 · 快捷台覆盖仿真设置页的值">拨弹频率 (发/s) <input name="fire_rate_hz" type="number" min="0.1" max="50" step="any" disabled></label>
+          </div></div>
+        </section>
+        <section>
+          <div class="drive-head"><h3>发射机构</h3><button type="button" id="approve-fire" class="toggle" aria-pressed="false" title="批准开火：自瞄发出开火指令时才实际发射" disabled>批准开火</button></div>
+          <div class="console-form">
+            <div class="fields" id="shooter-quick"></div>
+            <div class="scatter"><div class="scatter-head"><span>弹道散布</span><output id="scatter-totals">—</output><button type="button" id="clear-shots" title="清零命中统计" disabled>清空</button></div>
+              <canvas id="scatter-canvas" width="320" height="168" aria-label="弹着点散布：命中与脱靶的点随时间淡出"></canvas></div>
           </div>
         </section>
       </div></div>
-      <div class="console-foot"><output id="rig-status" role="status"></output>
-        <button id="resize-sim" title="调整窗口尺寸" aria-label="调整窗口尺寸">⤡</button></div>
+      <div class="console-foot"><output id="rig-status" role="status"></output></div>
   </aside>
 </body>
 </html>

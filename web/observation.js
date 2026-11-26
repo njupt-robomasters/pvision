@@ -34,6 +34,7 @@ let liveImage = null, liveImageFetching = false;
 const liveStatus = { connecting: '正在连接自瞄服务', waiting: '已连接，等待数据', stale: '超过 1 s 未收到', live: '实车数据中', offline: '自瞄服务未启动' };
 let selected = null, ready = false, busy = false, defaults, environmentDefaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 let consoleExpanded = false;
+const SCATTER_FADE_S = 6;
 
 // 页面即数据源入口：仿真页固定仿真；其余页由页头「实车 / 仿真」切换决定
 const PAGES = ['aim', 'frontend', 'simulator', 'calibration', 'system'];
@@ -59,7 +60,6 @@ const canDrive = () => consoleOpen() && sim.running && sim.mode === 'manual' && 
 const canRig = () => consoleOpen() && !sim.rig_follow && !busy;
 
 const showAimProfile = setupAimProfile(get('aim-profile'), 'car', 'aim');
-const showSimAimProfile = setupAimProfile(get('sim-aim-profile'), 'sim', 'sim-aim');
 const showSystem = setupSystem(get('system'));
 const showFrontendProfile = setupFrontendProfile(get('frontend-profile'));
 const showCalibration = setupCalibration(get('calibration'));
@@ -98,8 +98,10 @@ addEventListener('keydown', event => {
 
 function updatePanels() {
   const page = activePage();
+  // 实车 / 仿真只属于自瞄后端：其余页按页面固定数据源
+  const switcher = document.querySelector('.source-switch');
+  if (switcher) switcher.hidden = page !== 'aim';
   showAimProfile(page === 'aim' && ready);
-  showSimAimProfile(page === 'simulator' && ready);
   showFrontendProfile(page === 'frontend' && ready ? 'car' : null);
   showCalibration(page === 'calibration' ? 'live' : null);
   showSystem(page === 'system');
@@ -180,6 +182,7 @@ function showControls() {
   get('rig-follow').disabled = !consoleOpen();
   get('approve-fire').setAttribute('aria-pressed', String(Boolean(sim.fire_approved)));
   get('approve-fire').disabled = !consoleOpen();
+  get('clear-shots').disabled = !consoleOpen();
   updateRigInputs();
   get('motion').textContent = frame ? `${frame.metrics.speed_m_s.toFixed(2)} m/s · ${frame.metrics.spin_rad_s.toFixed(2)} rad/s` : '—';
   get('start').textContent = sim.running ? '暂停仿真' : '开始仿真';
@@ -326,16 +329,13 @@ function displayLive() {
     frame?.infer_ms != null && `推理 ${frame.infer_ms.toFixed(1)} ms`, frame?.loop_ms != null && `环路 ${frame.loop_ms.toFixed(1)} ms`]
     .filter(Boolean).join(' · ') || '等待实车数据';
   get('detections').textContent = imageFrame?.armor_num != null ? `${imageFrame.armor_num} 块装甲板` : '无观测';
-  get('selection-mode').textContent = selectionModes[frame?.select_mode] ?? '未上报';
-  get('tracker-state').textContent = trackerStates[frame?.state] ?? frame?.state ?? '未上报';
-  get('fire-flag').textContent = {true: '开火', false: '不开火'}[frame?.fire] ?? '未上报';
   get('camera-empty').hidden = true;
   get('curve-source').textContent = '实车 · 有效指令 / IMU 反馈';
 }
 
 function display() {
   showControls();
-  updateShotsSummary();
+  updateScatter();
   const page = activePage();
   const isSim = page === 'simulator';
   const frames = visibleFrames(), frame = sample();
@@ -359,6 +359,16 @@ function display() {
     } else {
       displayLive();
     }
+    // 数据状态：己方 / 敌方颜色与上报弹速（实车取上报值，仿真取仿真设置值）
+    const enemyColor = frame?.team_color;
+    const ownColor = frame?.is_red != null
+      ? (frame.is_red ? 'red' : 'blue')
+      : {red: 'blue', blue: 'red'}[enemyColor] ?? null;
+    const colorName = color => ({red: '红方', blue: '蓝方'})[color] ?? '未上报';
+    get('team-self').textContent = colorName(ownColor);
+    get('team-enemy').textContent = colorName(enemyColor);
+    const reported = source() === 'sim' ? frame?.bullet_speed : frame?.bullet_speed_reported;
+    get('bullet-speed').textContent = Number.isFinite(reported) ? `${reported.toFixed(1)} m/s` : '未上报';
     const model = frame?.model;
     drawModel(get('model'), model, frame?.team_color);
     get('model-color').textContent = { red: '红方', blue: '蓝方' }[frame?.team_color] ?? '未上报';
@@ -375,6 +385,12 @@ function display() {
   } else if (page === 'simulator') {
     const status = sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停');
     get('sim-unavailable').hidden = true;
+    displayArena();
+    if (frame) {
+      paintCamera('sim-camera', frame);
+      const {width, height, hfov_deg} = frame.camera;
+      get('sim-camera-details').textContent = `${width} × ${height} px · 水平 ${hfov_deg}°`;
+    }
     if (frames.length) displayFire(frames, frame, reviewing);
   } else if (page === 'calibration') {
     drawLiveCanvas(get('cal-live'), liveImage?.time != null ? frameAtImageTime(visibleFrames()) : null, false, false);
@@ -387,8 +403,9 @@ function updateRigInputs() {
   get('rig-pad').setAttribute('aria-disabled', String(!canRig()));
 }
 
-function drawShots(canvas, impacts) {
-  if (!canvas.clientWidth) return;
+// 弹着散布：视野 ±0.22 m，板面 0.14 × 0.125 m；命中绿、脱靶红，按仿真时间淡出
+function drawScatter(canvas, impacts, now) {
+  if (!canvas || !canvas.clientWidth) return;
   const W = canvas.clientWidth, H = canvas.clientHeight;
   const ratio = devicePixelRatio;
   if (canvas.width !== Math.round(W * ratio) || canvas.height !== Math.round(H * ratio)) {
@@ -396,38 +413,38 @@ function drawShots(canvas, impacts) {
   }
   const ctx = canvas.getContext('2d');
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  // 背景与板面用浅色，散点用高对比红/绿，避免整块黑看不清
   ctx.fillStyle = '#f4f7f5'; ctx.fillRect(0, 0, W, H);
-  const rW = 0.09, rH = 0.04;
-  const pad = 16;
-  const toX = x => pad + (x + rW) / (2 * rW) * (W - 2 * pad);
-  const toY = y => H - pad - (y + rH) / (2 * rH) * (H - 2 * pad);
-  ctx.fillStyle = '#e6ece8'; ctx.fillRect(toX(-rW), toY(-rH), toX(rW) - toX(-rW), toY(rH) - toY(-rH));
-  ctx.strokeStyle = '#8aa79a'; ctx.lineWidth = 1;
-  ctx.strokeRect(toX(-rW), toY(-rH), toX(rW) - toX(-rW), toY(rH) - toY(-rH));
-  ctx.strokeStyle = '#b9cbc2';
-  ctx.beginPath(); ctx.moveTo(toX(0), toY(-rH)); ctx.lineTo(toX(0), toY(rH)); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(toX(-rW), toY(0)); ctx.lineTo(toX(rW), toY(0)); ctx.stroke();
-  for (const [, lat, vert] of impacts) {
-    ctx.beginPath(); ctx.arc(toX(lat), toY(vert), 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#d64545'; ctx.fill();
-    ctx.strokeStyle = '#7a1f1f'; ctx.stroke();
+  const view = 0.22, rW = 0.07, rH = 0.0625, pad = 8;
+  const scale = Math.min((W - 2 * pad) / (2 * view), (H - 2 * pad) / (2 * view));
+  const cx = W / 2, cy = H / 2;
+  const toX = x => cx + x * scale, toY = y => cy - y * scale;
+  ctx.fillStyle = '#e6ece8';
+  ctx.fillRect(toX(-rW), toY(rH), 2 * rW * scale, 2 * rH * scale);
+  ctx.strokeStyle = '#9db8ab'; ctx.lineWidth = 1;
+  ctx.strokeRect(toX(-rW), toY(rH), 2 * rW * scale, 2 * rH * scale);
+  ctx.strokeStyle = '#c3d4cb';
+  ctx.beginPath(); ctx.moveTo(cx, toY(rH)); ctx.lineTo(cx, toY(-rH)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(toX(-rW), cy); ctx.lineTo(toX(rW), cy); ctx.stroke();
+  for (const [, lateral, vertical, t, hit] of impacts) {
+    const alpha = 1 - (now - t) / SCATTER_FADE_S;
+    if (alpha <= 0.03) continue;
+    ctx.globalAlpha = Math.min(1, alpha);
+    ctx.beginPath(); ctx.arc(toX(lateral), toY(vertical), 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = hit ? '#2c9b62' : '#d64545'; ctx.fill();
+    ctx.strokeStyle = hit ? '#1b6b43' : '#8c2626'; ctx.stroke();
   }
-  ctx.font = '11px Consolas, monospace'; ctx.fillStyle = '#4a6b5c'; ctx.textAlign = 'left';
-  ctx.fillText('板面散点 · 上为板面上沿', pad, 14);
+  ctx.globalAlpha = 1;
 }
 
-function updateShotsSummary() {
-  const card = get('shots-card');
-  if (!card) return;
+function updateScatter() {
+  if (!consoleExpanded) return;
   const totals = sim.shots?.totals, impacts = sim.shots?.impacts ?? [];
-  card.hidden = !(simTabVisible() && (totals?.fired > 0 || impacts.length > 0));
-  if (card.hidden) return;
-  drawShots(get('shots-canvas'), impacts);
-  const rate = totals?.hits + totals?.misses > 0 ? ` · ${Math.round(100 * totals.hits / (totals.hits + totals.misses))}%` : '';
-  const badge = get('shots-summary');
-  if (badge) badge.textContent = totals ? `累计 ${totals.fired} 发 · 命中 ${totals.hits}${rate}` : '—';
-  get('shots-totals').textContent = totals ? `累计 ${totals.fired} 发 · 命中 ${totals.hits} · 脱靶 ${totals.misses}${rate}` : '—';
+  drawScatter(get('scatter-canvas'), impacts, sim.frames.at(-1)?.time ?? 0);
+  const done = totals ? totals.hits + totals.misses : 0;
+  const rate = done ? ` · ${Math.round(100 * totals.hits / done)}%` : '';
+  const output = get('scatter-totals');
+  const text = totals ? `${totals.fired} 发 · 命中 ${totals.hits} · 脱靶 ${totals.misses}${rate}` : '—';
+  if (output && output.textContent !== text) output.textContent = text;
 }
 
 async function poll() {

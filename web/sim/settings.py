@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULTS = ROOT / 'configs' / 'sim_settings.yaml'
 
 # 名称: (下限, 上限)；None 表示不限
-RIG_FIELDS = {'rig_delay_s': (0, 5), 'rig_accel_rad_s2': (0.01, 1000), 'rig_yaw_hz': (0.2, 30),
+RIG_FIELDS = {'rig_delay_s': (0, 5), 'rig_accel_rad_s2': (0.01, 2000), 'rig_yaw_hz': (0.2, 30),
               'rig_yaw_damping': (0.1, 2), 'rig_pitch_hz': (0.2, 30), 'rig_pitch_damping': (0.1, 2)}
 FIELDS = {
     # 快捷台：目标车驾驶、虚拟云台手动转速、下位机上报弹速与拨弹频率

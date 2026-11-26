@@ -32,8 +32,8 @@ extrinsic_from_truth: true  # true：后端外参取上面的真值；false：�
 
 # ---- 虚拟云台（web/sim/rig_step.cpp）----
 imu_sigma_rad: 0.0  # 姿态各轴噪声标准差，rad；0 表示无扰动
-rig_delay_s: 0.08  # 自瞄指令进入云台模型前的纯延迟，s
-rig_accel_rad_s2: 12.0  # 两轴最大角加速度，rad/s²
+rig_delay_s: 0.0  # 自瞄指令进入云台模型前的纯延迟，s
+rig_accel_rad_s2: 125.0  # 两轴最大角加速度，rad/s²；实车实测 100 ms 内 0 → 12.5 rad/s
 rig_yaw_hz: 1.2  # 偏航二阶响应固有频率，Hz；演示值，待实车阶跃辨识
 rig_yaw_damping: 0.55  # 偏航阻尼比
 rig_pitch_hz: 0.8  # 俯仰二阶响应固有频率，Hz；演示值

@@ -31,19 +31,20 @@ public:
     std::list<Target> targets, std::chrono::steady_clock::time_point timestamp, double bullet_speed,
     bool to_now = true);
 
-  double yaw_offset() const { return yaw_offset_; }  // rad
-  double pitch_offset(double distance) const;       // rad，按水平距离插值，正值抬高枪口
+  double yaw_offset(double distance) const;   // rad，按水平距离插值，左正
+  double pitch_offset(double distance) const;  // rad，按水平距离插值，正值抬高枪口
 
 private:
-  struct PitchOffsetPoint
+  struct OffsetPoint
   {
     double distance;  // m
     double offset;    // rad
   };
 
-  double yaw_offset_;
-  PitchOffsetPoint near_pitch_offset_;
-  PitchOffsetPoint far_pitch_offset_;
+  OffsetPoint near_yaw_offset_;
+  OffsetPoint far_yaw_offset_;
+  OffsetPoint near_pitch_offset_;
+  OffsetPoint far_pitch_offset_;
   double comming_angle_;
   double leaving_angle_;
   double lock_id_ = -1;

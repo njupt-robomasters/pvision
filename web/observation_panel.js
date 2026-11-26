@@ -1,43 +1,26 @@
-const KEY = 'potential.observation.panel.v1';
 const EDGE = 8;
 
+// 浮窗拖动：位置只在本次页面内有效，刷新回到 CSS 默认位置（浏览器无状态）
 export function movablePanel(panel, handle) {
-  const grip = panel.querySelector('#resize-sim');
-  let position = null, drag = null, size = null, resizing = null;
-  try {
-    const saved = JSON.parse(localStorage.getItem(KEY));
-    if (Number.isFinite(saved?.left) && Number.isFinite(saved?.top)) position = {left: saved.left, top: saved.top};
-    if (Number.isFinite(saved?.width) && Number.isFinite(saved?.height)) size = {width: saved.width, height: saved.height};
-  } catch { position = null; }
+  let position = null, drag = null;
 
   function place() {
-    if (panel.hidden || !panel.classList.contains('floating')) return;
-    if (size) {
-      panel.style.setProperty('--console-width', `min(${Math.max(300, size.width)}px, calc(100vw - ${EDGE * 2}px))`);
-      panel.style.height = `${Math.min(Math.max(340, size.height), innerHeight - EDGE * 2)}px`;
-      panel.classList.add('sized');
-    }
-    if (!position) return;
+    if (!panel.classList.contains('floating') || !position) return;
+    const width = panel.offsetWidth;
     const fit = (value, extent, size) => Math.max(EDGE, Math.min(value, extent - size - EDGE));
-    panel.style.left = `clamp(${EDGE}px, ${position.left}px, calc(100vw - var(--console-width) - ${EDGE}px))`;
+    panel.style.left = `${fit(position.left, window.innerWidth, width)}px`;
     panel.style.top = `${fit(position.top, window.innerHeight, panel.offsetHeight)}px`;
     panel.style.right = 'auto'; panel.style.bottom = 'auto';
   }
-  function persist() {
-    try {
-      if (position || size) localStorage.setItem(KEY, JSON.stringify({...position, ...size}));
-      else localStorage.removeItem(KEY);
-    } catch { return; }
-  }
   function move(left, top) {
-    position = { left, top }; place();
+    position = {left, top}; place();
     const actual = panel.getBoundingClientRect();
-    position = { left: actual.left, top: actual.top };
+    position = {left: actual.left, top: actual.top};
   }
   handle.onpointerdown = (event) => {
     if (!event.isPrimary || event.button !== 0) return;
     const bounds = panel.getBoundingClientRect();
-    drag = { id: event.pointerId, dx: event.clientX - bounds.left, dy: event.clientY - bounds.top };
+    drag = {id: event.pointerId, dx: event.clientX - bounds.left, dy: event.clientY - bounds.top};
     handle.setPointerCapture(event.pointerId);
   };
   handle.onpointermove = (event) => {
@@ -45,35 +28,14 @@ export function movablePanel(panel, handle) {
   };
   handle.onpointerup = handle.onpointercancel = handle.onlostpointercapture = (event) => {
     if (drag?.id !== event.pointerId) return;
-    drag = null; persist();
+    drag = null;
   };
   handle.onkeydown = (event) => {
-    const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+    const direction = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
     if (!direction) return;
     event.preventDefault();
     const bounds = panel.getBoundingClientRect();
-    move(bounds.left + direction[0] * 24, bounds.top + direction[1] * 24); persist();
-  };
-  function resize(width, height, anchor) {
-    position = {left: anchor.left, top: anchor.top};
-    size = {width, height}; place();
-  }
-  grip.onpointerdown = event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    resizing = {bounds: panel.getBoundingClientRect(), x: event.clientX, y: event.clientY};
-    grip.setPointerCapture(event.pointerId);
-  };
-  grip.onpointermove = event => {
-    if (!resizing || !grip.hasPointerCapture(event.pointerId)) return;
-    const {bounds, x, y} = resizing;
-    resize(bounds.width + event.clientX - x, bounds.height + event.clientY - y, bounds);
-  };
-  grip.onlostpointercapture = () => { resizing = null; persist(); };
-  grip.onkeydown = event => {
-    const delta = {ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowDown: [0, 24], ArrowUp: [0, -24]}[event.key];
-    if (!delta) return;
-    event.preventDefault(); const bounds = panel.getBoundingClientRect();
-    resize(bounds.width + delta[0], bounds.height + delta[1], bounds); persist();
+    move(bounds.left + direction[0] * 24, bounds.top + direction[1] * 24);
   };
   new ResizeObserver(place).observe(panel);
   window.addEventListener('resize', place);

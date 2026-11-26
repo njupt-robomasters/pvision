@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from sim.world import ROBOT_NUMBER, camera2gimbal, plate_hit
+from sim.world import ROBOT_NUMBER, camera2gimbal, dot, plate_hit
 
 # 与 tools/trajectory.cpp 相同的重力加速度
 GRAVITY = 9.7833
@@ -107,7 +107,8 @@ class Shots:
         # 云台 pitch 向下为正
         velocity = [speed * math.cos(pitch) * math.cos(yaw), speed * math.cos(pitch) * math.sin(yaw),
                     -speed * math.sin(pitch)]
-        self.bullets.append({'position': list(muzzle), 'velocity': velocity, 'age': 0.0, 'closest': math.inf})
+        self.bullets.append({'position': list(muzzle), 'velocity': velocity, 'age': 0.0,
+                             'closest': math.inf, 'nearest': None})
         self.totals['fired'] += 1
         return 1
 
@@ -117,7 +118,7 @@ class Shots:
         area = math.pi * (settings['bullet_diameter_mm'] / 2000) ** 2
         return settings['air_density_kg_m3'] * settings['drag_coefficient'] * area / (2 * settings['bullet_mass_g'] / 1000)
 
-    def advance(self, dt, plates, settings):
+    def advance(self, dt, plates, settings, now):
         hits, misses, remaining = [], [], []
         k = self.drag_factor(settings)
         steps = max(1, math.ceil(dt / SUBSTEP_S))
@@ -133,13 +134,22 @@ class Shots:
                     velocity[axis] += acceleration[axis] * step
             bullet['age'] += dt
             for plate in plates:
-                bullet['closest'] = min(bullet['closest'], math.dist(position, plate['center']))
+                distance = math.dist(position, plate['center'])
+                if distance < bullet['closest']:
+                    bullet['closest'] = distance
+                    bullet['nearest'] = (plate, list(position))
             hit = plate_hit(start, position, plates)
             if hit is not None:
                 hits.append(hit[0])
-                self.impacts.append([hit[0], round(hit[1], 4), round(hit[2], 4)])
+                self.impacts.append([hit[0], round(hit[1], 4), round(hit[2], 4), round(now, 3), True])
             elif position[2] < 0 or bullet['age'] > BULLET_LIFETIME_S:
                 misses.append(round(bullet['closest'], 4))
+                # 脱靶点取最靠近受击面时的板面坐标，画布上作为红点淡出
+                if bullet['nearest'] is not None:
+                    plate, point = bullet['nearest']
+                    local = [point[axis] - plate['center'][axis] for axis in range(3)]
+                    self.impacts.append([plate['id'], round(dot(local, plate['tangent']), 4),
+                                         round(dot(local, plate['up']), 4), round(now, 3), False])
             else:
                 remaining.append(bullet)
         self.bullets = remaining

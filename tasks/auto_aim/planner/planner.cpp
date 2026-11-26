@@ -168,7 +168,7 @@ Eigen::Matrix<double, 2, 1> Planner::aim(const Target & target, double bullet_sp
   if (bullet_traj.unsolvable) throw std::runtime_error("Unsolvable bullet trajectory!");
 
   return {
-    tools::limit_rad(azim + offsets_.yaw_offset()),
+    tools::limit_rad(azim + offsets_.yaw_offset(min_dist)),
     -bullet_traj.pitch - offsets_.pitch_offset(min_dist)};
 }
 

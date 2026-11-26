@@ -59,8 +59,12 @@ outpost_max_temp_lost_count: 75  # 前哨站的暂失保留帧数，帧
 
 #####-----aimer参数-----#####
 min_spin_speed: 2  # rad/s，|ω| 不超过此值按平动选板
-yaw_offset: 0  # 偏航补偿，deg，左正；仿真的枪管偏差在「仿真设置 → 弹丸与发射」设置
-pitch_offset: 0  # 俯仰补偿，deg，正值抬高；也可写 near/far 两点（distance m, offset deg）
+yaw_offset:  # 偏航补偿两点标定：近点、远点各一个补偿量，deg，左正；按目标水平距离线性插值
+  near: {distance: 2.0, offset: 0.0}
+  far: {distance: 5.0, offset: 0.0}
+pitch_offset:  # 俯仰补偿两点标定：deg，正值抬高枪口；按目标水平距离线性插值
+  near: {distance: 2.0, offset: 0.0}
+  far: {distance: 5.0, offset: 0.0}
 comming_angle: 60  # 小陀螺来板角，deg
 leaving_angle: 20  # 小陀螺离板角，deg
 decision_speed: 10  # rad/s，apparent_speed_threshold 缺省时的高速判定
@@ -72,12 +76,11 @@ low_speed_delay_time: 0.015  # 低速延迟补偿，s
 first_tolerance: 5  # 近距离开火容差，deg
 second_tolerance: 2  # 远距离开火容差，deg
 judge_distance: 3  # 近远距离分界，m
-auto_fire: true  # 是否由自瞄控制开火
 
 #####-----弹速-----#####
-bullet_speed_default: 20  # 上报弹速不在有效区间时使用的备用弹速，m/s
-bullet_speed_min: 15  # 上报弹速有效区间下限，m/s
-bullet_speed_max: 30  # 上报弹速有效区间上限，m/s；2027 规则 17 mm 初速上限 25 m/s
+bullet_speed_default: 23  # 上报弹速不在有效区间时使用的备用弹速，m/s
+bullet_speed_min: 20  # 上报弹速有效区间下限，m/s
+bullet_speed_max: 25  # 上报弹速有效区间上限，m/s；2027 规则 17 mm 初速上限 25 m/s
 
 #####-----工业相机标定参数-----#####
 R_gimbal2imubody: [1, 0, 0, 0, 1, 0, 0, 0, 1]

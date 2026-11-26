@@ -97,7 +97,8 @@ class Simulation:
                    if reference is not None else None)
         shots = {'fired': 0, 'hits': [], 'misses': []}
         if dt is not None:
-            shots['hits'], shots['misses'] = self.shots.advance(dt, plate_frames(self.world.pose, self.settings), self.settings)
+            shots['hits'], shots['misses'] = self.shots.advance(
+                dt, plate_frames(self.world.pose, self.settings), self.settings, self.elapsed)
             if aim['shoot'] and self.fire_approved:
                 muzzle = (0.0, 0.0, lift)
                 shots['fired'] = self.shots.fire(self.elapsed, muzzle, rig['pose_rad'], self.settings)
@@ -107,6 +108,7 @@ class Simulation:
             'rig': rig, 'camera': camera, 'aim': aim, 'shots': shots,
             'state': fields['state'], 'select_mode': fields['select_mode'],
             'team_color': self.settings['team_color'], 'source_hz': self.settings['source_hz'],
+            'bullet_speed': self.settings['bullet_speed_m_s'],
             'detections': detections, 'armor_num': len(detections), 'prediction': fields['prediction'],
             'metrics': {'speed_m_s': speed, 'spin_rad_s': turn, 'detections': len(detections)},
         })

@@ -18,60 +18,71 @@ namespace
 {
 constexpr double DEGREE_TO_RADIAN = 1.0 / 57.3;
 
-struct ConfigPitchOffsetPoint
+struct ConfigOffsetPoint
 {
   double distance;  // 水平距离，单位 m
-  double offset;    // pitch 补偿，单位 rad
+  double offset;    // 补偿，单位 rad
 };
 
-ConfigPitchOffsetPoint read_pitch_offset_point(const YAML::Node & node, const std::string & name)
+ConfigOffsetPoint read_offset_point(const YAML::Node & node, const std::string & key)
 {
   if (!node.IsMap() || !node["distance"].IsDefined() || !node["offset"].IsDefined()) {
-    throw std::invalid_argument("pitch_offset." + name + " must contain distance and offset");
+    throw std::invalid_argument(key + " point must contain distance and offset");
   }
 
   try {
     return {node["distance"].as<double>(), node["offset"].as<double>() * DEGREE_TO_RADIAN};
   } catch (const YAML::Exception &) {
-    throw std::invalid_argument("pitch_offset." + name + " distance and offset must be numbers");
+    throw std::invalid_argument(key + " distance and offset must be numbers");
   }
+}
+
+// yaw_offset / pitch_offset 都支持标量（°，全距离一致）或 near/far 两点（distance m, offset °），
+// 按目标水平距离线性插值，超出范围取端点值
+std::pair<ConfigOffsetPoint, ConfigOffsetPoint> read_two_point_offset(
+  const YAML::Node & yaml, const std::string & key)
+{
+  const auto node = yaml[key];
+  if (node.IsScalar()) {
+    double offset;
+    try {
+      offset = node.as<double>() * DEGREE_TO_RADIAN;
+    } catch (const YAML::Exception &) {
+      throw std::invalid_argument(key + " must be a number or a near/far mapping");
+    }
+    if (!std::isfinite(offset)) throw std::invalid_argument(key + " must be finite");
+    return {{0.0, offset}, {1.0, offset}};
+  }
+  if (!node.IsMap()) throw std::invalid_argument(key + " must be a number or a near/far mapping");
+  const auto near = read_offset_point(node["near"], key);
+  const auto far = read_offset_point(node["far"], key);
+  if (
+    !std::isfinite(near.distance) || near.distance < 0.0 || !std::isfinite(far.distance) ||
+    far.distance <= near.distance || !std::isfinite(near.offset) || !std::isfinite(far.offset)) {
+    throw std::invalid_argument(
+      key + " distances and offsets must be finite, with 0 <= near.distance < far.distance");
+  }
+  return {near, far};
+}
+
+double interpolate_offset(const ConfigOffsetPoint & near, const ConfigOffsetPoint & far, double distance)
+{
+  const double ratio = std::clamp(
+    (distance - near.distance) / (far.distance - near.distance), 0.0, 1.0);
+  return near.offset + ratio * (far.offset - near.offset);
 }
 }  // namespace
 
 Aimer::Aimer(const std::string & config_path)
 {
   auto yaml = YAML::LoadFile(config_path);
-  yaw_offset_ = yaml["yaw_offset"].as<double>() / 57.3;        // degree to rad
-  // pitch_offset 可以是标量（°，与原版行为相同），也可以是 near/far 两点（distance: m, offset: °），按水平距离线性插值，超出范围取端点值
-  const auto pitch_offset = yaml["pitch_offset"];
-  if (pitch_offset.IsScalar()) {
-    double offset;
-    try {
-      offset = pitch_offset.as<double>() * DEGREE_TO_RADIAN;
-    } catch (const YAML::Exception &) {
-      throw std::invalid_argument("pitch_offset must be a number or a near/far mapping");
-    }
-    if (!std::isfinite(offset)) {
-      throw std::invalid_argument("pitch_offset must be finite");
-    }
-    near_pitch_offset_ = {0.0, offset};
-    far_pitch_offset_ = {1.0, offset};
-  } else if (pitch_offset.IsMap()) {
-    const auto near = read_pitch_offset_point(pitch_offset["near"], "near");
-    const auto far = read_pitch_offset_point(pitch_offset["far"], "far");
-    if (
-      !std::isfinite(near.distance) || near.distance < 0.0 || !std::isfinite(far.distance) ||
-      far.distance <= near.distance || !std::isfinite(near.offset) ||
-      !std::isfinite(far.offset)) {
-      throw std::invalid_argument(
-        "pitch_offset distances and offsets must be finite, with 0 <= near.distance < "
-        "far.distance");
-    }
-    near_pitch_offset_ = {near.distance, near.offset};
-    far_pitch_offset_ = {far.distance, far.offset};
-  } else {
-    throw std::invalid_argument("pitch_offset must be a number or a near/far mapping");
-  }
+  // 偏航与俯仰都用两点标定：近点、远点各给一个补偿量，按目标水平距离线性插值
+  const auto yaw_offset = read_two_point_offset(yaml, "yaw_offset");
+  near_yaw_offset_ = {yaw_offset.first.distance, yaw_offset.first.offset};
+  far_yaw_offset_ = {yaw_offset.second.distance, yaw_offset.second.offset};
+  const auto pitch_offset = read_two_point_offset(yaml, "pitch_offset");
+  near_pitch_offset_ = {pitch_offset.first.distance, pitch_offset.first.offset};
+  far_pitch_offset_ = {pitch_offset.second.distance, pitch_offset.second.offset};
   comming_angle_ = yaml["comming_angle"].as<double>() / 57.3;  // degree to rad
   leaving_angle_ = yaml["leaving_angle"].as<double>() / 57.3;  // degree to rad
   min_spin_speed_ = yaml["min_spin_speed"].as<double>();
@@ -181,21 +192,25 @@ io::Command Aimer::aim(
 
   // 计算最终角度
   Eigen::Vector3d final_xyz = debug_aim_point.xyza.head(3);
-  double yaw = std::atan2(final_xyz.y(), final_xyz.x()) + yaw_offset_;
   const double final_distance = std::hypot(final_xyz.x(), final_xyz.y());
+  double yaw = std::atan2(final_xyz.y(), final_xyz.x()) + yaw_offset(final_distance);
   double pitch =
     -(current_traj.pitch + pitch_offset(final_distance));  //世界坐标系下pitch向上为负
   return {true, false, yaw, pitch};
 }
 
+double Aimer::yaw_offset(double distance) const
+{
+  return interpolate_offset(
+    {near_yaw_offset_.distance, near_yaw_offset_.offset},
+    {far_yaw_offset_.distance, far_yaw_offset_.offset}, distance);
+}
+
 double Aimer::pitch_offset(double distance) const
 {
-  const double ratio = std::clamp(
-    (distance - near_pitch_offset_.distance) /
-      (far_pitch_offset_.distance - near_pitch_offset_.distance),
-    0.0, 1.0);
-  return near_pitch_offset_.offset +
-         ratio * (far_pitch_offset_.offset - near_pitch_offset_.offset);
+  return interpolate_offset(
+    {near_pitch_offset_.distance, near_pitch_offset_.offset},
+    {far_pitch_offset_.distance, far_pitch_offset_.offset}, distance);
 }
 
 AimPoint Aimer::choose_aim_point(const Target & target)

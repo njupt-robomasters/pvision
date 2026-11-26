@@ -184,6 +184,7 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 [data-turn] { touch-action: none; user-select: none; }
 #installation { margin: 10px 12px; }
 #mount-plan { max-width: 450px; }
+#mount-inner { padding: 4px 2px 0; }
 @media (max-width: 750px) { #sim-config-dock { grid-row: 1; } }
 #aim-groups details summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 #aim-groups summary small { color: var(--muted); font-weight: 400; font-size: 11px; font-family: Consolas, monospace; }
@@ -327,63 +328,57 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 #shots-canvas { width: 100%; height: 200px; border: 1px solid var(--line); border-radius: 8px; background: #f4f7f5; }
 #shots-card .shots-stats { font: 12px/1.6 Consolas, monospace; color: var(--pine); }
 
-/* 开关式按钮（跟随自瞄 / 批准开火）：与其它按钮同尺寸同对齐 */
-button.toggle { min-height: 34px; padding: 4px 14px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--pine); font: 600 13px/1.2 inherit; }
+/* 开关式按钮（跟随自瞄 / 批准开火）：放在区块标题行右侧 */
+button.toggle { min-height: 28px; padding: 3px 12px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--pine); font: 600 12px/1.2 inherit; white-space: nowrap; }
 button.toggle[aria-pressed=true] { color: #fff; border-color: #13755b; background: #13755b; }
 button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
-.drive-head .toggle { margin-left: auto; }
 
-/* 控制台三栏：目标车辆 / 云台 / 发射机构（纵向排布，各占整行） */
-.console .console-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
-.console .console-grid > section { min-width: 0; padding: 10px 12px; }
-.console .console-grid > section + section { border-top: 1px solid var(--line); }
-.console .console-grid > section .fields { max-width: none; width: 100%; }
-.console-body { overflow-x: hidden; }
-.console .drive-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.console .drive-head h3 { margin: 0; font-size: 13px; white-space: nowrap; }
-.console .drive-head .toggle { margin-left: auto; white-space: nowrap; flex: none; }
-.console #shooter-quick { padding-top: 8px; }
-.console .fields label { min-width: 0; }
-.console .fields input { min-width: 0; width: 100%; }
+/* 默认尺寸放下全部内容；右下角可直接拖动缩放 */
+.console.floating { --console-width: min(680px, calc(100vw - 16px)); width: var(--console-width); max-height: calc(100dvh - 24px); overflow: auto; resize: both; min-width: 360px; min-height: 320px; }
 
-/* 数据源切换：实车 / 仿真 */
-.source-switch { display: inline-flex; border: 2px solid var(--accent); border-radius: 8px; overflow: hidden; background: #f0f8f5; }
-.source-switch button { min-height: 34px; padding: 4px 16px; border: 0; border-radius: 0; background: transparent; color: var(--pine); font: 600 13px/1.2 inherit; }
-.source-switch button[aria-pressed=true] { color: #fff; background: var(--pine); }
-
-/* 仿真控制台：默认尺寸放得下全部内容；右下角可直接拖动缩放，去掉 ⤡ 按钮 */
-.console.floating {
-  width: min(680px, calc(100vw - 16px));
-  max-height: calc(100dvh - 24px);
-  overflow: auto;
-  resize: both;
-  min-width: 360px;
-  min-height: 320px;
-}
-#resize-sim { display: none; }
-/* 两列等宽，子项一律允许收缩，避免长内容把栏宽撑出面板 */
-.console, .console * { box-sizing: border-box; }
+/* 控制台三个区块同构：标题行 + .console-form 内容，字体与间距完全一致 */
 .console .console-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.console .console-grid > section { padding: 8px 12px; min-width: 0; overflow-wrap: anywhere; }
-.console .console-grid > section + section { border-top: 0; border-left: 1px solid var(--line); padding-top: 8px; }
+.console .console-grid > section { padding: 0; min-width: 0; overflow-wrap: anywhere; }
+.console .console-grid > section + section { border-top: 0; border-left: 1px solid var(--line); }
 .console .console-grid > section:nth-child(2n+1) { border-left: 0; }
 .console .console-grid > section:nth-child(n+3) { border-top: 1px solid var(--line); }
-.console .drive-head { display: block; margin-bottom: 6px; }
-.console .drive-head h3 { margin: 0 0 6px; }
-/* 用 id 提权，避免被通用 button 规则压回最小宽度 */
-.console #rig-follow, .console #approve-fire { display: block; width: 100%; min-width: 0; padding: 7px 12px; text-align: center; white-space: normal; }
+.console .drive-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 8px 12px 0; border: 0; background: transparent; }
+.console .drive-head h3 { margin: 0; font: 650 13px/1.3 inherit; color: var(--pine); white-space: nowrap; }
+.console .drive-head .head-control { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.console .drive-head select { min-width: 0; min-height: 26px; padding: 2px 6px; font-size: 12px; }
+.console .drive-head .toggle { margin-left: auto; flex: none; }
+.console .console-form { padding: 8px 12px 10px; }
+.console .mode-picker { display: flex; margin: 0 0 8px; }
+.console .mode-picker button { flex: 1; min-width: 0; }
+.console .fields { max-width: none; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 8px 12px; }
+.console .fields label { min-width: 0; font-size: 12px; }
+.console .fields input { min-width: 0; width: 100%; height: 34px; }
+.console .manual { flex-direction: row; align-items: center; gap: 14px; padding: 0 0 8px; }
+.console .manual p { margin: 4px 0; }
+.console #manual, .console #auto { padding: 0; }
+.console .camera-controls { padding: 0; }
 .console .console-body { padding-bottom: 4px; }
-.console .fields { gap: 6px 12px; }
-.console .manual { padding: 0 0 8px; }
 .console .sim-bar { padding-block: 6px; }
 .console .console-foot { padding-block: 4px; }
+@container (max-width: 440px) {
+  .console .console-grid { grid-template-columns: minmax(0, 1fr); }
+  .console .console-grid > section + section { border-left: 0; border-top: 1px solid var(--line); }
+}
+
+/* 弹道散布：命中/脱靶点按仿真时间淡出 */
+.console .scatter { margin-top: 10px; }
+.console .scatter-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.console .scatter-head > span { font-size: 12px; font-weight: 650; color: var(--pine); white-space: nowrap; }
+.console .scatter-head output { margin-left: auto; font: 11px/1.4 Consolas, monospace; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console .scatter-head button { min-height: 24px; padding: 1px 8px; font-size: 11px; flex: none; }
+#scatter-canvas { display: block; width: 100%; height: 132px; border: 1px solid var(--line); border-radius: 7px; background: #f4f7f5; }
 
 /* 系统页：单列罗列，数字带含义 */
 .sys-page { display: grid; gap: 14px; max-width: 900px; }
 .sys-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 16px 10px; margin: 0; }
 .sys-info > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid #eef3f0; }
 .sys-info > div:last-child { border-bottom: 0; }
-.sys-info dt { color: var(--muted); font-size: 13px; padding-top: 0; }
+.sys-info dt { flex: none; color: var(--muted); font-size: 13px; padding-top: 0; white-space: nowrap; }
 .sys-info dd { margin: 0; font: 600 13px/1.4 Consolas, monospace; color: var(--pine); text-align: right; }
 .sys-info dd[data-state=active] { color: #13755b; }
 .sys-info dd[data-state=inactive], .sys-info dd[data-state=failed] { color: #b93940; }
@@ -394,6 +389,4 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 #open-console { min-height: 34px; padding: 5px 14px; border: 2px solid var(--accent); border-radius: 8px; background: #f0f8f5; color: var(--pine); font: 600 13px/1.2 inherit; }
 #open-console[aria-expanded=true] { color: #fff; background: var(--pine); }
 #approve-fire[aria-pressed=false]:not(:disabled):hover { border-color: #d67b82; background: #fdf2f4; }
-#rig-follow { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
-#rig-follow:checked + span, .drive-head label:has(#rig-follow:checked) { color: var(--pine); font-weight: 650; }
 .sim-actions button { min-width: 76px; }

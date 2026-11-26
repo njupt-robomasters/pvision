@@ -18,12 +18,15 @@ BACKEND_GROUPS = [
         ('comming_angle', '来板角', '°', 'float', 0, 180, '小陀螺时，装甲板偏离「车心—云台」连线不超过此角才可选'),
         ('leaving_angle', '离板角', '°', 'float', 0, 180, '沿转向越过连线此角度后放弃当前板'),
     ]),
-    ('offset', '瞄准补偿', 'aimer.cpp', [
-        ('yaw_offset', '偏航补偿', '°', 'float', -10, 10, '加到指令偏航，左正'),
-        ('pitch_offset_near_m', '近点距离', 'm', 'float', 0, 20, '俯仰补偿按水平距离在近、远两点间线性插值，范围外取端点'),
-        ('pitch_offset_near_deg', '近点俯仰补偿', '°', 'float', -10, 10, '正值抬高枪口；两点相同时保存为标量'),
-        ('pitch_offset_far_m', '远点距离', 'm', 'float', 0, 20, '须大于近点距离'),
-        ('pitch_offset_far_deg', '远点俯仰补偿', '°', 'float', -10, 10, '正值抬高枪口'),
+    ('offset', '瞄准补偿（两点标定）', 'aimer.cpp', [
+        ('yaw_offset_near_m', '偏航近点距离', 'm', 'float', 0, 20, '偏航补偿按目标水平距离在近、远两点间线性插值，范围外取端点'),
+        ('yaw_offset_near_deg', '偏航近点补偿', '°', 'float', -10, 10, '加到指令偏航，左正'),
+        ('yaw_offset_far_m', '偏航远点距离', 'm', 'float', 0, 20, '须大于偏航近点距离'),
+        ('yaw_offset_far_deg', '偏航远点补偿', '°', 'float', -10, 10, '加到指令偏航，左正'),
+        ('pitch_offset_near_m', '俯仰近点距离', 'm', 'float', 0, 20, '俯仰补偿按目标水平距离在近、远两点间线性插值，范围外取端点'),
+        ('pitch_offset_near_deg', '俯仰近点补偿', '°', 'float', -10, 10, '正值抬高枪口'),
+        ('pitch_offset_far_m', '俯仰远点距离', 'm', 'float', 0, 20, '须大于俯仰近点距离'),
+        ('pitch_offset_far_deg', '俯仰远点补偿', '°', 'float', -10, 10, '正值抬高枪口'),
     ]),
     ('delay', '延迟补偿', 'aimer.cpp', [
         ('apparent_speed_threshold', '高速判定', 'rad/s', 'float', 0, 50, '视在角速度 = 车心方位角速度 + |自旋|，超过即用高速延迟'),
@@ -31,7 +34,6 @@ BACKEND_GROUPS = [
         ('low_speed_delay_time', '低速延迟', 's', 'float', 0, 0.5, '视在角速度不超过阈值时的外推时间'),
     ]),
     ('shooter', '开火判定', 'shooter.cpp', [
-        ('auto_fire', '自瞄控制开火', '', 'bool', None, None, '关闭后 Shooter 永不发出开火指令'),
         ('first_tolerance', '近距离容差', '°', 'float', 0, 30, '目标水平距离不超过分界时的容差'),
         ('second_tolerance', '远距离容差', '°', 'float', 0, 30, '目标水平距离超过分界时的容差'),
         ('judge_distance', '远近分界', 'm', 'float', 0, 20, '按 EKF 车心水平距离选择容差'),
@@ -50,17 +52,17 @@ BACKEND_GROUPS = [
 ]
 
 FRONTEND_GROUPS = [
-    ('detector', '识别网络', 'yolo.cpp', [
-        ('model_confidence', '置信度下限', '', 'float', 0.05, 0.99, 'V5 为目标置信度，V8 为最大类别分'),
-        ('use_traditional', '传统灯条修正角点', '', 'bool', None, None, '用二值化灯条二次修正网络角点，仅不裁切 ROI 时生效'),
-        ('threshold', '灯条二值化阈值', '', 'int', 0, 255, '传统修正的灰度阈值'),
-    ]),
-    ('roi', 'ROI 裁切', 'yolo.cpp', [
+    ('roi', '相机 ROI 裁剪', 'yolo.cpp', [
         ('use_roi', '启用 ROI', '', 'bool', None, None, '只在 ROI 内识别'),
         ('roi_x', 'X', 'px', 'int', 0, 4000, ''),
         ('roi_y', 'Y', 'px', 'int', 0, 4000, ''),
         ('roi_width', '宽', 'px', 'int', -1, 4000, '-1 表示到图像右边缘'),
         ('roi_height', '高', 'px', 'int', -1, 4000, '-1 表示到图像下边缘'),
+    ]),
+    ('detector', '识别网络', 'yolo.cpp', [
+        ('use_traditional', '传统灯条修正角点', '', 'bool', None, None, '用二值化灯条二次修正网络角点，仅不裁切 ROI 时生效'),
+        ('model_confidence', '置信度下限', '', 'float', 0.05, 0.99, 'V5 为目标置信度，V8 为最大类别分'),
+        ('threshold', '灯条二值化阈值', '', 'int', 0, 255, '传统修正的灰度阈值'),
     ]),
     ('camera', '相机', 'hikrobot.cpp', [
         ('exposure_ms', '曝光', 'ms', 'float', 0.05, 50, '应用时重开相机，约 1 s 无画面'),
@@ -71,8 +73,6 @@ FRONTEND_GROUPS = [
 SYSTEM_GROUPS = [
     ('model', '识别模型', 'yolo.cpp', [
         ('model_path', '模型文件', '', 'choice', None, None, 'assets/ 下的 OpenVINO 模型，V5/V8 按输出形状自动识别'),
-        ('color_order', '颜色顺序', '', 'choice:blue_red_gray_purple|red_blue_gray_purple', None, None,
-         '模型颜色 id 0~3 对应的颜色；深大 2025/2026 模型为 蓝 红 白 紫'),
         ('device', '推理设备', '', 'choice:AUTO|GPU|CPU', None, None, 'AUTO：有 GPU 用 GPU，否则 CPU'),
     ]),
     ('serial', '下位机串口', 'minipc_io.cpp', [
@@ -80,7 +80,9 @@ SYSTEM_GROUPS = [
     ]),
 ]
 
+YAW_FIELDS = ('yaw_offset_near_m', 'yaw_offset_near_deg', 'yaw_offset_far_m', 'yaw_offset_far_deg')
 PITCH_FIELDS = ('pitch_offset_near_m', 'pitch_offset_near_deg', 'pitch_offset_far_m', 'pitch_offset_far_deg')
+TWO_POINT_FIELDS = YAW_FIELDS + PITCH_FIELDS
 ROI_FIELDS = ('roi_x', 'roi_y', 'roi_width', 'roi_height')
 # Tracker 只在构造时读参数且持有跟踪状态，这几项变化时需要重建跟踪器
 TRACKER_FIELDS = ('min_detect_count', 'max_temp_lost_count', 'outpost_max_temp_lost_count')
@@ -131,8 +133,10 @@ def validate(values, groups, choices=None):
                     raise ValueError(f'{label} 须为整数')
                 value = int(value)
         result[name] = value
-    if 'pitch_offset_near_m' in result and result['pitch_offset_near_m'] >= result['pitch_offset_far_m']:
-        raise ValueError('俯仰补偿近点距离须小于远点距离')
+    for axis, label in (('yaw', '偏航'), ('pitch', '俯仰')):
+        near, far = f'{axis}_offset_near_m', f'{axis}_offset_far_m'
+        if near in result and result[near] >= result[far]:
+            raise ValueError(f'{label}补偿近点距离须小于远点距离')
     if 'bullet_speed_min' in result:
         if not result['bullet_speed_min'] < result['bullet_speed_max']:
             raise ValueError('弹速有效下限须小于上限')
@@ -146,24 +150,29 @@ def from_yaml(config, groups, source):
     names = fields_of(groups)
     result = {}
     for name in names:
-        if name in PITCH_FIELDS or name in ROI_FIELDS:
+        if name in TWO_POINT_FIELDS or name in ROI_FIELDS:
             continue
         if name not in config:
             raise ValueError(f'{source} 缺少 {name}')
         result[name] = config[name]
-    if 'pitch_offset_near_m' in names:
-        pitch = config.get('pitch_offset')
-        if isinstance(pitch, dict):
+    for axis in ('yaw', 'pitch'):
+        if f'{axis}_offset_near_m' not in names:
+            continue
+        offset = config.get(f'{axis}_offset')
+        if isinstance(offset, dict):
             try:
-                result.update(pitch_offset_near_m=pitch['near']['distance'], pitch_offset_near_deg=pitch['near']['offset'],
-                              pitch_offset_far_m=pitch['far']['distance'], pitch_offset_far_deg=pitch['far']['offset'])
+                result.update({f'{axis}_offset_near_m': offset['near']['distance'],
+                               f'{axis}_offset_near_deg': offset['near']['offset'],
+                               f'{axis}_offset_far_m': offset['far']['distance'],
+                               f'{axis}_offset_far_deg': offset['far']['offset']})
             except (KeyError, TypeError):
-                raise ValueError(f'{source} 的 pitch_offset 须含 near/far 的 distance 与 offset') from None
-        elif type(pitch) in (int, float):
+                raise ValueError(f'{source} 的 {axis}_offset 须含 near/far 的 distance 与 offset') from None
+        elif type(offset) in (int, float):
             # 标量与车端行为相同：任意距离补偿一致
-            result.update(pitch_offset_near_m=0, pitch_offset_near_deg=pitch, pitch_offset_far_m=1, pitch_offset_far_deg=pitch)
+            result.update({f'{axis}_offset_near_m': 0, f'{axis}_offset_near_deg': offset,
+                           f'{axis}_offset_far_m': 1, f'{axis}_offset_far_deg': offset})
         else:
-            raise ValueError(f'{source} 缺少 pitch_offset')
+            raise ValueError(f'{source} 缺少 {axis}_offset')
     if 'roi_x' in names:
         roi = config.get('roi')
         if not isinstance(roi, dict):
@@ -174,14 +183,12 @@ def from_yaml(config, groups, source):
 
 def to_yaml(values):
     """展开字段写回车端格式；两点补偿相同时写成标量。"""
-    result = {key: value for key, value in values.items() if key not in PITCH_FIELDS and key not in ROI_FIELDS}
-    if 'pitch_offset_near_deg' in values:
-        if values['pitch_offset_near_deg'] == values['pitch_offset_far_deg']:
-            result['pitch_offset'] = values['pitch_offset_near_deg']
-        else:
-            result['pitch_offset'] = {
-                'near': {'distance': values['pitch_offset_near_m'], 'offset': values['pitch_offset_near_deg']},
-                'far': {'distance': values['pitch_offset_far_m'], 'offset': values['pitch_offset_far_deg']}}
+    result = {key: value for key, value in values.items() if key not in TWO_POINT_FIELDS and key not in ROI_FIELDS}
+    for axis in ('yaw', 'pitch'):
+        if f'{axis}_offset_near_deg' in values:
+            result[f'{axis}_offset'] = {
+                'near': {'distance': values[f'{axis}_offset_near_m'], 'offset': values[f'{axis}_offset_near_deg']},
+                'far': {'distance': values[f'{axis}_offset_far_m'], 'offset': values[f'{axis}_offset_far_deg']}}
     if 'roi_x' in values:
         result['roi'] = {key: values[f'roi_{key}'] for key in ('x', 'y', 'width', 'height')}
     return result
