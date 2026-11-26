@@ -26,6 +26,7 @@ except ImportError as error:  # 缺 cv2 / numpy 时给出可执行的修法，�
         f'网页服务缺少 Python 依赖（{error.name}）：执行 `bash pvision.sh install-deps`，'
         f'或手动安装 `sudo apt-get install -y python3-numpy python3-opencv`') from None
 from configs import Profile, list_configs, load_map, model_choices, read_default, relative, resolve
+import diagnostics
 from live import LiveLink
 from sim.aim import AimBackend
 from sim.session import Simulation, needs_tracker_rebuild
@@ -87,6 +88,16 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def send_download(self, data, name):
+        # 浏览器另存为：文件名带导出时刻，同一天多份也不会互相覆盖
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/x-ndjson; charset=utf-8')
+        self.send_header('Content-Disposition', f'attachment; filename="{name}"')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', len(data))
+        self.end_headers()
+        self.wfile.write(data)
+
     def error(self, status, message):
         self.send_json(status, {'error': message})
 
@@ -139,6 +150,12 @@ class Handler(SimpleHTTPRequestHandler):
                 state['current'] = calibration_current(self.car_profile)
                 state['path'] = relative(self.car_profile.path)
                 return self.send_json(200, state)
+            if path == '/api/diagnostics':
+                return self.send_json(200, {'files': diagnostics.files(), 'prefs': read_prefs()['export']})
+            if path.startswith('/api/diagnostics/'):
+                # 下载：只认 logs/ 下的 diag-*.jsonl，文件名不合法按 404 处理
+                file = diagnostics.resolve(path[len('/api/diagnostics/'):])
+                return self.send_download(file.read_bytes(), file.name)
             if path == '/api/system':
                 return self.send_json(200, sys_describe())
             return super().do_GET()
@@ -184,6 +201,18 @@ class Handler(SimpleHTTPRequestHandler):
                 profile = self._profile_for(payload.get('source', 'real'))
                 profile.write_keys(validate_values(payload['values']))
                 return self.send_json(200, {})
+            if path == '/api/diagnostics/save':
+                payload = self.read_body()
+                if self.live is None:
+                    raise RuntimeError('车端调试链路未启动')
+                prefs = read_prefs()
+                seconds = payload.get('seconds', prefs['export']['seconds'])
+                info = diagnostics.save(self.live, self.car_profile, seconds, prefs)
+                info['removed'] = diagnostics.sweep(prefs)
+                return self.send_json(200, info)
+            if path == '/api/diagnostics/remove':
+                payload = self.read_body()
+                return self.send_json(200, diagnostics.remove(payload['name']))
             if path == '/api/system/action':
                 payload = self.read_body()
                 sys_run(payload.get('action'))

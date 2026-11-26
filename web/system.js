@@ -61,13 +61,14 @@ export function setupSystem(section) {
 
   // ---- 画面与日志 ----
   const PREF_FIELDS = [['fps', 'pref-fps'], ['scale', 'pref-scale'], ['quality', 'pref-quality'],
-                       ['level', 'pref-level'], ['keep_days', 'pref-keep'], ['max_mb', 'pref-max']];
+                       ['level', 'pref-level'], ['keep_days', 'pref-keep'], ['max_mb', 'pref-max'],
+                       ['keep_files', 'pref-keep-files']];
   let prefsFilled = false;
 
   function fillPrefs(prefs) {
     if (!prefs || prefsFilled) return;
     prefsFilled = true;
-    const values = {...prefs.stream, ...prefs.log};
+    const values = {...prefs.stream, ...prefs.log, ...prefs.export};
     for (const [key, id] of PREF_FIELDS) {
       const el = find(id);
       if (!el) continue;
@@ -88,6 +89,8 @@ export function setupSystem(section) {
       const result = await post('system/prefs', {
         stream: {fps: number('pref-fps'), scale: number('pref-scale'), quality: number('pref-quality')},
         log: {level: find('pref-level').value, keep_days: number('pref-keep'), max_mb: number('pref-max')},
+        export: {seconds: Number(document.querySelector('#diag-seconds')?.value ?? 60),
+                 keep_files: number('pref-keep-files')},
       });
       if (statusEl) statusEl.textContent = `已应用${result?.removed ? `，回收 ${result.removed} 份旧日志` : ''}`;
       loadStatus();

@@ -1,0 +1,93 @@
+// 诊断导出：把车端最近一段遥测连同参数写成 logs/diag-*.jsonl，下载给分析；文件在车端可删。
+// 自瞄后端页负责保存，系统设置页负责查看、下载与清理，两边共用同一份列表。
+
+import { request, post } from './workbench.js';
+
+const fmt = info => `${info.name} · ${info.mb} MB`;
+
+export function setupDiagnostics({ seconds, save, status, files, refresh }) {
+  const state = { files: [], prefs: { seconds: 60, keep_files: 10 }, busy: false };
+
+  function render() {
+    const box = files();
+    if (!box) return;
+    box.replaceChildren(...state.files.map(info => {
+      const row = document.createElement('div');
+      row.className = 'diag-file';
+      const name = document.createElement('span');
+      name.textContent = fmt(info);
+      const time = document.createElement('span');
+      time.className = 'muted';
+      time.textContent = info.time;
+      const link = document.createElement('a');
+      link.href = `api/diagnostics/${encodeURIComponent(info.name)}`;
+      link.textContent = '下载';
+      const drop = document.createElement('button');
+      drop.type = 'button';
+      drop.textContent = '删除';
+      drop.onclick = () => remove(info.name);
+      row.append(name, time, link, drop);
+      return row;
+    }));
+    if (!state.files.length) {
+      const empty = document.createElement('p');
+      empty.className = 'field-note';
+      empty.textContent = '还没有导出过诊断数据。在「自瞄后端」页点「保存诊断」。';
+      box.append(empty);
+    }
+  }
+
+  async function load() {
+    try {
+      const data = await request('diagnostics');
+      state.files = data.files ?? [];
+      state.prefs = data.prefs ?? state.prefs;
+      if (seconds()) seconds().value = String(state.prefs.seconds);
+      const button = save();
+      if (button) button.disabled = false;
+      render();
+    } catch {}
+  }
+
+  async function run() {
+    if (state.busy) return;
+    state.busy = true;
+    const output = status();
+    const button = save();
+    if (button) button.disabled = true;
+    if (output) output.textContent = '正在导出…';
+    try {
+      const info = await post('diagnostics/save', {seconds: Number(seconds()?.value ?? state.prefs.seconds)});
+      if (output) {
+        // 存好就能直接下载：链接跟着状态文字走，不用去系统页找
+        output.replaceChildren(`${fmt(info)} · ${info.frames ?? '—'} 帧 · `);
+        const link = document.createElement('a');
+        link.href = `api/diagnostics/${encodeURIComponent(info.name)}`;
+        link.textContent = '下载';
+        output.append(link);
+      }
+      await load();
+    } catch (error) {
+      if (output) output.textContent = `导出失败：${error.message}`;
+    } finally {
+      state.busy = false;
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function remove(name) {
+    try {
+      await post('diagnostics/remove', {name});
+      await load();
+    } catch (error) {
+      const output = status();
+      if (output) output.textContent = `删除失败：${error.message}`;
+    }
+  }
+
+  save()?.addEventListener('click', run);
+  refresh()?.addEventListener('click', load);
+  load();
+
+  return {load, render};
+}

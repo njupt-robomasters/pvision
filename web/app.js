@@ -5,6 +5,7 @@ import { rigChannels } from './rig_chart.js';
 import { movablePanel } from './panel.js';
 import { setupAimProfile } from './aim_profile.js';
 import { setupSystem } from './system.js';
+import { setupDiagnostics } from './diagnostics.js';
 import { setupConfigBar } from './config_bar.js';
 import { setupFrontendProfile } from './frontend_profile.js';
 import { setupCalibration } from './calibration.js';
@@ -101,6 +102,11 @@ const systemPanel = setupSystem(get('system'));
 const frontendProfile = setupFrontendProfile(get('frontend-profile'));
 const calibrationPage = setupCalibration({ready: liveReady});
 const linkPanel = setupLink(get('link'));
+// 诊断导出：自瞄后端页保存，系统设置页下载与清理
+const diagnosticsPanel = setupDiagnostics({
+  seconds: () => get('diag-seconds'), save: () => get('diag-save'), status: () => get('diag-status'),
+  files: () => get('diag-files'), refresh: () => get('diag-refresh'),
+});
 
 // 页头参数文件栏：实车与仿真各用自己目录下的文件，页面内按钮与页头按钮走同一套动作
 const configBar = setupConfigBar({
@@ -177,11 +183,18 @@ const TAB_KEY = 'potential.tab.v1';
 const selectTab = tabs(get('workspace-tabs'), id => {
   get('page-title').textContent = get(id)?.textContent ?? id;
   try { localStorage.setItem(TAB_KEY, id); } catch {}
+  // 地址栏带上页签（用页面的 id，如 #camera-cal）：分享链接、脚本截图都能直接落到具体页面
+  const section = get('workspace-tabs').querySelector(`[aria-controls][aria-selected="true"]`)?.getAttribute('aria-controls');
+  if (section && location.hash.slice(1) !== section) history.replaceState(null, '', `#${section}`);
   selected = null; clearControls(); clearHover(); updatePanels(); layoutConsole(); display();
 });
 // 刷新后回到上次停留的页签；第一次打开落在自瞄前端
 let rememberedTab = 'tab-front';
 try { rememberedTab = localStorage.getItem(TAB_KEY) || rememberedTab; } catch {}
+// URL 里的页签优先于上次停留的页签
+const hashTarget = location.hash.slice(1);
+const hashTab = hashTarget && get('workspace-tabs').querySelector(`[aria-controls="${hashTarget}"]`);
+if (hashTab) rememberedTab = hashTab.id;
 function clearControls() { drive.clear(); cameraStick.clear(); }
 
 const viewKey = 'potential.pvision.view.v2';
@@ -431,7 +444,9 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true, single
   if (!withBoxes) return;
   const scale = liveImage.scale || 1;
   ctx.lineWidth = 2; ctx.font = '13px sans-serif';
-  const armors = single ? [primaryArmor(frame)].filter(Boolean) : (frame?.armors ?? []);
+  // 后端只标参与自瞄的装甲板：未亮的（extinguish）只在前端识别画面里看颜色
+  const armors = single ? [primaryArmor(frame)].filter(Boolean)
+    : (frame?.armors ?? []).filter(armor => armor.color !== 'extinguish');
   for (const armor of armors) {
     const points = armor.points ?? [];
     if (points.length < 4) continue;
@@ -480,7 +495,9 @@ function drawRoiCanvas(canvas, frame, single = false) {
   }
   const ctx = canvas.getContext('2d');
   ctx.drawImage(bitmap, x, y, width, height, 0, 0, canvas.width, canvas.height);
-  const armors = single ? [primaryArmor(frame)].filter(Boolean) : (frame?.armors ?? []);
+  // 后端只标参与自瞄的装甲板：未亮的（extinguish）只在前端识别画面里看颜色
+  const armors = single ? [primaryArmor(frame)].filter(Boolean)
+    : (frame?.armors ?? []).filter(armor => armor.color !== 'extinguish');
   if (!armors.length) return;
   ctx.lineWidth = 2; ctx.font = '13px sans-serif';
   for (const armor of armors) {
@@ -638,6 +655,10 @@ function display() {
       stateBadge.textContent = frame ? label : '无遥测';
       stateBadge.dataset.state = level;
     }
+    // 对方颜色与装甲板编号：一眼确认跟踪的是哪块板
+    const team = {red: '红方', blue: '蓝方'}[frame?.team_color] ?? '—';
+    get('model-color').textContent = frame ? team : '—';
+    get('model-armor').textContent = frame?.aim?.target ? `#${frame.aim.target}` : '—';
     get('center').textContent = model ? `${model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ')} m` : '—';
     get('heading').textContent = model ? `${model[3].toFixed(3)} rad` : '—';
     get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)} m` : '—';
@@ -938,5 +959,7 @@ try {
   get('sim-layout').hidden = true;
   get('sim-unavailable').hidden = false;
   get('sim-unavailable').textContent = `仿真不可用：${error.message}`;
+  // 仿真不可用时同样要落到 rememberedTab：只连车端时标定、系统等页面还得能进
+  if (get(rememberedTab)?.getAttribute('role') === 'tab') selectTab(rememberedTab);
   updatePanels(); configBar.refresh(); layoutConsole(); display(); refresh();
 }

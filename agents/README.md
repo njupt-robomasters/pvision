@@ -13,7 +13,7 @@
 
 ## 已确认的决定
 
-- 两条线并行：比赛线（当前哨兵调参 + 第二台车适配）优先；平台线（Web + 仿真）在 `web-sim` 分支推进
+- 只在 `main` 上开发：本地改 → 部署小电脑验证 → 推 GitHub，`web-sim` 分支已删除
 - 最终形态 all in web：调参、诊断、维护都在 Web 上完成，不再依赖 ROS 和弹窗 GUI
 - 仿真与 Web 同步做（用户有时没有机器人）；仿真和实车共用页面，仿真尽量复用车上代码
 - 实车运行沿用 C++；Python 只做网页服务、只读遥测适配和合成场景编排
@@ -33,11 +33,10 @@
 ```text
 agents/
 ├── README.md            本说明与任务索引
-├── TODO.md              跨对话的已确认决定、待确认问题与待验证项
+├── TODO.md              待办（按 P0/P1/P2 排）
 ├── DONE.md              已完成并实测的条目
-├── reference/           外部原文与长期参考：协议、部署说明、路线图、上游对照
+├── reference/           已确认的事实、外部原文与长期参考：协议、部署说明、上游对照
 ├── 2027规则/            赛规原文
-├── 00-onboarding_docs/  接手梳理（任务目录）
 ├── 01-web_sim_platform/ Web 调试 + 仿真平台（任务目录）
 ├── 02-full_pipeline/    自瞄全链路（任务目录）
 └── tmp/                 临时输出，按 tmp/<任务名>/ 存放；不入库，随时可能被清空
@@ -53,12 +52,11 @@ agents/
 
 - 自瞄链路、关键代码位置、坐标与时间约定：`02-full_pipeline/pipeline.md`
 - 小陀螺转速估计波动分析（老版本对照、帧率与延迟的定量结论）：`02-full_pipeline/spin_tracking.md`
-- 平台与环境（Windows / WSL / Docker 的取舍和移植点）：`01-web_sim_platform/platform.md`
+- 已确认的事实（硬件、部署、自瞄行为、标定、参数约定）与上车清单：`reference/confirmed.md`
 - 与同济原版的行为差异登记（观测器、解算、识别器、瞄准开火、通信、Web）：`reference/upstream_diff.md`；改上游行为时必须同步这里
 - 人看的文档：根目录 `README.md`、`CHANGELOG.md`；`agents/reference/protocol.md`、`agents/reference/roadmap.md`、`agents/reference/deployment_notes.md`、`agents/reference/ai_changes.md`
 - 上游原版：<https://github.com/TongjiSuperPower/sp_vision_25>（对比基线 `bd9f5e7`）
 
 ## 任务索引
 
-- `00-onboarding_docs/`：接手梳理；README 重写与命令核对、CHANGELOG 核对、与上游 sp_vision_25 的逐文件对比
 - `01-web_sim_platform/`：Web 调试 + 仿真平台的需求、现状调研和规划；正式规划在 `agents/reference/roadmap.md`

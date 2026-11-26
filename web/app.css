@@ -391,7 +391,7 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .cal-page > .cal-result-card { align-self: stretch; }
 .cal-result-card .cal-actions { margin-top: auto; }
 .cal-page .field-note { padding: 0 16px; margin: 0 0 10px; }
-.cal-capture-body { display: grid; grid-template-columns: minmax(220px, 290px) minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; padding: 2px 16px 16px; align-items: start; }
+.cal-capture-body { display: grid; grid-template-columns: minmax(200px, 250px) repeat(2, minmax(0, 1fr)); gap: 16px; padding: 2px 16px 16px; align-items: start; }
 .cal-capture-controls { display: grid; gap: 10px; min-width: 0; align-content: start; }
 .cal-pattern { margin: 0; }
 .cal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 12px; }
@@ -415,10 +415,10 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .cal-count { display: block; color: var(--muted); font-size: 12px; }
 .cal-live { display: grid; gap: 12px; align-content: start; }
 .cal-live figure { position: relative; margin: 0; display: grid; gap: 6px; }
-.cal-live canvas { display: block; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; border-radius: 8px; background: #101418; }
-.cal-live figure > .empty-state { position: absolute; left: 0; right: 0; top: 0; max-width: 560px; aspect-ratio: 16 / 9; align-items: center; text-align: center; border-radius: 8px; }
-.cal-live figcaption { font-size: 12.5px; color: var(--muted); }
-.cal-preview { display: block; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: #101418; }
+.cal-live canvas { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #101418; }
+.cal-live figure > .empty-state { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 16 / 9; align-items: center; text-align: center; border-radius: 8px; }
+.cal-live figcaption, .cal-review figcaption { font-size: 12.5px; line-height: 1.45; color: var(--muted); min-height: 2.9em; }
+.cal-preview { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: #101418; }
 .cal-result { display: grid; gap: 0; padding: 0 16px 10px; margin: 0; }
 .cal-result > div { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid #edf1ee; }
 .cal-result > div:last-child { border-bottom: 0; }
@@ -579,9 +579,21 @@ h3 { font-size: 14.5px; }
 .view-dialog img { display: block; width: 100%; height: auto; }
 
 /* 棋盘格抓拍：实时预览角点覆盖层、回看栏 */
-.cal-overlay { position: absolute; left: 0; top: 0; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; pointer-events: none; border-radius: 8px; }
+.cal-overlay { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 16 / 9; pointer-events: none; border-radius: 8px; }
 .cal-board-toggle { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
 .cal-review figure { position: relative; margin: 0; display: grid; gap: 6px; }
-.cal-review .empty-state { aspect-ratio: 16 / 9; max-width: 560px; align-items: center; text-align: center; border-radius: 8px; border: 1px dashed var(--line); }
+.cal-review .empty-state { aspect-ratio: 16 / 9; align-items: center; text-align: center; border-radius: 8px; border: 1px dashed var(--line); }
 .cal-view-item { cursor: pointer; }
 .cal-view-item.selected { outline: 2px solid #1e9d80; outline-offset: 1px; }
+
+/* 诊断导出：时间轴右侧的保存控件，系统页的文件列表 */
+.timeline-row .diag-tools { display: flex; align-items: center; gap: 8px; color: #324e43; font-weight: 650; white-space: nowrap; }
+.timeline-row .diag-tools label { display: flex; align-items: center; gap: 6px; }
+#diag-status { display: block; min-height: 0; color: var(--muted); font-size: 12px; }
+#diag-status:empty { display: none; }
+#diag-status a, .diag-file a { color: var(--accent); font-weight: 650; }
+.diag-files { display: grid; gap: 6px; }
+.diag-file { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; background: #fbfdfc; }
+.diag-file span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.diag-file .muted { color: var(--muted); }
+@media (max-width: 720px) { .timeline-row { flex-wrap: wrap; } .diag-file { grid-template-columns: minmax(0, 1fr) auto; } }

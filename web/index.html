@@ -33,7 +33,7 @@
           <div id="camera-empty" class="placeholder empty-state" hidden><b>等待画面</b></div></div>
       </section>
       <aside class="rail"><section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
-          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>中心 XYZ</dt><dd id="center">—</dd></div><div><dt>朝向</dt><dd id="heading">—</dd></div><div><dt>双半径</dt><dd id="radius">—</dd></div></dl>
+          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>目标颜色</dt><dd id="model-color">—</dd></div><div><dt>装甲板编号</dt><dd id="model-armor">—</dd></div><div><dt>中心 XYZ</dt><dd id="center">—</dd></div><div><dt>朝向</dt><dd id="heading">—</dd></div><div><dt>双半径</dt><dd id="radius">—</dd></div></dl>
         </section></aside>
     </div>
     <div class="analysis-layout">
@@ -45,7 +45,10 @@
       </aside>
       <div class="curve-stack" id="curves">
       <section id="transport" class="card"><div class="time-info"><h2><label for="timeline">回放时间轴</label></h2><output id="time">—</output><label>回看窗口 <select id="view-window"><option value="10">10 s</option><option value="30" selected>30 s</option><option value="60">60 s</option></select></label></div>
-        <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled><button id="return-live" disabled>回到实时</button></div>
+        <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled><button id="return-live" disabled>回到实时</button>
+          <span class="diag-tools"><label>保存最近<select id="diag-seconds"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">120 s</option><option value="300">300 s</option></select></label><button id="diag-save" type="button" disabled>保存诊断</button></span>
+        </div>
+        <output id="diag-status" role="status"></output>
       </section>
       <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动预测</h2><div class="axis-scales"><label>左轴 · 位置 <select data-scale="m" aria-label="位置轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label><label>右轴 · 转速 <select data-scale="rad/s" aria-label="转速轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label></div></div><div id="metric" class="picker" role="group" aria-label="预测通道"></div>
         <div class="plot"><canvas id="chart" aria-label="运动预测历史曲线"></canvas><div id="chart-empty" class="empty-state"><b>等待数据</b></div></div>
@@ -166,7 +169,7 @@
             </dl>
           </div>
           <div class="cal-matrix">
-            <div class="cal-matrix-head"><span>内参矩阵 K</span><span id="cal-intrinsics-source" class="cal-source">—</span></div>
+            <div class="cal-matrix-head"><span>内参矩阵 K</span></div>
             <div class="cal-grid cal-grid-3" data-matrix="camera_matrix"></div>
             <div class="cal-matrix-head"><span>畸变系数 k1 k2 p1 p2 k3</span></div>
             <div class="cal-grid cal-grid-5" data-matrix="distort_coeffs"></div>
@@ -188,7 +191,7 @@
             </dl>
           </div>
           <div class="cal-matrix">
-            <div class="cal-matrix-head"><span>旋转 R_camera2gimbal</span><span id="cal-handeye-source" class="cal-source">—</span></div>
+            <div class="cal-matrix-head"><span>旋转 R_camera2gimbal</span></div>
             <div class="cal-grid cal-grid-3" data-matrix="R_camera2gimbal"></div>
             <div class="cal-matrix-head"><span>平移 t_camera2gimbal (m)</span></div>
             <div class="cal-grid cal-grid-3" data-matrix="t_camera2gimbal"></div>
@@ -346,10 +349,16 @@
             <label>日志级别<select id="pref-level"><option value="debug">调试 debug</option><option value="info">常规 info</option><option value="warn">警告 warn</option><option value="error">仅错误 error</option></select></label>
             <label>日志保留天数<select id="pref-keep"><option value="1">1 天</option><option value="3">3 天</option><option value="7">7 天</option><option value="30">30 天</option><option value="0">不按天数删</option></select></label>
             <label>日志总量上限<select id="pref-max"><option value="50">50 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="1000">1 GB</option><option value="0">不按体积删</option></select></label>
+            <label>诊断文件保留份数<select id="pref-keep-files"><option value="3">3 份</option><option value="10">10 份</option><option value="20">20 份</option><option value="50">50 份</option><option value="0">不删</option></select></label>
           </form>
           <div class="sys-buttons"><button id="sys-prefs-apply" class="primary">应用</button></div>
           <output id="sys-prefs-status" role="status"></output>
           <p class="field-note">推流帧率、缩放与画质应用后立刻按新参数出图；日志级别同时下发给车端。回收规则在每次应用和每次启动时执行。</p>
+        </section>
+        <section class="card sys-prefs-card">
+          <div class="title"><h2>诊断文件</h2><button id="diag-refresh" type="button">刷新列表</button></div>
+          <div id="diag-files" class="diag-files" aria-live="polite"></div>
+          <p class="field-note">「保存诊断」把车端最近一段遥测与当前参数写成 JSONL 存在 <code>logs/</code>，下载后可直接交给 AI 分析。超过保留份数从最旧的删起。</p>
         </section>
       </div>
     </section>

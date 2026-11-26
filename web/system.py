@@ -20,6 +20,7 @@ SERVICES = {'vision': 'aim'}
 # 系统设置：画面推流与日志。数值范围见 validate_prefs，越界直接拒绝并给出可用区间
 STREAM_DEFAULTS = {'fps': 30, 'scale': 0.5, 'quality': 70}
 LOG_DEFAULTS = {'level': 'info', 'keep_days': 7, 'max_mb': 200}
+EXPORT_DEFAULTS = {'seconds': 60, 'keep_files': 10}
 LOG_LEVELS = ('trace', 'debug', 'info', 'warn', 'error')
 PREF_TEMPLATE = """\
 # 系统设置（网页「系统设置」页读写）。点「应用」后画面参数立即生效，日志级别立即下发车端。
@@ -38,6 +39,11 @@ log:
   keep_days: {keep_days}
   # logs/ 总体积上限 MB，超出后从最旧的日志删起
   max_mb: {max_mb}
+export:
+  # 「保存诊断」默认导出的最近秒数，页面上的选择会覆盖它
+  seconds: {seconds}
+  # logs/diag-*.jsonl 保留份数，超出后从最旧的删起；0 表示不删
+  keep_files: {keep_files}
 """
 ACTIONS = {
     'restart': ['systemctl', 'restart', 'aim'],
@@ -106,12 +112,12 @@ def service_uptime(name):
 
 def read_prefs():
     """系统设置：读 configs/system.yaml，缺项与非法值回落到默认值。"""
-    prefs = {'stream': dict(STREAM_DEFAULTS), 'log': dict(LOG_DEFAULTS)}
+    prefs = {'stream': dict(STREAM_DEFAULTS), 'log': dict(LOG_DEFAULTS), 'export': dict(EXPORT_DEFAULTS)}
     try:
         loaded = yaml.safe_load(PREF_FILE.read_text(encoding='utf-8')) or {}
     except (OSError, yaml.YAMLError):
         loaded = {}
-    for group in ('stream', 'log'):
+    for group in ('stream', 'log', 'export'):
         section = loaded.get(group)
         if not isinstance(section, dict):
             continue
@@ -136,6 +142,9 @@ def validate_prefs(payload):
     keep_days = _number(log, 'keep_days', prefs['log']['keep_days'])
     max_mb = _number(log, 'max_mb', prefs['log']['max_mb'])
     level = log.get('level', prefs['log']['level'])
+    export = payload.get('export') or {}
+    seconds = _number(export, 'seconds', prefs['export']['seconds'])
+    keep_files = _number(export, 'keep_files', prefs['export']['keep_files'])
     if not 1 <= fps <= 60:
         raise ValueError('推流帧率须在 1~60 fps')
     if not 0.1 <= scale <= 1:
@@ -148,8 +157,13 @@ def validate_prefs(payload):
         raise ValueError('日志保留天数须在 0~365，0 表示不按天数删除')
     if not 0 <= max_mb <= 20000:
         raise ValueError('日志总量上限须在 0~20000 MB，0 表示不按体积删除')
+    if not 5 <= seconds <= 600:
+        raise ValueError('诊断导出秒数须在 5~600')
+    if not 0 <= keep_files <= 200:
+        raise ValueError('诊断文件保留份数须在 0~200，0 表示不删除')
     return {'stream': {'fps': fps, 'scale': round(scale, 2), 'quality': int(quality)},
-            'log': {'level': level, 'keep_days': int(keep_days), 'max_mb': int(max_mb)}}
+            'log': {'level': level, 'keep_days': int(keep_days), 'max_mb': int(max_mb)},
+            'export': {'seconds': int(seconds), 'keep_files': int(keep_files)}}
 
 
 def _number(section, key, default):
@@ -160,7 +174,7 @@ def _number(section, key, default):
 
 
 def write_prefs(prefs):
-    text = PREF_TEMPLATE.format(**prefs['stream'], **prefs['log'])
+    text = PREF_TEMPLATE.format(**prefs['stream'], **prefs['log'], **prefs['export'])
     PREF_FILE.parent.mkdir(parents=True, exist_ok=True)
     PREF_FILE.write_text(text, encoding='utf-8')
 

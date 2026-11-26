@@ -14,11 +14,10 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     # C++ 目标（pvision、pvision_sim、libcamera_rig.so）统一由 CMake 构建，这里只搬前端资源
 
-    names = ('index.html', 'workbench.js', 'app.css', 'app.js', 'stream.js',
-             'scene.js', 'chart.js', 'drive.js', 'rig_chart.js', 'settings.js', 'panel.js',
-             'aim_profile.js', 'fire_chart.js', 'calibration.js', 'system.js', 'config_bar.js',
-             'frontend_profile.js', 'gimbal_test.js', 'delay_test.js', 'link.js',
-             'logo.png', 'favicon.png', 'brand.png')
+    # 页面与全部前端模块：按目录自动收集，新增模块不用再登记（漏登记会让整页 import 失败）
+    names = tuple(sorted(
+        [p.name for p in SOURCE.glob('*.js')] + [p.name for p in SOURCE.glob('*.css')]
+        + [p.name for p in SOURCE.glob('*.png')] + ['index.html']))
     for name in names:
         copyfile(SOURCE / name, OUTPUT / name)
     # 删掉改名前的残留：旧文件留在构建目录会让页面加载到两份同名模块
