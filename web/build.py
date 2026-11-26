@@ -1,4 +1,3 @@
-import shlex
 import subprocess
 from pathlib import Path
 from shutil import copyfile
@@ -11,19 +10,7 @@ ROOT = SOURCE.parent
 
 def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    pc = subprocess.check_output(['pkg-config', '--cflags', 'eigen3', 'opencv4', 'nlohmann_json'], text=True)
-    compiler = ['g++', '-std=c++17', '-O2', '-Wall', '-Wextra', *shlex.split(pc), '-I', ROOT]
-    tools = ROOT / 'tools'
-    aim = ROOT / 'tasks' / 'auto_aim'
-    tinympc = aim / 'planner' / 'tinympc'
-    libraries = subprocess.check_output(
-        ['pkg-config', '--libs', 'opencv4', 'yaml-cpp', 'spdlog', 'fmt', 'nlohmann_json'], text=True)
-
-    subprocess.run([*compiler, '-shared', '-fPIC', SOURCE / 'sim/rig_step.cpp',
-                    '-o', OUTPUT.parent / 'libcamera_rig.so'], check=True)
-    subprocess.run([*compiler, SOURCE / 'sim/camera_rig.cpp', tools / 'math_tools.cpp',
-                    '-o', OUTPUT.parent / 'camera_rig'], check=True)
-    # 仿真推理进程由 CMake 构建（build/pvision_sim），与实车 pvision 链接同一套算法
+    # C++ 目标（pvision、pvision_sim、libcamera_rig.so）统一由 CMake 构建，这里只搬前端资源
 
     for name in ('index.html', 'workbench.js', 'pvision.css', 'pvision.js',
                  'pvision_scene.js', 'pvision_chart.js', 'pvision_drive.js',

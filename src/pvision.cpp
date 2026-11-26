@@ -21,7 +21,7 @@ using namespace std::chrono;
 using nlohmann::json;
 
 // 哨兵自瞄：视觉 <-> 下位机走 CherryUSB CDC（协议见 docs/protocol.md）。
-// 网页调试台通过 tools::DebugLink（127.0.0.1:debug_port）读取遥测、画面并下发调参命令；
+// 网页调试台通过 tools::DebugLink（Unix 域套接字 debug_socket）读取遥测、画面并下发调参命令；
 // 没有调试台连接时只跑自瞄，不编码图像、不组织遥测。
 
 const std::string keys =
@@ -117,7 +117,7 @@ int main(int argc, char * argv[])
   auto camera = std::make_unique<io::Camera>(config_path);
   auto yolo = std::make_unique<auto_aim::YOLO>(config_path);
   auto_aim::Backend backend(config_path);
-  tools::DebugLink link(yaml["debug_port"].as<int>());
+  tools::DebugLink link(yaml["debug_socket"].as<std::string>());
 
   // 网页调试台的会话状态，断开连接后恢复默认
   std::optional<auto_aim::Color> web_enemy;

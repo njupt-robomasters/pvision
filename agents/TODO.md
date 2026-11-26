@@ -36,7 +36,6 @@
 
 ## 技术债
 
-- **DebugLink 去端口**：TCP 9871 改 Unix 域套接字（`/tmp/pvision.sock`），浏览器只面对 8766；顺带解决空闲断连每秒成对打印 connected / disconnected 的噪音
 - **Web 单端口**：REST 轮询改 WebSocket，一条连接承担遥测订阅与参数下发
 - **IMU 到画面延迟**：既是可应用参数，也要能自动测量。`src/pvision.cpp` 已用 `cv::phaseCorrelate` 算 `flow_rad`，可与 IMU 角速度做互相关求延迟；另提供人工填入入口
 - 云台响应测试已出曲线、自动结果与合格线；实车辨识虚拟云台参数待上车

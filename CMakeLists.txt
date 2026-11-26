@@ -59,6 +59,12 @@ add_executable(pvision_sim web/sim/aim_backend.cpp)
 target_include_directories(pvision_sim PRIVATE ${PROJECT_SOURCE_DIR}/tasks/auto_aim/planner)
 target_link_libraries(pvision_sim ${VISION_CORE} ${SP_DEPS})
 
+################## 仿真虚拟云台 ##################
+# 两轴二阶响应只有一份实现（web/sim/camera_axis.hpp），网页编译成动态库给 Python 仿真循环用
+# （web/sim/rig.py 按 build/libcamera_rig.so 路径加载）。
+add_library(camera_rig SHARED web/sim/rig_step.cpp)
+set_target_properties(camera_rig PROPERTIES OUTPUT_NAME camera_rig LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+
 ################## 能量机关（保留，不进主程序；需要 Ceres）##################
 option(BUILD_AUTO_BUFF "编译能量机关库与 auto_buff_test" OFF)
 if(BUILD_AUTO_BUFF)
@@ -119,6 +125,10 @@ if(BUILD_TESTING)
 
   add_executable(command_safety_test tests/command_safety_test.cpp)
   add_test(NAME command_safety_test COMMAND command_safety_test)
+
+  add_executable(debug_link_test tests/debug_link_test.cpp)
+  target_link_libraries(debug_link_test tools ${SP_DEPS})
+  add_test(NAME debug_link_test COMMAND debug_link_test)
 
   add_executable(handeye_transform_test tests/handeye_transform_test.cpp)
   target_link_libraries(handeye_transform_test PRIVATE ${OpenCV_LIBS} Eigen3::Eigen)

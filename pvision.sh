@@ -33,6 +33,15 @@ get_default_config() {
     echo "${value:-configs/real.yaml}"
 }
 
+get_debug_socket() {
+    local cfg="$1"
+    local path=""
+    if [[ -f "$cfg" ]]; then
+        path=$(sed -n 's/^debug_socket:[[:space:]]*//p' "$cfg" | head -1 | tr -d "\"' ")
+    fi
+    echo "${path:-/tmp/pvision.sock}"
+}
+
 cmd_install_deps() {
     echo "[install-deps] 安装系统依赖..."
     sudo apt-get update -qq
@@ -96,17 +105,14 @@ cmd_run() {
     # 清理残留进程，避免 DebugLink/Web 端口冲突
     pkill -x pvision 2>/dev/null || true
     pkill -f "web/serve.py" 2>/dev/null || true
-    # 等端口真正释放（pvision 有多个线程 join，需要时间）
+    # 等进程真正退出（pvision 有多个线程 join，需要时间），再清掉可能残留的套接字文件
     local wait_secs=0
-    while ss -tlnp 2>/dev/null | grep -q ':9871 ' && [[ $wait_secs -lt 8 ]]; do
+    while pgrep -x pvision >/dev/null 2>&1 && [[ $wait_secs -lt 8 ]]; do
         sleep 0.5
         (( wait_secs++ )) || true
     done
-    if ss -tlnp 2>/dev/null | grep -q ':9871 '; then
-        # 强制杀死仍占用端口的进程
-        fuser -k 9871/tcp 2>/dev/null || true
-        sleep 0.3
-    fi
+    pkill -9 -x pvision 2>/dev/null || true
+    rm -f "$(get_debug_socket "$cfg")"
 
     local ts; ts="$(date '+%Y-%m-%d %H:%M:%S')"
     # 本机全部局域网 IPv4：小电脑可能同时有有线与无线，逐个打印便于选对地址

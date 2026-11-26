@@ -1,4 +1,4 @@
-"""实车数据源：作为客户端连接车端 sentry_minipc 的 DebugLink（127.0.0.1:debug_port）。
+"""实车数据源：作为客户端连接车端 pvision 的 DebugLink（Unix 域套接字 debug_socket）。
 
 按需连接：浏览器最近 IDLE_S 秒内轮询过实车数据才保持连接；没人看时断开，车端随即停止编码图像和组织遥测。
 重连后自动重发网页会话状态（已应用的参数、颜色覆盖、画面订阅），车端重启后参数仍按网页最后一次应用的值运行。
@@ -19,8 +19,8 @@ STALE_S = 1.0
 
 
 class LiveLink:
-    def __init__(self, port, host='127.0.0.1'):
-        self.address = (host, port)
+    def __init__(self, path):
+        self.path = path
         self.lock = threading.Condition()
         self.socket = None
         self.wanted_until = 0.0
@@ -101,7 +101,7 @@ class LiveLink:
         with self.lock:
             if self.socket is None:
                 if wait:
-                    raise RuntimeError('车端未连接：确认 sentry_minipc 正在运行')
+                    raise RuntimeError('车端未连接：确认 pvision 正在运行')
                 return None
             ident = self.next_id
             self.next_id += 1
@@ -157,10 +157,12 @@ class LiveLink:
                 while time.monotonic() > self.wanted_until:
                     self.lock.wait()
             try:
-                connection = socket.create_connection(self.address, timeout=1.0)
+                connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                connection.settimeout(1.0)
+                connection.connect(self.path)
             except OSError as error:
                 with self.lock:
-                    self.error = f'无法连接车端 {self.address[0]}:{self.address[1]}（{error.strerror or error}）'
+                    self.error = f'无法连接车端 {self.path}（{error.strerror or error}）'
                 time.sleep(1.0)
                 continue
             connection.settimeout(0.5)

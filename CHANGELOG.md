@@ -20,9 +20,12 @@
 - 虚拟云台响应模型：纯延迟 + 两轴最大角加速度 + 二阶响应，默认延迟 0、最大角加速度 125 rad/s²。
 - `/api/live/image` 返回 `X-Frame-Time` 与 `X-Frame-Scale`，画面与遥测按时间戳对齐。
 - 回看历史由网页端记录：打开网页、切换数据源、点「回到实时」都从当前时刻开始记录，不再整段拉取服务端历史。
+- `debug_link_test`：DebugLink 的 Unix 套接字自检（命令上行、遥测下行、路径占用与残留清理），不需要车端硬件。
 
 ### Changed
 
+- `tools::DebugLink` 改为 Unix 域套接字（配置项 `debug_port` → `debug_socket`，默认 `/tmp/pvision.sock`），车端不再监听 9871 端口；`web/serve.py` 的 `--car-port` 相应改为 `--car-socket`。
+- 仿真辅助目标 `libcamera_rig.so` 改由 CMake 产出，`web/build.py` 只搬前端资源，不再直接调用 g++。
 - 仿真推理进程改由 CMake 产出 `pvision_sim`，与实车 `pvision` 链接同一份 `tasks/auto_aim` 与 `tools`。
 - 偏航与俯仰补偿统一为两点标定：各给近点、远点距离与补偿量，按目标水平距离线性插值。
 - 弹速只保留有效区间 20 ~ 25 m/s，上报值超限按端点钳位，取消备用弹速。
@@ -35,6 +38,7 @@
 
 ### Fixed
 
+- DebugLink 的客户端连接与断开改记 debug 级，只进日志文件；网页按需连接时空闲断连不再在控制台成对刷屏。
 - 队列阻塞取帧导致无相机时 Ctrl+C 无法退出，改用限时取帧并在信号处理后正常析构。
 - 参数接口尾部斜杠返回 500、仿真字段描述契约不一致导致页面完全不渲染。
 - 仿真页 3D 场地预览首帧空白，需滚轮后才绘制。

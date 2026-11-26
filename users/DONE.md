@@ -83,3 +83,10 @@
 - 阶跃模式隐藏频率字段，可清空曲线
 - 扫频模式：一个十倍频程对数扫频，按五个频点给幅值比与相位差
 - 测试按数据源分流：实车走 `live/cmd`，仿真走 `sim/session`，两边都能驱动
+
+## 架构（2026-11-26）
+
+- `tools::DebugLink` 改 Unix 域套接字 `/tmp/pvision.sock`，车端不再监听 9871 端口；配置项 `debug_port` 改为 `debug_socket`，网页端 `--car-port` 改为 `--car-socket`
+- 新增 `debug_link_test`：命令上行、遥测下行、路径占用与残留文件清理，不需要车端硬件
+- 空闲断连的连接与断开日志降到 debug，只进日志文件，控制台不再成对刷屏
+- `libcamera_rig.so` 改由 CMake 产出，`web/build.py` 只搬前端资源

@@ -11,13 +11,14 @@
 
 namespace tools
 {
-// 车端与网页调试台（web/serve.py）之间的本机 TCP 链路，只监听 127.0.0.1，同时只接一个客户端。
+// 车端与网页调试台（web/serve.py）之间的本机链路：Unix 域套接字，不开网络端口，同时只接一个客户端。
+// 套接字文件由本类创建并在析构时删除；路径已被在跑的实例占用时构造失败。
 // 消息为一行 JSON；二进制附件（JPEG/PNG）紧跟在声明了 "bytes" 字段的 JSON 行之后。
 // 发送走独立线程和有界队列，主循环永不阻塞；没有客户端时 connected() 为 false，调用方应跳过编码。
 class DebugLink
 {
 public:
-  explicit DebugLink(int port);
+  explicit DebugLink(const std::string & path);
   ~DebugLink();
 
   bool connected() const { return client_ >= 0; }
@@ -37,6 +38,7 @@ private:
     bool droppable;
   };
 
+  std::string path_;
   int server_ = -1;
   std::atomic<int> client_{-1};
   std::atomic<bool> quit_{false};

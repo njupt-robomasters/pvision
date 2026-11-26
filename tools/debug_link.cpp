@@ -1,13 +1,14 @@
 #include "debug_link.hpp"
 
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <chrono>
+#include <cstring>
 #include <stdexcept>
 #include <thread>
 
@@ -31,35 +32,56 @@ bool write_all(int fd, const void * data, std::size_t size)
   }
   return true;
 }
+
+sockaddr_un address_of(const std::string & path)
+{
+  sockaddr_un address{};
+  address.sun_family = AF_UNIX;
+  std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
+  return address;
+}
+
+// 套接字文件还在但没人应答时是上次异常退出的残留，可以删掉重用
+bool in_use(const std::string & path)
+{
+  const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+  if (fd < 0) return true;
+  const auto address = address_of(path);
+  const bool alive =
+    ::connect(fd, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == 0;
+  ::close(fd);
+  return alive;
+}
 }  // namespace
 
-DebugLink::DebugLink(int port)
+DebugLink::DebugLink(const std::string & path) : path_(path)
 {
-  if (port < 1 || port > 65535) throw std::invalid_argument("debug_port must be 1..65535");
-  server_ = ::socket(AF_INET, SOCK_STREAM, 0);
-  int reuse = 1;
-  ::setsockopt(server_, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
-  sockaddr_in address{};
-  address.sin_family = AF_INET;
-  address.sin_port = htons(static_cast<uint16_t>(port));
-  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  // 旧进程退出需要时间释放端口，最多重试 10 次（每次 500ms）
-  constexpr int MAX_RETRIES = 10;
-  bool bound = false;
-  for (int i = 0; i < MAX_RETRIES; ++i) {
-    if (::bind(server_, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0) {
-      bound = true;
-      break;
-    }
-    if (i == 0)
-      tools::logger()->warn("[DebugLink] 端口 {} 被占用，等待释放...", port);
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
-  }
-  if (!bound || ::listen(server_, 1) != 0) {
+  if (path.empty()) throw std::invalid_argument("debug_socket path is empty");
+  if (path.size() >= sizeof(sockaddr_un::sun_path))
+    throw std::invalid_argument("debug_socket path too long (max 107 bytes)");
+  const auto address = address_of(path);
+  for (int attempt = 0; attempt < 2; ++attempt) {
+    server_ = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (server_ < 0) throw std::runtime_error("DebugLink: cannot create socket");
+    if (::bind(server_, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == 0) break;
+    const int error = errno;
     ::close(server_);
-    throw std::runtime_error("DebugLink: cannot listen on 127.0.0.1:" + std::to_string(port));
+    server_ = -1;
+    // 只有确认残留才删除；有实例在跑时直接报错，避免把别人的链路截断
+    if (error != EADDRINUSE || in_use(path))
+      throw std::runtime_error(
+        "DebugLink: cannot bind " + path + " (" + std::strerror(error) + ")");
+    ::unlink(path.c_str());
+    tools::logger()->warn("[DebugLink] 清理残留套接字 {}", path);
   }
-  tools::logger()->info("[DebugLink] listening on 127.0.0.1:{}", port);
+  if (server_ < 0) throw std::runtime_error("DebugLink: cannot bind " + path);
+  ::chmod(path.c_str(), 0600);
+  if (::listen(server_, 1) != 0) {
+    ::close(server_);
+    ::unlink(path.c_str());
+    throw std::runtime_error("DebugLink: cannot listen on " + path);
+  }
+  tools::logger()->info("[DebugLink] listening on {}", path);
   reader_ = std::thread([this] { read_loop(); });
   writer_ = std::thread([this] { write_loop(); });
 }
@@ -72,6 +94,7 @@ DebugLink::~DebugLink()
   ::close(server_);
   if (reader_.joinable()) reader_.join();
   if (writer_.joinable()) writer_.join();
+  ::unlink(path_.c_str());
 }
 
 void DebugLink::drop_client()
@@ -80,7 +103,8 @@ void DebugLink::drop_client()
   if (fd >= 0) {
     ::shutdown(fd, SHUT_RDWR);
     ::close(fd);
-    tools::logger()->info("[DebugLink] client disconnected");
+    // 网页按需连接，空闲即断，这条只在日志文件里留痕，不打到控制台
+    tools::logger()->debug("[DebugLink] client disconnected");
   }
   std::lock_guard<std::mutex> lock(mutex_);
   outgoing_.clear();
@@ -132,11 +156,9 @@ void DebugLink::read_loop()
       if (::poll(&waiting, 1, 200) <= 0) continue;
       const int fd = ::accept(server_, nullptr, nullptr);
       if (fd < 0) continue;
-      int nodelay = 1;
-      ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay));
       buffer.clear();
       client_ = fd;
-      tools::logger()->info("[DebugLink] client connected");
+      tools::logger()->debug("[DebugLink] client connected");
       continue;
     }
     pollfd readable{client_, POLLIN, 0};

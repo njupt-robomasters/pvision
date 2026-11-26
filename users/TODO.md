@@ -33,7 +33,6 @@
 
 ## 5 架构
 
-- [ ] DebugLink 9871 改 Unix 域套接字，只保留 Web 的 8766 端口；顺带解决空闲断连每秒成对打印 connected / disconnected 的噪音。
 - [ ] Web 改 WebSocket 单端口，替代当前 REST 轮询。
 - [ ] 仿真世界模型从 Python 搬到 C++，与实车共用同一套框架。
 - [ ] 全局去掉 `sentry` 命名（配置文件名、日志前缀、脚本文案）。

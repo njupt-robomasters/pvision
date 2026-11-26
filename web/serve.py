@@ -356,7 +356,7 @@ def main():
     parser.add_argument('--sim-config', default=None, help='仿真初始配置（默认取 configs/system.yaml 的 sim）')
     parser.add_argument('--car-config', default=None, help='实车初始配置（默认取 configs/system.yaml 的 real）')
     parser.add_argument('--sim-settings', default='configs/sim_settings.yaml', help='仿真环境参数文件')
-    parser.add_argument('--car-port', type=int, default=9871, help='车端 DebugLink 端口（127.0.0.1）')
+    parser.add_argument('--car-socket', default='/tmp/pvision.sock', help='车端 DebugLink 的 Unix 域套接字路径')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--sim-only', action='store_true', help='只启仿真，不连车端')
     modes.add_argument('--car-only', action='store_true', help='只连车端，不启仿真')
@@ -384,7 +384,7 @@ def main():
             backend = AimBackend(BUILD / 'pvision_sim')
             simulation = Simulation(FlatWorld(), settings, sim_profile, backend)
         if not options.sim_only:
-            live_link = LiveLink(options.car_port)
+            live_link = LiveLink(options.car_socket)
         handler = partial(Handler, simulation=simulation, live=live_link,
                           sim_profile=sim_profile, car_profile=car_profile, calibration=calibration)
         with ThreadingHTTPServer(('0.0.0.0', options.port), handler) as server:

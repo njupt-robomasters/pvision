@@ -50,7 +50,7 @@ max_rectangular_error: 25  # deg
 com_port: "/dev/c_board"  # 串口设备；udev 规则见 README
 
 #####-----网页调试台-----#####
-debug_port: 9871  # 本机 TCP 端口，只监听 127.0.0.1；web/serve.py 连接它读取遥测和下发调参
+debug_socket: "/tmp/pvision.sock"  # 本机 Unix 域套接字，不开网络端口；web/serve.py 连接它读取遥测和下发调参
 
 #####-----tracker参数-----#####
 min_detect_count: 5  # 连续识别多少帧后进入 tracking，帧
