@@ -12,6 +12,16 @@
     <div class="page-head"><h1 id="page-title">自瞄后端</h1>
       <div class="actions"><div class="source-switch" role="group" aria-label="数据源"><button type="button" data-source="live" aria-pressed="true">实车</button><button type="button" data-source="sim" aria-pressed="false">仿真</button></div><button id="open-console" aria-controls="quick-console" aria-expanded="false">仿真控制台</button></div>
     </div>
+    <div id="config-bar" class="config-bar" role="group" aria-label="参数文件">
+      <label>参数文件 <select id="config-select" aria-label="当前参数文件" disabled></select></label>
+      <div class="actions">
+        <button id="config-apply" type="button" class="primary" disabled>应用到内存</button>
+        <button id="config-save" type="button" disabled>保存到文件</button>
+        <button id="config-reload" type="button" disabled>重新加载</button>
+        <button id="config-default" type="button" title="把当前文件设为该数据源的开机默认" disabled>设为默认</button>
+      </div>
+      <output id="config-status" role="status"></output>
+    </div>
 
     <!-- ================= 自瞄后端：实车诊断 ================= -->
     <section id="aim" role="tabpanel" aria-labelledby="tab-aim" tabindex="-1">

@@ -194,15 +194,20 @@ export function setupSystem(section) {
   }
 
   let showing = false;
-  return show => {
-    showing = show;
-    section.hidden = !show;
-    if (show) {
-      loadStatus();
-      if (!loaded) loadParams();
-      if (!statusTimer) statusTimer = setInterval(loadStatus, 10000);
-    } else {
-      clearInterval(statusTimer); statusTimer = null;
-    }
+  return {
+    apply: () => editParams('apply'),
+    save: () => editParams('save'),
+    reload: () => editParams('reload'),
+    show(show) {
+      showing = show;
+      section.hidden = !show;
+      if (show) {
+        loadStatus();
+        if (!loaded) loadParams();
+        if (!statusTimer) statusTimer = setInterval(loadStatus, 10000);
+      } else {
+        clearInterval(statusTimer); statusTimer = null;
+      }
+    },
   };
 }

@@ -1,9 +1,8 @@
-# sp_cdc
+# pvision
 
 RoboMaster 哨兵机器人自瞄视觉系统：C++ 实时自瞄 + 浏览器调试台 + 与实车共用算法的仿真环境。
 
-基于同济 SuperPower 开源的 [sp_vision_25](https://github.com/TongjiSuperPower/sp_vision_25)（MIT）改造，
-视觉与下位机 rmpp 通过 USB CDC 通信。
+基于同济 SuperPower 开源的 [sp_vision_25](https://github.com/TongjiSuperPower/sp_vision_25)（MIT）改造，视觉与下位机通过 USB CDC 通信。
 
 ---
 
@@ -94,8 +93,8 @@ bash pvision.sh stop
 
 ### 参数管理
 
-车端参数来自 `configs/sentry.yaml`（实车）与 `configs/sim.yaml`（仿真），键名、单位与 C++ 构造函数读取的一致。
-页面「应用到内存」把参数交给对应对象重新构造，"保存到文件"才写回 yaml 并保留注释。
+车端参数按数据源分目录：实车在 `configs/real/`，仿真在 `configs/sim/`，默认项登记在 `configs/system.yaml`。
+页面「应用到内存」把参数交给对应对象重新构造，「保存到文件」才写回 yaml 并保留注释。
 
 ---
 
@@ -103,9 +102,14 @@ bash pvision.sh stop
 
 | 文件 | 用途 |
 |---|---|
-| `configs/sentry.yaml` | 实车参数：识别、跟踪、瞄准、开火、相机标定、串口 |
-| `configs/sim.yaml` | 仿真所用的车端参数 |
-| `configs/sim_settings.yaml` | 仿真环境参数：场景、相机安装、虚拟云台、弹丸物理 |
+| `configs/system.yaml` | 默认配置登记表：实车、仿真各指向一个配置文件 |
+| `configs/real/real.yaml` | 实车参数：识别、跟踪、瞄准、开火、相机标定、串口 |
+| `configs/real/camera.yaml` | 相机单独调试（`camera_test`）用的参数 |
+| `configs/real/calibration.yaml` | 内外参标定用棋盘格与初始外参 |
+| `configs/sim/sim.yaml` | 仿真所用的车端参数 |
+| `configs/sim/settings.yaml` | 仿真环境参数：场景、相机安装、虚拟云台、弹丸物理 |
+
+`configs/real/` 与 `configs/sim/` 下可以放多份同结构配置，网页下拉只会列出当前数据源目录里的文件。
 
 启动时校验参数范围，非法值直接抛异常退出，不会带着错参数跑。
 
@@ -148,5 +152,5 @@ ctest --test-dir build --output-on-failure
 
 ## 许可与致谢
 
-MIT，见 [LICENSE](LICENSE)。上游项目为同济 SuperPower 的
-[sp_vision_25](https://github.com/TongjiSuperPower/sp_vision_25)。
+MIT，见 [LICENSE](LICENSE)。上游项目为同济 SuperPower 的 [sp_vision_25](https://github.com/TongjiSuperPower/sp_vision_25)。
+

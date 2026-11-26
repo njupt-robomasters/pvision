@@ -5,6 +5,7 @@ import { rigChannels } from './observation_rig_chart.js';
 import { movablePanel } from './observation_panel.js';
 import { setupAimProfile } from './observation_aim_profile.js';
 import { setupSystem } from './observation_system.js';
+import { setupConfigBar } from './observation_config_bar.js';
 import { setupFrontendProfile } from './observation_frontend_profile.js';
 import { setupCalibration } from './observation_calibration.js';
 import { fireChannels } from './observation_fire_chart.js';
@@ -61,10 +62,22 @@ const consoleOpen = () => ready && consoleExpanded && !document.hidden;
 const canDrive = () => consoleOpen() && sim.running && sim.mode === 'manual' && !busy;
 const canRig = () => consoleOpen() && !sim.rig_follow && !busy;
 
-const showAimProfile = setupAimProfile(get('aim-profile'), 'car', 'aim');
-const showSystem = setupSystem(get('system'));
-const showFrontendProfile = setupFrontendProfile(get('frontend-profile'));
+const aimProfile = setupAimProfile(get('aim-profile'), 'car', 'aim');
+const systemPanel = setupSystem(get('system'));
+const frontendProfile = setupFrontendProfile(get('frontend-profile'));
 const showCalibration = setupCalibration(get('calibration'));
+
+// 页头参数文件栏：实车与仿真各用自己目录下的文件，页面内按钮与页头按钮走同一套动作
+const configBar = setupConfigBar({
+  source: () => source() === 'sim' ? 'sim' : 'car',
+  handlers: { aim: aimProfile, frontend: frontendProfile, system: systemPanel },
+  onChanged: async () => {
+    updatePanels();
+    const active = { aim: aimProfile, frontend: frontendProfile, system: systemPanel }[activePage()];
+    await active?.reload?.();
+    display();
+  },
+});
 
 const turns = [...document.querySelectorAll('[data-turn]')];
 const drive = createDrive(get('pad'), vehicleKeys, canDrive, turns);
@@ -103,10 +116,12 @@ function updatePanels() {
   // 实车 / 仿真只属于自瞄后端：其余页按页面固定数据源
   const switcher = document.querySelector('.source-switch');
   if (switcher) switcher.hidden = page !== 'aim';
-  showAimProfile(page === 'aim' && ready);
-  showFrontendProfile(page === 'frontend' && ready ? 'car' : null);
+  aimProfile.show(page === 'aim' && ready);
+  frontendProfile.show(page === 'frontend' && ready ? 'car' : null);
   showCalibration(page === 'calibration' ? 'live' : null);
-  showSystem(page === 'system');
+  systemPanel.show(page === 'system');
+  configBar.setPage(page);
+  configBar.refresh();
 }
 
 const selectTab = tabs(get('workspace-tabs'), id => {
@@ -701,7 +716,7 @@ async function prepareSim() {
   const settings = await request('sim/settings');
   defaults = settings.defaults;
   environmentDefaults = Object.fromEntries(Object.entries(defaults).filter(([key]) => !settings.rig_fields?.includes(key)));
-  get('sim-origin').textContent = '默认值来自 configs/sim_settings.yaml';
+  get('sim-origin').textContent = '默认值来自 configs/sim/settings.yaml';
   setupSettings(settings);
   setSettings(form, settings.current);
   get('settings-status').textContent = '';

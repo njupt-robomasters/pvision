@@ -241,7 +241,7 @@ class Handler(SimpleHTTPRequestHandler):
         section = section or None  # 尾部斜杠不算分组
         profile = self._profile_for(source)
         if section is None:
-            return self.send_json(200, {'configs': list_configs(), 'default': read_default(),
+            return self.send_json(200, {'configs': list_configs(profile.source), 'default': read_default(profile.source),
                                         'path': str(profile.path), 'models': model_choices()})
         return self.send_json(200, profile.describe(section))
 
@@ -262,6 +262,19 @@ class Handler(SimpleHTTPRequestHandler):
             if action == 'set-default':
                 profile.set_default()
                 return self.send_json(200, {})
+            if action in ('save', 'reload'):
+                # 整文件操作：所有分组一起落盘 / 一起重读
+                for name in ('backend', 'frontend', 'system'):
+                    if action == 'save':
+                        profile.save(name)
+                    else:
+                        profile.apply(name, profile.file_values(name))
+                if source == 'sim' and self.simulation:
+                    self.simulation.reconfigure(True)
+                elif source == 'car' and self.live:
+                    self.live.remember('config', {'cmd': 'config', 'path': str(profile.write_merged()),
+                                                  'rebuild': True})
+                return self.send_json(200, profile.describe('backend'))
             return self.error(400, '未知操作')
         if action == 'apply':
             before = profile.current(section)
@@ -309,9 +322,9 @@ class Handler(SimpleHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description='sp_cdc 网页调试台')
     parser.add_argument('--port', type=int, default=8766)
-    parser.add_argument('--sim-config', default='configs/sim.yaml', help='仿真用车端配置文件')
-    parser.add_argument('--car-config', default=None, help='实车参数初始配置文件（默认取 configs/default_config）')
-    parser.add_argument('--sim-settings', default='configs/sim_settings.yaml', help='仿真环境参数文件')
+    parser.add_argument('--sim-config', default=None, help='仿真初始配置（默认取 configs/system.yaml 的 sim）')
+    parser.add_argument('--car-config', default=None, help='实车初始配置（默认取 configs/system.yaml 的 real）')
+    parser.add_argument('--sim-settings', default='configs/sim/settings.yaml', help='仿真环境参数文件')
     parser.add_argument('--car-port', type=int, default=9871, help='车端 DebugLink 端口（127.0.0.1）')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--sim-only', action='store_true', help='只启仿真，不连车端')
@@ -333,10 +346,9 @@ def main():
     calibration = Calibration()
 
     try:
-        car_config = options.car_config or read_default()
-        car_profile = Profile(car_config)
+        car_profile = Profile('real', options.car_config)
         if not options.car_only:
-            sim_profile = Profile(options.sim_config)
+            sim_profile = Profile('sim', options.sim_config)
             settings = load_defaults(options.sim_settings)
             backend = AimBackend(BUILD / 'pvision_sim')
             simulation = Simulation(FlatWorld(), settings, sim_profile, backend)

@@ -122,9 +122,15 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
   if (find('reload')) find('reload').onclick = () => edit('reload');
   if (find('import')) find('import').onclick = () => edit('import');
 
-  return show => {
-    const wasHidden = form.hidden;
-    form.hidden = !show;
-    if (show && wasHidden && !loaded && !busy) loadProfile();
+  // 页内按钮与页头共用配置文件栏走同一套动作
+  return {
+    apply: () => edit('apply'),
+    save: () => edit('save'),
+    reload: () => edit('reload'),
+    show(show) {
+      const wasHidden = form.hidden;
+      form.hidden = !show;
+      if (show && wasHidden && !loaded && !busy) loadProfile();
+    },
   };
 }

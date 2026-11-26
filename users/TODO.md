@@ -43,3 +43,6 @@
 - [ ] DebugLink 空闲断连导致每秒成对打印 connected / disconnected 的噪音。
 - [ ] `pvision.sh build` 目前只编 `pvision` 与 Web 前端，没编 `pvision_sim`，需纳入构建流程。
 - [ ] 启动时控制台打印全部可用 IP 地址，不只第一个。
+
+
+install 注册系统服务后，开启自动重启和开机自启动

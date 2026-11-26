@@ -32,6 +32,7 @@ agents/
 ## 文档索引
 
 - 自瞄链路、关键代码位置、坐标与时间约定：`docs/pipeline.md`
+- 小陀螺转速估计波动分析（老版本对照、帧率与延迟的定量结论）：`docs/spin_tracking.md`
 - 平台与环境（Windows / WSL / Docker 的取舍和移植点）：`docs/platform.md`
 - 人看的文档：根目录 `README.md`、`CHANGELOG.md`；`docs/protocol.md`、`docs/roadmap.md`、`docs/deployment_notes.md`、`docs/ai_changes.md`
 - 上游原版：<https://github.com/TongjiSuperPower/sp_vision_25>（对比基线 `bd9f5e7`）

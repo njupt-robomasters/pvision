@@ -184,16 +184,21 @@ export function setupFrontendProfile(container) {
   if (sel) sel.onchange = () => { if (sel.value) selectConfig(sel.value); };
   if (find('fe-config-set-default')) find('fe-config-set-default').onclick = setDefault;
 
-  return (source) => {
-    // source: 'sim' | 'live' | null（隐藏）
-    container.hidden = !source;
-    if (!source) return;
-    if (source !== currentSource) {
-      currentSource = source;
-      loaded = false;
-      inputs.clear();
-      const g = find('fe-groups'); if (g) g.replaceChildren();
-    }
-    if (!loaded && !busy) loadProfile();
+  return {
+    apply: () => editParams('apply'),
+    save: () => editParams('save'),
+    reload: () => editParams('reload'),
+    show(source) {
+      // source: 'sim' | 'live' | null（隐藏）
+      container.hidden = !source;
+      if (!source) return;
+      if (source !== currentSource) {
+        currentSource = source;
+        loaded = false;
+        inputs.clear();
+        const g = find('fe-groups'); if (g) g.replaceChildren();
+      }
+      if (!loaded && !busy) loadProfile();
+    },
   };
 }

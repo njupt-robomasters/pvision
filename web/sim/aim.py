@@ -13,7 +13,7 @@ from sim.world import ROBOT_NUMBER, camera2gimbal, dot, plate_hit
 
 # 与 tools/trajectory.cpp 相同的重力加速度
 GRAVITY = 9.7833
-# 深大模型颜色顺序 blue, red, white, purple（configs/sentry.yaml 的 color_order）
+# 深大模型颜色顺序 blue, red, white, purple（configs/real/real.yaml 的 color_order）
 COLOR_IDS = {'blue': 0, 'red': 1}
 BULLET_LIFETIME_S = 2.0
 SUBSTEP_S = 0.001  # 弹道积分步长

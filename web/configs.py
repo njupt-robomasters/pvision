@@ -16,7 +16,8 @@ import params
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / 'configs'
-DEFAULT_POINTER = CONFIGS / 'default_config'  # 一行：开机运行的配置文件（相对仓库根目录）
+SYSTEM = CONFIGS / 'system.yaml'  # 默认配置登记表：real / sim 各指向一个配置文件
+DIRECTORIES = {'real': CONFIGS / 'real', 'sim': CONFIGS / 'sim'}  # 数据源目录，各自放若干配置文件
 ASSETS = ROOT / 'assets'
 TOP_KEY = re.compile(r'^(?P<key>[A-Za-z_][A-Za-z0-9_]*):(?:[^#]*?)(?P<comment>\s+#.*)?$')
 SECTIONS = {'backend': params.BACKEND_GROUPS, 'frontend': params.FRONTEND_GROUPS, 'system': params.SYSTEM_GROUPS}
@@ -78,15 +79,17 @@ def dump_with_comments(path, values):
     write_text(path, '\n'.join(output) + '\n')
 
 
-def list_configs():
-    """configs/ 下车端格式的配置（含 camera_matrix）。"""
+def list_configs(source):
+    """某个数据源目录下可作为车端参数的配置（含识别模型与相机内参）。"""
+    directory = DIRECTORIES[source]
     result = []
-    for path in sorted(CONFIGS.glob('*.yaml')):
+    for path in sorted(directory.glob('*.yaml')):
         try:
-            if 'camera_matrix' in load_map(path):
-                result.append(relative(path))
+            values = load_map(path)
         except (ValueError, OSError):
             continue
+        if 'model_path' in values and 'camera_matrix' in values:
+            result.append(relative(path))
     return result
 
 
@@ -94,26 +97,45 @@ def model_choices():
     return {'model_path': sorted(relative(path) for path in ASSETS.glob('*.xml') if 'buff' not in path.name)}
 
 
-def read_default():
+def read_registry():
     try:
-        text = DEFAULT_POINTER.read_text(encoding='utf-8').strip()
-    except FileNotFoundError:
-        return 'configs/sentry.yaml'
-    return text or 'configs/sentry.yaml'
+        values = load_map(SYSTEM)
+    except (FileNotFoundError, ValueError):
+        values = {}
+    return {source: str(values.get(source) or f'configs/{source}/{source}.yaml') for source in DIRECTORIES}
+
+
+def read_default(source):
+    return read_registry()[source]
+
+
+def write_default(source, path):
+    values = read_registry()
+    values[source] = relative(path)
+    order = ['real', 'sim']
+    lines = ['# 默认配置登记表：`pvision.sh run`、网页「设为默认」读写本文件',
+             '# 实车默认取 real，仿真默认取 sim；两行都相对仓库根目录']
+    lines += [f'{key}: {values[key]}' for key in order]
+    write_text(SYSTEM, '\n'.join(lines) + '\n')
 
 
 def resolve(name):
-    """只允许 configs/ 下的 yaml。"""
+    """只允许 real/ 与 sim/ 下的 yaml。"""
     path = (ROOT / name).resolve()
-    if path.parent != CONFIGS.resolve() or path.suffix != '.yaml' or not path.exists():
-        raise ValueError(f'配置文件须为 configs/ 下已有的 yaml：{name}')
+    allowed = {directory.resolve() for directory in DIRECTORIES.values()}
+    if path.parent not in allowed or path.suffix != '.yaml' or not path.exists():
+        raise ValueError(f'配置文件须为 configs/real 或 configs/sim 下已有的 yaml：{name}')
     return path
 
 
 class Profile:
-    def __init__(self, name):
+    def __init__(self, source, name=None):
+        """source 决定可选的目录（real / sim）；name 为空时取该目录登记的默认配置。"""
+        if source not in DIRECTORIES:
+            raise ValueError(f'未知数据源：{source}')
         self.lock = threading.RLock()
-        self.path = resolve(name)
+        self.source = source
+        self.path = resolve(name or read_default(source))
         self.applied = {}  # 分组 → 已应用的字段值（覆盖文件）
         self.directory = tempfile.TemporaryDirectory(prefix='sp_web.')
         self.version = 0
@@ -128,8 +150,8 @@ class Profile:
     def describe(self, section):
         with self.lock:
             file_values = self.file_values(section)
-            return {'path': relative(self.path), 'absolute': str(self.path), 'files': list_configs(),
-                    'default': read_default(), 'fields': params.schema(SECTIONS[section], model_choices()),
+            return {'path': relative(self.path), 'absolute': str(self.path), 'files': list_configs(self.source),
+                    'default': read_default(self.source), 'fields': params.schema(SECTIONS[section], model_choices()),
                     'file': file_values, 'current': {**file_values, **self.applied.get(section, {})},
                     'dirty': bool(self.applied.get(section))}
 
@@ -179,9 +201,12 @@ class Profile:
 
     def select(self, name):
         with self.lock:
-            self.path = resolve(name)
+            path = resolve(name)
+            if path.parent != DIRECTORIES[self.source].resolve():
+                raise ValueError(f'{self.source} 只能选用 configs/{self.source}/ 下的配置：{name}')
+            self.path = path
             self.applied.clear()
 
     def set_default(self):
         with self.lock:
-            write_text(DEFAULT_POINTER, relative(self.path) + '\n')
+            write_default(self.source, self.path)

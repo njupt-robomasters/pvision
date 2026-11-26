@@ -26,7 +26,7 @@ using nlohmann::json;
 
 const std::string keys =
   "{help h usage ? |                     | 输出命令行参数说明}"
-  "{@config-path   | configs/sentry.yaml | 位置参数，yaml 配置文件路径 }";
+  "{@config-path   | configs/real/real.yaml | 位置参数，yaml 配置文件路径 }";
 
 namespace
 {

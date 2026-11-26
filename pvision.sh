@@ -25,12 +25,12 @@ SUDOERS="/etc/sudoers.d/aim"
 UNIT="/etc/systemd/system/$SERVICE.service"
 
 get_default_config() {
-    local ptr="$ROOT/configs/default_config"
-    if [[ -f "$ptr" ]]; then
-        cat "$ptr"
-    else
-        echo "configs/sentry.yaml"
+    local registry="$ROOT/configs/system.yaml"
+    local value=""
+    if [[ -f "$registry" ]]; then
+        value=$(sed -n 's/^real:[[:space:]]*//p' "$registry" | head -1)
     fi
+    echo "${value:-configs/real/real.yaml}"
 }
 
 cmd_install_deps() {
