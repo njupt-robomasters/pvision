@@ -17,20 +17,6 @@ export const post = (path, data) => realtime && (path === 'sim/session' || path.
   ? realtime.command(path, data)
   : api(`/api/${path}`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)});
 
-export function selectSource(select, sources) {
-  const modes = {sim: sources.sim, live: sources.live};
-  let preferred;
-  try { preferred = localStorage.getItem('potential.source'); } catch {}
-  for (const option of select.options) option.disabled = !modes[option.value];
-  select.value = modes[preferred] ? preferred : modes.live ? 'live' : 'sim';
-  select.disabled = !(modes.sim && modes.live);
-  reflectSource(select.value);
-}
-
-export function reflectSource(source) {
-  try { localStorage.setItem('potential.source', source); } catch {}
-}
-
 export function tabs(list, onChange) {
   const buttons = [...list.querySelectorAll('[role=tab]')];
   function select(id, focus = false) {
@@ -56,18 +42,4 @@ export function tabs(list, onChange) {
     select(buttons[(offsets[event.key] + buttons.length) % buttons.length].id, true);
   };
   return select;
-}
-
-export function picker(container, entries, initial, select) {
-  const buttons = entries.map(([key, text]) => {
-    const button = document.createElement('button');
-    button.type = 'button'; button.dataset.key = key; button.textContent = text;
-    button.setAttribute('aria-pressed', String(key === initial));
-    button.onclick = () => {
-      for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
-      select(key);
-    };
-    container.append(button);
-    return button;
-  });
 }

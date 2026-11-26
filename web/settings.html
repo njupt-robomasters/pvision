@@ -1,9 +1,0 @@
-<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>设置 · Potential</title><link rel="stylesheet" href="pvision.css"><script type="module" src="settings.js"></script></head>
-<body><header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div><nav aria-label="工作区"><a href="./" data-source-link>观测台</a><a href="response.html" data-source-link>响应曲线</a><a href="settings.html" data-source-link aria-current="page">设置</a></nav></div></header>
-<main><div class="page-head"><div><span class="eyebrow">CONFIGURATION</span><h1>工作台设置</h1></div><label class="source-label">数据源 <select id="source" disabled><option value="sim">仿真配置</option><option value="live">实车遥测 · 只读</option></select></label></div><p id="live-note" class="card instrument" hidden>实车模式只读。切换到「仿真配置」可编辑虚拟场景；保存只写仿真专用文件。</p>
-<form id="profile" hidden><div class="profiles"><section class="card instrument"><h2>云台与 IMU</h2><p>各轴独立限加速度。延迟按仿真时钟计算，暂停时保持。</p><div id="rig-fields" class="fields"></div><label><input name="imu_noise_enabled" type="checkbox"> 开启输出姿态噪声（默认关闭）</label></section>
-<section class="card instrument"><h2>运动设定</h2><p>手动和自动运动的速度与行程。</p><div id="speeds" class="fields"></div></section>
-<section class="card instrument"><h2>合成观测</h2><p>源端采样与图像角点扰动。</p><div id="source-fields" class="fields"><label>阵营灯色<select name="team_color"><option value="red">红方</option><option value="blue">蓝方</option></select></label></div></section>
-<section class="card instrument"><h2>车体与装甲安装</h2><p>安装关系沿用观测台的同一套校验。</p><div id="mount-fields" class="fields"></div></section></div>
-<div class="settings-actions instrument"><button class="primary" id="save">应用并保存仿真配置</button><button type="button" id="defaults">载入默认值</button></div></form><p role="status" id="feedback"></p></main></body></html>

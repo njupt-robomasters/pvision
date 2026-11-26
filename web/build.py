@@ -17,7 +17,7 @@ def main():
                  'pvision_rig_chart.js', 'pvision_settings.js', 'pvision_panel.js',
                  'pvision_aim_profile.js', 'pvision_fire_chart.js',
                  'pvision_calibration.js', 'pvision_system.js', 'pvision_config_bar.js',
-                 'pvision_frontend_profile.js', 'pvision_gimbal_test.js'):
+                 'pvision_frontend_profile.js', 'pvision_gimbal_test.js', 'pvision_link.js'):
         copyfile(SOURCE / name, OUTPUT / name)
     for name in ('scene.json', 'viewer.js', 'pvision_rig_profile.js'):
         (OUTPUT / name).unlink(missing_ok=True)
