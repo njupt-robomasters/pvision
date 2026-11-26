@@ -83,10 +83,7 @@ dd { color: var(--pine); font-weight: 600; }
 .profile-actions button { padding-inline: 8px; }
 #live-save-status, #aim-profile-status { display: block; min-height: 1.5em; color: var(--muted); overflow-wrap: anywhere; }
 .profile-file-label { display: block; margin-top: 8px; color: var(--muted); overflow-wrap: anywhere; }
-#fire-timeline { padding: 4px 16px 12px; }
-#fire-current { display: block; font-size: 13px; color: var(--pine); }
-#fire-events { margin-top: 6px; }
-#fire-events button { min-height: 28px; font-size: 12px; }
+#fire-current { display: block; padding: 6px 16px 10px; font-size: 13px; color: var(--pine); }
 #fire-chart { cursor: crosshair; }
 @media (max-width: 840px) {
   .analysis-layout { grid-template-columns: minmax(0, 1fr); }

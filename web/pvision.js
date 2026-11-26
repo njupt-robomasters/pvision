@@ -282,39 +282,14 @@ function paintCamera(id, frame) {
 }
 
 const trackerStates = {lost: '丢失', detecting: '确认中', tracking: '跟踪', temp_lost: '暂失', switching: '切换'};
-let shownEvents = '';
-function fireEvents(frames) {
-  const events = [];
-  for (let index = frames.length - 1; index > 0 && events.length < 8; --index) {
-    const item = frames[index], before = frames[index - 1];
-    const labels = [];
-    if (item.state !== before.state) labels.push(trackerStates[item.state] ?? item.state ?? '无状态');
-    if (item.select_mode !== before.select_mode && item.select_mode !== 'none') labels.push(selectionModes[item.select_mode]);
-    if (item.aim?.shoot && !before.aim?.shoot) labels.push('开火');
-    if (item.shots?.hits.length) labels.push(`命中 A${item.shots.hits.map(id => id + 1).join('/')}`);
-    if (labels.length) events.unshift([item, labels.join(' · ')]);
-  }
-  return events;
-}
 
+// 开火诊断只画仿真与实车都有的量：判定量来自 aim，命中结果只在仿真散布图里看
 function displayFire(frames, frame, reviewing) {
   firePlot.draw({frames, selected: frame, reviewing, emptyText: '等待跟踪目标'});
-  let fired = 0, hits = 0, misses = 0;
-  for (const item of frames) { fired += item.shots?.fired ?? 0; hits += item.shots?.hits.length ?? 0; misses += item.shots?.misses.length ?? 0; }
-  get('fire-summary').textContent = fired ? `窗口内 ${fired} 发 · 命中 ${hits} / ${hits + misses}${hits + misses ? ` · ${Math.round(100 * hits / (hits + misses))}%` : ''}` : '窗口内未开火';
+  const shooting = frames.filter(item => item.aim?.shoot).length;
+  get('fire-summary').textContent = frames.length ? `窗口内 ${shooting} / ${frames.length} 帧在开火` : '等待样本';
   const aim = frame?.aim;
   get('fire-current').textContent = aim ? `${trackerStates[aim.state] ?? aim.state} · ${selectionModes[aim.select_mode] ?? '—'}${aim.yaw_error_deg != null ? ` · 偏航误差 ${aim.yaw_error_deg.toFixed(2)}° / 容差 ${aim.tolerance_deg}°` : ''}${aim.shoot ? ' · 开火' : ''}` : '火控未输出';
-  const events = fireEvents(frames);
-  const key = `${sim.epoch}:${events.map(([item]) => item.id).join(',')}`;
-  if (key === shownEvents) return;
-  shownEvents = key;
-  get('fire-events').replaceChildren(...events.map(([item, text]) => {
-    const button = document.createElement('button');
-    const base = frames[0]?.time ?? 0;
-    button.type = 'button'; button.textContent = `${(item.time - base).toFixed(2)} s · ${text}`;
-    button.onclick = () => seek(item.id);
-    return button;
-  }));
 }
 
 // ---- 实车画面：按时间戳与遥测对齐 ----
@@ -409,6 +384,7 @@ function display() {
     if (selected !== null && frames.length) selected = Math.max(selected, frames[0].id);
     prediction.draw({...plotState, emptyText: '等待观测器输出预测'});
     rigPlot.draw({...plotState, emptyText: '所选角度暂无上报值'});
+    if (frames.length) displayFire(frames, frame, reviewing);
     if (source() === 'sim') {
       if (frame) paintCamera('camera', frame);
       get('camera-empty').hidden = true;
@@ -477,7 +453,6 @@ function display() {
       const {width, height, hfov_deg} = frame.camera;
       get('sim-camera-details').textContent = `${width} × ${height} px · 水平 ${hfov_deg}°`;
     }
-    if (frames.length) displayFire(frames, frame, reviewing);
   }
 }
 

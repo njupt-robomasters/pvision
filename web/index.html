@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>自瞄后端 · Potential</title>
-  <link rel="stylesheet" href="pvision.css?v=11"><script type="module" src="pvision.js?v=10"></script>
+  <link rel="stylesheet" href="pvision.css?v=12"><script type="module" src="pvision.js?v=11"></script>
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
@@ -54,6 +54,11 @@
         <div id="rig-traces" class="picker" role="group" aria-label="偏航与俯仰通道"></div>
         <div class="plot"><canvas id="rig-chart" aria-label="云台角度历史曲线"></canvas><span id="rig-chart-empty" class="plot-empty">等待样本</span></div>
         <div class="readout"><output id="rig-time"></output><div id="rig-readings" class="readings"></div></div></section>
+      <section class="card" id="fire-plot"><div class="title"><h2>开火诊断</h2><span id="fire-summary" class="badge">—</span></div>
+        <div id="fire-traces" class="picker" role="group" aria-label="开火诊断通道"></div>
+        <div class="plot"><canvas id="fire-chart" aria-label="瞄准误差、容差与开火历史曲线"></canvas><span id="fire-empty" class="plot-empty">等待跟踪目标</span></div>
+        <output id="fire-current"></output>
+        <div class="readout"><output id="fire-time"></output><div id="fire-readings" class="readings"></div></div></section>
       </div>
     </div>
     </section>
@@ -212,12 +217,6 @@
       <section class="card"><div class="title"><h2>相机预览</h2><span id="sim-camera-details" class="badge">—</span></div><div class="feed"><canvas id="sim-camera" class="camera-output" width="704" height="400" aria-label="当前仿真相机帧"></canvas></div></section>
       <section class="card"><div class="scene"><div class="scene-meta"><span class="scene-title">3D 场地预览</span></div><canvas id="arena" width="704" height="400" aria-label="拖动旋转，滚轮缩放的 3D 场地预览"></canvas>
           <div class="orbit-buttons"><button id="orbit-focus" aria-pressed="true">跟车</button><button id="orbit-reset">视角复位</button></div></div>
-      </section>
-      <section class="card" id="fire-plot"><div class="title"><h2>开火诊断</h2><span id="fire-summary" class="badge">—</span></div>
-        <div id="fire-traces" class="picker" role="group" aria-label="开火诊断通道"></div>
-        <div class="plot"><canvas id="fire-chart" aria-label="瞄准误差、容差与开火历史曲线"></canvas><span id="fire-empty" class="plot-empty">等待跟踪目标</span></div>
-        <div id="fire-timeline" hidden><output id="fire-current"></output><div id="fire-events" class="actions" aria-label="火控事件"></div></div>
-        <div class="readout"><output id="fire-time"></output><div id="fire-readings" class="readings"></div></div>
       </section>
       </div>
       <div id="sim-config-dock"><form id="settings" class="card" novalidate><div class="settings-heading"><h2>仿真参数</h2><span class="badge">仅当前会话</span></div><p id="sim-origin" class="config-path"></p>
