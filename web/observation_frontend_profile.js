@@ -76,14 +76,16 @@ export function setupFrontendProfile(container) {
   }
 
   function refreshButtons() {
-    for (const id of ['fe-apply', 'fe-save', 'fe-reload']) {
-      const btn = find(id); if (btn) btn.disabled = busy || !loaded;
-    }
     for (const input of inputs.values()) input.disabled = busy;
-    const sel = find('fe-config-select');
-    if (sel) sel.disabled = busy;
-    for (const id of ['fe-config-set-default']) {
-      const btn = find(id); if (btn) btn.disabled = busy;
+  }
+
+  // ROI 裁剪项只在勾选「启用 ROI 裁剪」后显示
+  function syncRoi() {
+    const toggle = inputs.get('use_roi');
+    const enabled = !toggle || toggle.checked;
+    for (const name of ['roi_x', 'roi_y', 'roi_width', 'roi_height']) {
+      const input = inputs.get(name);
+      if (input) input.closest('label').hidden = !enabled;
     }
   }
 
@@ -91,25 +93,11 @@ export function setupFrontendProfile(container) {
     busy = true; refreshButtons();
     const statusEl = find('fe-status');
     try {
-      // 配置文件列表
-      const meta = await request(endpoint('').replace('/frontend', ''));
-      const sel = find('fe-config-select');
-      if (sel) {
-        sel.replaceChildren();
-        for (const cfg of meta.configs ?? []) {
-          const opt = document.createElement('option');
-          opt.value = cfg; opt.textContent = cfg.replace('configs/', '').replace('.yaml', '');
-          if (cfg === meta.path) opt.selected = true;
-          sel.append(opt);
-        }
-      }
-      const defaultLabel = find('fe-config-default');
-      if (defaultLabel) defaultLabel.textContent = `默认：${meta.default ?? '—'}`;
-
       // frontend 参数
       const data = await request(endpoint('frontend'));
       buildGroups(data.fields);
       applied = data.current; writeAll(applied); loaded = true;
+      syncRoi();
       if (statusEl) statusEl.textContent = '';
     } catch (error) {
       if (statusEl) statusEl.textContent = `读取失败：${error.message}`;
@@ -141,37 +129,6 @@ export function setupFrontendProfile(container) {
     busy = false; refreshButtons();
   }
 
-  async function selectConfig(path) {
-    busy = true; refreshButtons();
-    const statusEl = find('fe-status');
-    try {
-      await post(endpoint('').replace('/frontend', ''), { action: 'select', path });
-      // 重新加载 frontend 参数
-      const data = await request(endpoint('frontend'));
-      buildGroups(data.fields);
-      applied = data.current; writeAll(applied);
-      if (statusEl) statusEl.textContent = `已切换到 ${path.replace('configs/', '')}`;
-    } catch (error) {
-      if (statusEl) statusEl.textContent = `切换失败：${error.message}`;
-    }
-    busy = false; refreshButtons();
-  }
-
-  async function setDefault() {
-    busy = true; refreshButtons();
-    const statusEl = find('fe-status');
-    try {
-      await post(endpoint('').replace('/frontend', ''), { action: 'set-default' });
-      const meta = await request(endpoint('').replace('/frontend', ''));
-      const defaultLabel = find('fe-config-default');
-      if (defaultLabel) defaultLabel.textContent = `默认：${meta.default ?? '—'}`;
-      if (statusEl) statusEl.textContent = '已更新默认配置';
-    } catch (error) {
-      if (statusEl) statusEl.textContent = `操作失败：${error.message}`;
-    }
-    busy = false; refreshButtons();
-  }
-
   // 事件绑定
   const form = find('fe-form');
   if (form) {
@@ -180,9 +137,8 @@ export function setupFrontendProfile(container) {
   }
   if (find('fe-save')) find('fe-save').onclick = () => editParams('save');
   if (find('fe-reload')) find('fe-reload').onclick = () => editParams('reload');
-  const sel = find('fe-config-select');
-  if (sel) sel.onchange = () => { if (sel.value) selectConfig(sel.value); };
-  if (find('fe-config-set-default')) find('fe-config-set-default').onclick = setDefault;
+  const roiToggle = inputs.get('use_roi');
+  if (roiToggle) roiToggle.onchange = syncRoi;
 
   return {
     apply: () => editParams('apply'),

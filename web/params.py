@@ -38,11 +38,6 @@ BACKEND_GROUPS = [
         ('second_tolerance', '远距离容差', '°', 'float', 0, 30, '目标水平距离超过分界时的容差'),
         ('judge_distance', '远近分界', 'm', 'float', 0, 20, '按 EKF 车心水平距离选择容差'),
     ]),
-    ('bullet', '弹速', 'backend.cpp', [
-        ('bullet_speed_min', '有效下限', 'm/s', 'float', 1, 40, '上报弹速低于此值视为无效'),
-        ('bullet_speed_max', '有效上限', 'm/s', 'float', 1, 40, '上报弹速高于此值视为无效；2027 规则 17 mm 初速上限 25 m/s'),
-        ('bullet_speed_default', '备用弹速', 'm/s', 'float', 1, 40, '上报弹速无效时使用，须在有效区间内'),
-    ]),
     ('mpc', 'MPC 规划', 'planner.cpp', [
         ('use_mpc', '启用 MPC', '', 'bool', None, None, '开启后由 MPC 规划云台轨迹和开火，替代 Aimer + Shooter'),
         ('fire_thresh', '开火阈值', 'rad', 'float', 0, 0.1, '预测跟踪误差小于此值开火'),
@@ -52,21 +47,19 @@ BACKEND_GROUPS = [
 ]
 
 FRONTEND_GROUPS = [
-    ('roi', '相机 ROI 裁剪', 'yolo.cpp', [
-        ('use_roi', '启用 ROI', '', 'bool', None, None, '只在 ROI 内识别'),
-        ('roi_x', 'X', 'px', 'int', 0, 4000, ''),
-        ('roi_y', 'Y', 'px', 'int', 0, 4000, ''),
-        ('roi_width', '宽', 'px', 'int', -1, 4000, '-1 表示到图像右边缘'),
-        ('roi_height', '高', 'px', 'int', -1, 4000, '-1 表示到图像下边缘'),
+    ('camera', '相机', 'hikrobot.cpp', [
+        ('exposure_ms', '曝光', 'ms', 'float', 0.05, 50, '应用时重开相机，约 1 s 无画面'),
+        ('gain', '增益', 'dB', 'float', 0, 24, ''),
+        ('use_roi', '启用 ROI 裁剪', '', 'bool', None, None, '勾选后才在 ROI 内识别，下面的裁剪参数才对识别生效'),
+        ('roi_x', 'ROI 左边缘', 'px', 'int', 0, 4000, ''),
+        ('roi_y', 'ROI 上边缘', 'px', 'int', 0, 4000, ''),
+        ('roi_width', 'ROI 宽', 'px', 'int', -1, 4000, '-1 表示到图像右边缘'),
+        ('roi_height', 'ROI 高', 'px', 'int', -1, 4000, '-1 表示到图像下边缘'),
     ]),
     ('detector', '识别网络', 'yolo.cpp', [
         ('use_traditional', '传统灯条修正角点', '', 'bool', None, None, '用二值化灯条二次修正网络角点，仅不裁切 ROI 时生效'),
         ('model_confidence', '置信度下限', '', 'float', 0.05, 0.99, 'V5 为目标置信度，V8 为最大类别分'),
         ('threshold', '灯条二值化阈值', '', 'int', 0, 255, '传统修正的灰度阈值'),
-    ]),
-    ('camera', '相机', 'hikrobot.cpp', [
-        ('exposure_ms', '曝光', 'ms', 'float', 0.05, 50, '应用时重开相机，约 1 s 无画面'),
-        ('gain', '增益', 'dB', 'float', 0, 24, ''),
     ]),
 ]
 
@@ -75,8 +68,17 @@ SYSTEM_GROUPS = [
         ('model_path', '模型文件', '', 'choice', None, None, 'assets/ 下的 OpenVINO 模型，V5/V8 按输出形状自动识别'),
         ('device', '推理设备', '', 'choice:AUTO|GPU|CPU', None, None, 'AUTO：有 GPU 用 GPU，否则 CPU'),
     ]),
+]
+
+# 下位机通信：串口链路与下位机上报的弹速区间
+LINK_GROUPS = [
     ('serial', '下位机串口', 'minipc_io.cpp', [
         ('com_port', '串口设备', '', 'text', None, None, '默认 /dev/c_board（udev 软链）；保存后重启自瞄服务生效'),
+    ]),
+    ('bullet', '弹速', 'backend.cpp', [
+        ('bullet_speed_min', '有效下限', 'm/s', 'float', 1, 40, '上报弹速低于此值视为无效'),
+        ('bullet_speed_max', '有效上限', 'm/s', 'float', 1, 40, '上报弹速高于此值视为无效；2027 规则 17 mm 初速上限 25 m/s'),
+        ('bullet_speed_default', '备用弹速', 'm/s', 'float', 1, 40, '上报弹速无效时使用，须在有效区间内'),
     ]),
 ]
 

@@ -7,7 +7,7 @@
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
-    <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-front" role="tab" aria-selected="false" aria-controls="frontend" tabindex="-1">自瞄前端</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真设置</button><button id="tab-cal" role="tab" aria-selected="false" aria-controls="calibration" tabindex="-1">标定与测试</button><button id="tab-sys" role="tab" aria-selected="false" aria-controls="system" tabindex="-1">系统设置</button></nav></div></header>
+    <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-front" role="tab" aria-selected="false" aria-controls="frontend" tabindex="-1">自瞄前端</button><button id="tab-link" role="tab" aria-selected="false" aria-controls="link" tabindex="-1">下位机通信</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真设置</button><button id="tab-cal" role="tab" aria-selected="false" aria-controls="calibration" tabindex="-1">标定与测试</button><button id="tab-sys" role="tab" aria-selected="false" aria-controls="system" tabindex="-1">系统设置</button></nav></div></header>
   <main>
     <div class="page-head"><h1 id="page-title">自瞄后端</h1>
       <div class="actions"><div class="source-switch" role="group" aria-label="数据源"><button type="button" data-source="live" aria-pressed="true">实车</button><button type="button" data-source="sim" aria-pressed="false">仿真</button></div><button id="open-console" aria-controls="quick-console" aria-expanded="false">仿真控制台</button></div>
@@ -41,12 +41,6 @@
         <h2 id="backend-title">车端参数</h2>
         <form id="aim-profile" hidden novalidate>
           <output id="aim-file-name" class="profile-file-label">参数文件</output>
-          <div class="actions profile-actions">
-            <button id="aim-apply" type="button" class="primary" disabled>应用</button>
-            <button id="aim-save" type="button" title="把当前已应用的参数写回车端配置文件" disabled>保存</button>
-            <button id="aim-reload" type="button" title="从车端配置文件重新读取，覆盖页面草稿" disabled>重新加载</button>
-          </div>
-          <output id="aim-profile-status" role="status">正在读取配置</output>
           <div id="aim-groups"></div>
         </form>
       </aside>
@@ -71,26 +65,8 @@
         <aside id="frontend-parameters">
           <h2>识别参数</h2>
           <div id="frontend-profile" hidden>
-            <details id="config-select-panel" open>
-              <summary>配置文件</summary>
-              <div class="fields">
-                <label>当前配置
-                  <select id="fe-config-select" disabled></select>
-                </label>
-              </div>
-              <div class="actions profile-actions">
-                <button id="fe-config-set-default" type="button" title="将当前配置设为开机默认" disabled>设为默认</button>
-              </div>
-              <output id="fe-config-default" class="config-path"></output>
-            </details>
             <form id="fe-form" novalidate>
               <div id="fe-groups"></div>
-              <div class="actions profile-actions">
-                <button id="fe-apply" type="submit" class="primary" disabled>应用</button>
-                <button id="fe-save" type="button" title="把当前已应用的参数写回配置文件" disabled>保存</button>
-                <button id="fe-reload" type="button" title="从配置文件重新读取，覆盖当前草稿" disabled>重新加载</button>
-              </div>
-              <output id="fe-status" role="status">正在读取</output>
             </form>
           </div>
         </aside>
@@ -98,6 +74,34 @@
           <section class="card camera-card"><div class="title"><h2>识别画面</h2><span id="front-detections" class="badge">—</span></div>
             <div class="feed"><canvas id="front-camera" class="camera-output" width="704" height="400" aria-label="实车画面与装甲板识别框"></canvas>
               <div id="front-camera-empty" class="placeholder"><b>等待实车画面</b><span>启动自瞄服务并连接相机后自动显示；识别框会叠加在画面上</span></div></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 下位机通信：IMU 姿态、上报数据、串口与弹速 ================= -->
+    <section id="link" role="tabpanel" aria-labelledby="tab-link" tabindex="-1" hidden>
+      <div class="analysis-layout frontend-layout">
+        <aside id="link-parameters">
+          <h2>下位机参数</h2>
+          <div id="link-profile" hidden>
+            <form id="link-form" novalidate><div id="link-groups"></div></form>
+          </div>
+        </aside>
+        <div class="curve-stack">
+          <section class="card"><div class="title"><h2>IMU 姿态</h2><span id="link-imu-badge" class="badge">—</span></div>
+            <div class="feed"><canvas id="link-imu" class="camera-output" width="704" height="360" aria-label="下位机上报的四元数解算出的横滚、俯仰、偏航"></canvas></div>
+            <div class="readout"><div id="link-euler" class="readings"></div></div>
+          </section>
+          <section class="card"><div class="title"><h2>下位机上报</h2><span id="link-source" class="badge">—</span></div>
+            <dl id="link-data" class="sys-info">
+              <div><dt>协议连接</dt><dd id="link-protocol">—</dd></div>
+              <div><dt>上报弹速</dt><dd id="link-speed">—</dd></div>
+              <div><dt>敌方颜色</dt><dd id="link-enemy">—</dd></div>
+              <div><dt>己方颜色</dt><dd id="link-self">—</dd></div>
+              <div><dt>颜色来源</dt><dd id="link-color-source">—</dd></div>
+              <div><dt>画面帧率</dt><dd id="link-fps">—</dd></div>
+            </dl>
           </section>
         </div>
       </div>
@@ -227,12 +231,6 @@
           <div class="title"><h2>串口与识别</h2><span id="sys-config-path" class="badge">—</span></div>
           <form id="sys-params-form" novalidate>
             <div id="sys-params-groups"></div>
-            <div class="actions settings-actions">
-              <button id="sys-apply" type="submit" class="primary" disabled>应用到内存</button>
-              <button id="sys-save" type="button" title="把已应用参数写回配置文件" disabled>保存到文件</button>
-              <button id="sys-reload" type="button" title="从配置文件重新读取，覆盖当前草稿" disabled>从文件重载</button>
-            </div>
-            <output id="sys-params-status" role="status">正在读取</output>
           </form>
           <p class="field-note">串口设备和模型路径修改后需重启自瞄服务生效。</p>
         </section>

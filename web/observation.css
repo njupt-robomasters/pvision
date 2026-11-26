@@ -24,6 +24,12 @@ nav [role=tab][aria-selected=true] { color: white; border-bottom-color: #c7f785;
 nav [role=tab]:not(:disabled):hover { background: #19423b; border-top-color: transparent; }
 .page-head, .title, .time-info, .plot-foot, .drive-head, .sim-bar { justify-content: space-between; gap: 12px; }
 .page-head { padding-block: 20px 16px; }
+/* 实车 / 仿真：单段式切换，中间分隔线，选中侧常亮 */
+.source-switch { display: inline-flex; border: 1px solid #bfcfc7; border-radius: 7px; overflow: hidden; background: #fff; }
+.source-switch button { border: 0; border-radius: 0; min-height: 32px; padding: 4px 16px; background: transparent; color: var(--muted); font: 600 12px/1.2 inherit; }
+.source-switch button + button { border-left: 1px solid #bfcfc7; }
+.source-switch button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.source-switch button[aria-pressed="true"]:not(:disabled):hover { background: #095847; }
 /* 页头参数文件栏：所有页面共用同一份配置选择与文件操作 */
 .config-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 11px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 9px; background: #f6faf7; }
 .config-bar > label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -229,8 +235,8 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 .sys-actions-card .title { padding: 12px 16px 0; }
 
 /* ---- 识别参数侧栏（frontend-profile） ---- */
-#fe-groups details summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-#fe-groups summary small { color: var(--muted); font-weight: 400; font-size: 11px; font-family: Consolas, monospace; }
+#fe-groups details summary, #link-groups details summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#fe-groups summary small, #link-groups summary small { color: var(--muted); font-weight: 400; font-size: 11px; font-family: Consolas, monospace; }
 #fe-groups label.dirty input { border-color: #d6a72a; background: #fffaea; }
 #fe-groups .check-field { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; color: var(--pine); font-weight: 600; }
 #fe-groups .check-field input { width: auto; min-height: 0; }
@@ -283,15 +289,15 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 
 /* <details> 折叠箭头统一：一律隐藏原生 marker，改用左侧自绘三角，
    避免 flex 布局的 summary 没有箭头、普通 summary 有箭头的不一致 */
-:is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) summary {
+:is(#backend-parameters, #frontend-parameters, #link-parameters, #sim-config-dock, #sys-params-groups) summary {
   list-style: none;
   display: flex;
   align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
 }
-:is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) summary::-webkit-details-marker { display: none; }
-:is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) summary::before {
+:is(#backend-parameters, #frontend-parameters, #link-parameters, #sim-config-dock, #sys-params-groups) summary::-webkit-details-marker { display: none; }
+:is(#backend-parameters, #frontend-parameters, #link-parameters, #sim-config-dock, #sys-params-groups) summary::before {
   content: '';
   flex: none;
   width: 0;
@@ -303,7 +309,7 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
   transition: transform .12s ease;
 }
 :is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) details[open] > summary::before { transform: rotate(90deg); }
-:is(#backend-parameters, #frontend-parameters, #sim-config-dock, #sys-params-groups) summary > small { margin-left: auto; }
+:is(#backend-parameters, #frontend-parameters, #link-parameters, #sim-config-dock, #sys-params-groups) summary > small { margin-left: auto; }
 
 /* 自瞄前端：左参数、右识别画面 */
 .frontend-layout { grid-template-columns: minmax(280px, .85fr) minmax(0, 2.2fr); }
@@ -342,7 +348,7 @@ button.toggle[aria-pressed=true] { color: #fff; border-color: #13755b; backgroun
 button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 
 /* 默认尺寸放下全部内容；右下角可直接拖动缩放 */
-.console.floating { --console-width: min(680px, calc(100vw - 16px)); width: var(--console-width); max-height: calc(100dvh - 24px); overflow: auto; resize: both; min-width: 360px; min-height: 320px; }
+.console.floating { --console-width: min(420px, calc(100vw - 16px)); width: var(--console-width); max-height: calc(100dvh - 24px); overflow: auto; resize: both; min-width: 320px; min-height: 320px; }
 
 /* 控制台三个区块同构：标题行 + .console-form 内容，字体与间距完全一致 */
 .console .console-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -398,3 +404,6 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 #open-console[aria-expanded=true] { color: #fff; background: var(--pine); }
 #approve-fire[aria-pressed=false]:not(:disabled):hover { border-color: #d67b82; background: #fdf2f4; }
 .sim-actions button { min-width: 76px; }
+
+#link-imu { display: block; width: 100%; height: 210px; }
+#link-parameters details { margin: 8px 0; }

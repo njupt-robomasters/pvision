@@ -32,6 +32,14 @@
 - [x] 拖动时间轴进入回看后窗口冻结，时间轴与曲线不再随新帧滚动；后台继续记录，点「回到实时」跳回最新窗口。
 - [x] 时间轴、曲线横轴、悬停读数改为窗口内相对时间，最大值等于所选窗口长度。
 
+## 配置与参数
+
+- [x] 配置按数据源分目录：`configs/real/`、`configs/sim/`，默认项登记到 `configs/system.yaml`，删除 `configs/sentry.yaml` 与 `configs/default_config`。
+- [x] 页头新增共用参数文件栏：下拉（每次展开重扫磁盘）、应用到内存、保存到文件、重新加载、设为默认。
+- [x] 下拉只列当前数据源目录下的文件，实车只列 real/、仿真只列 sim/。
+- [x] 「保存到文件」一次写全部分组，「重新加载」一次重读全部分组。
+- [x] `pvision.sh`、`pvision` 与各测试的默认配置路径同步改为 `configs/real/real.yaml`（相机测试用 `configs/real/camera.yaml`）。
+
 ## 其他
 
 - [x] 移除未使用的 `io/mindvision/`（迈德威视 SDK 副本，28 MB，构建未引用）。

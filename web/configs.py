@@ -20,7 +20,8 @@ SYSTEM = CONFIGS / 'system.yaml'  # 默认配置登记表：real / sim 各指向
 DIRECTORIES = {'real': CONFIGS / 'real', 'sim': CONFIGS / 'sim'}  # 数据源目录，各自放若干配置文件
 ASSETS = ROOT / 'assets'
 TOP_KEY = re.compile(r'^(?P<key>[A-Za-z_][A-Za-z0-9_]*):(?:[^#]*?)(?P<comment>\s+#.*)?$')
-SECTIONS = {'backend': params.BACKEND_GROUPS, 'frontend': params.FRONTEND_GROUPS, 'system': params.SYSTEM_GROUPS}
+SECTIONS = {'backend': params.BACKEND_GROUPS, 'frontend': params.FRONTEND_GROUPS,
+            'system': params.SYSTEM_GROUPS, 'link': params.LINK_GROUPS}
 
 
 def relative(path):

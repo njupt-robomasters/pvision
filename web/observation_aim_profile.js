@@ -9,6 +9,7 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
   const ENDPOINT = `params/${source}/backend`;
   const find = id => form.querySelector(`#${prefix}-${id}`);
   const status = find('profile-status');
+  const setStatus = text => { if (status) status.textContent = text; };
   const buttons = ['apply', 'save', 'reload', 'import'].map(find);
   const inputs = new Map();
   let busy = false, applied = {}, loaded = false, schemaGroups = [];
@@ -77,8 +78,8 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
       const pathLabel = find('file-name');
       if (pathLabel) pathLabel.textContent = `参数文件 ${data.path}`;
       applied = data.current; writeAll(applied); loaded = true;
-      status.textContent = '';
-    } catch (error) { status.textContent = `参数读取失败：${error.message}`; }
+      setStatus('');
+    } catch (error) { setStatus(`参数读取失败：${error.message}`); }
     finally { busy = false; refreshControls(); }
   }
 
@@ -89,7 +90,7 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
       const invalid = [...inputs.values()].find(input => !input.validity.valid);
       if (invalid) {
         invalid.closest('details').open = true;
-        status.textContent = `${invalid.closest('label').textContent.trim()}：请输入有效数值`;
+        setStatus(`${invalid.closest('label').textContent.trim()}：请输入有效数值`);
         invalid.reportValidity(); return;
       }
       payload.values = Object.fromEntries([...inputs].map(([name, input]) => [name, readInput(input)]));
@@ -99,23 +100,23 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
       const data = await post(ENDPOINT, payload);
       if (data.file && action === 'reload') {
         writeAll(data.file);
-        status.textContent = '已重新读取参数文件 · 标黄字段待应用';
+        setStatus('已重新读取参数文件 · 标黄字段待应用');
       } else if (data.current) {
         applied = data.current; writeAll(applied);
-        status.textContent = action === 'apply' ? '已应用到仿真火控' : '已把当前应用值写入参数文件';
+        setStatus(action === 'apply' ? '已应用到仿真火控' : '已把当前应用值写入参数文件');
       } else if (action === 'import') {
         // import：从 car 配置文件读取 backend 参数作为草稿
         const car = await request('params/car/backend');
-        writeAll(car.current); status.textContent = '已导入车端配置的自瞄参数 · 标黄字段待应用';
+        writeAll(car.current); setStatus('已导入车端配置的自瞄参数 · 标黄字段待应用');
       } else {
-        status.textContent = '已完成';
+        setStatus('已完成');
       }
     } catch (error) {
-      status.textContent = `操作失败：${error.message}`;
+      setStatus(`操作失败：${error.message}`);
     } finally { busy = false; refreshControls(); }
   }
 
-  form.oninput = event => { if (event.target.name) { markDirty(); status.textContent = '草稿待应用'; } };
+  form.oninput = event => { if (event.target.name) { markDirty(); setStatus('草稿待应用'); } };
   if (form.tagName === 'FORM') form.onsubmit = event => { event.preventDefault(); edit('apply'); };
   if (find('apply')) find('apply').onclick = () => edit('apply');
   if (find('save')) find('save').onclick = () => edit('save');

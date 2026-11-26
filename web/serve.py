@@ -264,7 +264,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, {})
             if action in ('save', 'reload'):
                 # 整文件操作：所有分组一起落盘 / 一起重读
-                for name in ('backend', 'frontend', 'system'):
+                for name in ('backend', 'frontend', 'system', 'link'):
                     if action == 'save':
                         profile.save(name)
                     else:

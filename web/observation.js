@@ -8,6 +8,7 @@ import { setupSystem } from './observation_system.js';
 import { setupConfigBar } from './observation_config_bar.js';
 import { setupFrontendProfile } from './observation_frontend_profile.js';
 import { setupCalibration } from './observation_calibration.js';
+import { setupLink, displayLink } from './observation_link.js';
 import { fireChannels } from './observation_fire_chart.js';
 import { readSettings, setupSettings, setSettings } from './observation_settings.js';
 import { request, post, tabs } from './workbench.js';
@@ -40,7 +41,7 @@ let consoleExpanded = false;
 const SCATTER_FADE_S = 6;
 
 // 页面即数据源入口：仿真页固定仿真；其余页由页头「实车 / 仿真」切换决定
-const PAGES = ['aim', 'frontend', 'simulator', 'calibration', 'system'];
+const PAGES = ['aim', 'frontend', 'link', 'simulator', 'calibration', 'system'];
 function activePage() {
   for (const id of PAGES) if (!get(id).hidden) return id;
   return 'aim';
@@ -66,6 +67,7 @@ const aimProfile = setupAimProfile(get('aim-profile'), 'car', 'aim');
 const systemPanel = setupSystem(get('system'));
 const frontendProfile = setupFrontendProfile(get('frontend-profile'));
 const showCalibration = setupCalibration(get('calibration'));
+const linkPanel = setupLink(get('link'));
 
 // 页头参数文件栏：实车与仿真各用自己目录下的文件，页面内按钮与页头按钮走同一套动作
 const configBar = setupConfigBar({
@@ -114,10 +116,10 @@ addEventListener('keydown', event => {
 function updatePanels() {
   const page = activePage();
   // 实车 / 仿真只属于自瞄后端：其余页按页面固定数据源
-  const switcher = document.querySelector('.source-switch');
-  if (switcher) switcher.hidden = page !== 'aim';
+  // 实车 / 仿真切换常驻：参数文件与数据源在每一页都能切换
   aimProfile.show(page === 'aim' && ready);
-  frontendProfile.show(page === 'frontend' && ready ? 'car' : null);
+  frontendProfile.show(page === 'frontend' && ready ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
+  linkPanel.show(page === 'link' && ready, sourceChoice === 'sim' ? 'sim' : 'car');
   showCalibration(page === 'calibration' ? 'live' : null);
   systemPanel.show(page === 'system');
   configBar.setPage(page);
@@ -406,6 +408,10 @@ function display() {
     get('timeline').setAttribute('aria-valuetext', `${(Number(get('timeline').value) - base).toFixed(3)} s`);
     get('time').textContent = frame ? `${(frame.time - base).toFixed(2)} / ${(frames.at(-1).time - base).toFixed(2)} s` : '—';
     get('timeline').disabled = busy || frames.length < 2; get('return-live').disabled = busy || !reviewing;
+  } else if (page === 'link') {
+    // 下位机通信：IMU 姿态取当前数据源的帧（仿真取虚拟云台，实车取下位机上报）
+    const store = sourceChoice === 'sim' ? sim : live;
+    displayLink(store.frames.at(-1) ?? null, sourceChoice === 'sim' ? 'sim' : 'car');
   } else if (page === 'frontend') {
     displayLive();
   } else if (page === 'simulator') {
