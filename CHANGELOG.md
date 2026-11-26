@@ -99,6 +99,7 @@
 
 ### Fixed
 
+- 推理设备显示与真实执行设备不一致：`GPU` 编译失败降级 CPU 后仍上报 `GPU`，页面和日志都看不出在跑 CPU。`yolo.cpp` 改为记录实际编译成功的设备，降级后显示 `CPU`；`pvision.sh install-deps` 补装 `libopenvino-intel-gpu-plugin-2024.4.0` 并把当前用户加入 `render` / `video` 组（核显编译报 `Context was not initialized` 的原因，加组后需重新登录）。实测 i5-1235U + Iris Xe：同一模型 CPU 15.8 ms、核显 6.3 ms，环路 37 fps → 115 fps。
 - 小陀螺转速估计周期塌陷：装甲板接近侧视时朝向观测会跳到镜像解（单帧 1.2~3.1 rad），EKF 直接采信后转速估计从 6.2 掉到 0.7 再花约 0.3 s 爬回。`target.cpp` 增加朝向观测门控（与预测相差 >1.0 rad 时只信位置），并按视线与板法线的夹角放大朝向观测方差；仿真实测 6 rad/s、0.5 px 角点噪声下标准差由 1.19 降到 0.14。
 - 服务端推送帧数上限的判断写成全局名（缺 `self.`），WebSocket 每次推送抛异常，页面收不到遥测与画面；改为 `self.MAX_FRAMES_PER_PUSH`。
 

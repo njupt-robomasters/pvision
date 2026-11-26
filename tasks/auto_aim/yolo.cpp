@@ -83,20 +83,20 @@ YOLO::YOLO(const std::string & config_path) : detector_(config_path, false)
   model = ppp.build();
 
   // AUTO 由 OpenVINO 选择设备：有 Intel GPU 时用 GPU，否则 CPU；AUTO 不可用时自动降级 CPU
+  // device_ 记录实际编译成功的设备，降级后网页和日志显示 CPU，避免设成 GPU 却仍跑 CPU 时看不出来
+  std::string compiled_device = device;
   try {
     compiled_model_ = core_.compile_model(
       model, device, ov::hint::performance_mode(ov::hint::PerformanceMode::LATENCY));
   } catch (const ov::Exception & e) {
-    if (device != "CPU") {
-      tools::logger()->warn("[YOLO] device={} 不可用（{}），降级为 CPU", device, e.what());
-      compiled_model_ = core_.compile_model(
-        model, "CPU", ov::hint::performance_mode(ov::hint::PerformanceMode::LATENCY));
-    } else {
-      throw;
-    }
+    if (device == "CPU") throw;
+    tools::logger()->warn("[YOLO] device={} 不可用（{}），降级为 CPU", device, e.what());
+    compiled_model_ = core_.compile_model(
+      model, "CPU", ov::hint::performance_mode(ov::hint::PerformanceMode::LATENCY));
+    compiled_device = "CPU";
   }
   request_ = compiled_model_.create_infer_request();
-  device_ = device;
+  device_ = compiled_device;
   if (device == "AUTO") {
     try {
       const auto devices = compiled_model_.get_property(ov::execution_devices);

@@ -59,8 +59,15 @@ cmd_install_deps() {
     sudo apt-get update -qq
     sudo apt-get install -y libopenvino-dev-2024.4.0 \
         libopenvino-intel-cpu-plugin-2024.4.0 \
+        libopenvino-intel-gpu-plugin-2024.4.0 \
         libopenvino-auto-plugin-2024.4.0 \
         libopenvino-hetero-plugin-2024.4.0
+    # 核显推理还要能打开 /dev/dri/renderD128：当前用户不在 render 组时 GPU 编译报
+    # Context was not initialized 并降级 CPU；加组后重新登录才生效
+    if ! id -nG | tr ' ' '\n' | grep -qx render; then
+        sudo usermod -aG render,video "$(id -un)"
+        echo "[install-deps] 已把 $(id -un) 加入 render/video 组，重新登录后 GPU 推理才可用"
+    fi
     # 网页服务的 Python 依赖：标定要用 cv2，参数与仿真要用 numpy、yaml
     if python3 -c "import cv2, numpy, yaml" 2>/dev/null; then
         echo "[install-deps] Python 依赖就绪（cv2 / numpy / yaml）"
