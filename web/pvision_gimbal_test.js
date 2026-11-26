@@ -44,11 +44,15 @@ export function setupGimbalTest({canStart, source}) {
     };
   }
 
-  // 正弦模式才用频率；扫频留待后续，界面上先只显示有用的字段
+  // 阶跃不需要频率；正弦给固定频率，扫频给起始频率（十倍频程）
   function syncFields() {
     const mode = form?.elements.mode.value ?? 'step';
-    const label = document.getElementById('gt-frequency-field');
-    if (label) label.hidden = mode !== 'sine';
+    const field = document.getElementById('gt-frequency-field');
+    if (field) field.hidden = mode === 'step';
+    const label = document.getElementById('gt-frequency-label');
+    if (label) label.textContent = mode === 'sweep' ? '起始频率 (Hz)' : '频率 (Hz)';
+    const duration = form?.elements.duration_s;
+    if (duration && mode === 'sweep' && Number(duration.value) < 5) duration.value = '10';
   }
 
   async function begin() {
@@ -58,7 +62,8 @@ export function setupGimbalTest({canStart, source}) {
     params = next; samples = []; results = null; running = true;
     setButtons(); syncFields();
     setBadge('测试中', true);
-    set('gt-status', `${params.axis === 'yaw' ? '偏航' : '俯仰'} · ${params.mode === 'step' ? '阶跃' : '正弦'} ±${params.amplitude_deg}° · 持续 ${params.duration_s} s`);
+    const modeName = {step: '阶跃', sine: '正弦', sweep: '扫频'}[params.mode] ?? params.mode;
+    set('gt-status', `${params.axis === 'yaw' ? '偏航' : '俯仰'} · ${modeName} ±${params.amplitude_deg}° · 持续 ${params.duration_s} s`);
     paintResults();
     try {
       await send({...params});
@@ -127,6 +132,29 @@ export function setupGimbalTest({canStart, source}) {
         ['超调', `${Math.max(0, (Math.abs(peak - baseline) - Math.abs(step)) / Math.abs(step) * 100).toFixed(1)} %`],
         ['稳态误差', `${(target - (baseline + (params.amplitude_deg || 0))).toFixed(2)}°`],
       ];
+    } else if (params.mode === 'sweep') {
+      // 对数扫频：在若干频率上取两倍周期的窗口，拟合同频幅值与相位
+      const f0 = params.frequency_hz, span = last.t - first.t;
+      const rows = [['轴 / 模式', `${axisName} 扫频 ${f0} → ${(f0 * 10).toFixed(1)} Hz`]];
+      for (let i = 0; i < 5; i++) {
+        const fraction = (i + 0.5) / 5;
+        const frequency = f0 * Math.pow(10, fraction);
+        const center = first.t + span * fraction;
+        const half = 1 / frequency;
+        const window = samples.filter(s => s.t >= center - half && s.t <= center + half);
+        if (window.length < 8) continue;
+        const y = fitSinusoid(window, 2 * Math.PI * frequency);
+        const r = fitSinusoid(window.map(s => ({t: s.t, pose: s.command})), 2 * Math.PI * frequency);
+        if (!y || !r || r.amplitude < 1e-3) continue;
+        const gain = y.amplitude / r.amplitude;
+        let phase = (y.phase - r.phase) * DEG;
+        phase = ((phase + 540) % 360) - 180;
+        rows.push([`${frequency.toFixed(2)} Hz`, `${gain.toFixed(3)} · ${phase.toFixed(0)}°`]);
+      }
+      results = rows.length > 1 ? rows : null;
+      if (results) results.push(['采样', `${samples.length} 帧 · ${elapsed.toFixed(2)} s`]);
+      paintResults();
+      return;
     } else {
       const omega = 2 * Math.PI * params.frequency_hz;
       // 取后半段避免起始瞬态：最小二乘拟合同频正余弦

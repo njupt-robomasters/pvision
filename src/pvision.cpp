@@ -51,8 +51,18 @@ struct GimbalTest
       active = false;
       return std::nullopt;
     }
-    double signal = mode == "step" ? (t >= 0.5 ? amplitude : 0.0)
-                                   : amplitude * std::sin(2 * M_PI * frequency * t);
+    double signal;
+    if (mode == "step") {
+      signal = t >= 0.5 ? amplitude : 0.0;
+    } else if (mode == "sweep") {
+      // 对数扫频：一个十倍频程（起始频率 → 10 倍），相位为瞬时角频率的积分
+      constexpr double RATIO = 10.0;
+      const double omega0 = 2 * M_PI * frequency;
+      const double k = std::log(RATIO) / std::max(1e-6, duration);
+      signal = amplitude * std::sin(omega0 / k * (std::exp(k * t) - 1));
+    } else {
+      signal = amplitude * std::sin(2 * M_PI * frequency * t);
+    }
     if (axis == "yaw") return std::make_pair(tools::limit_rad(base_yaw + signal), base_pitch);
     return std::make_pair(base_yaw, base_pitch + signal);
   }
@@ -187,8 +197,9 @@ int main(int argc, char * argv[])
             test.amplitude = std::clamp(message.at("amplitude_deg").get<double>(), -30.0, 30.0) * DEG2RAD;
             test.frequency = std::clamp(message.value("frequency_hz", 1.0), 0.05, 20.0);
             test.duration = std::clamp(message.value("duration_s", 5.0), 0.5, 30.0);
-            if ((mode != "step" && mode != "sine") || (test.axis != "yaw" && test.axis != "pitch")) {
-              throw std::invalid_argument("gimbal_test needs mode step|sine and axis yaw|pitch");
+            if ((mode != "step" && mode != "sine" && mode != "sweep") ||
+                (test.axis != "yaw" && test.axis != "pitch")) {
+              throw std::invalid_argument("gimbal_test needs mode step|sine|sweep and axis yaw|pitch");
             }
             test.base_yaw = ypr[0];
             test.base_pitch = ypr[1];

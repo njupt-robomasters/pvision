@@ -178,10 +178,11 @@
               <select id="gt-mode" name="mode">
                 <option value="step">阶跃</option>
                 <option value="sine">正弦</option>
+                <option value="sweep">扫频</option>
               </select>
             </label>
             <label>幅度 (°) <input id="gt-amplitude" name="amplitude_deg" type="number" value="5" min="-30" max="30" step="any" required></label>
-            <label id="gt-frequency-field">频率 (Hz) <input id="gt-frequency" name="frequency_hz" type="number" value="1" min="0.05" max="20" step="any" required></label>
+            <label id="gt-frequency-field"><span id="gt-frequency-label">频率 (Hz)</span> <input id="gt-frequency" name="frequency_hz" type="number" value="1" min="0.05" max="20" step="any" required></label>
             <label>持续 (s) <input id="gt-duration" name="duration_s" type="number" value="5" min="0.5" max="30" step="any" required></label>
           </form>
           <div class="actions profile-actions">

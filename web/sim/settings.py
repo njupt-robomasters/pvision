@@ -109,8 +109,8 @@ def gimbal_test(command):
     if command.get('mode') == 'off' and command.keys() == {'action', 'mode'}:
         return command
     if (command.keys() != {'action', 'mode', 'axis', 'amplitude_deg', 'frequency_hz', 'duration_s'}
-            or command['mode'] not in ('step', 'sine') or command['axis'] not in ('yaw', 'pitch')):
-        raise ValueError('云台测试需要 mode（step/sine）、axis（yaw/pitch）、amplitude_deg、frequency_hz、duration_s')
+            or command['mode'] not in ('step', 'sine', 'sweep') or command['axis'] not in ('yaw', 'pitch')):
+        raise ValueError('云台测试需要 mode（step/sine/sweep）、axis（yaw/pitch）、amplitude_deg、frequency_hz、duration_s')
     for key, low, high in (('amplitude_deg', -30, 30), ('frequency_hz', 0.05, 20), ('duration_s', 0.5, 30)):
         if not finite_number(command[key]) or not low <= command[key] <= high:
             raise ValueError(f'{key} 须在 {low} 至 {high} 之间')

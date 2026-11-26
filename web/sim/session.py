@@ -70,7 +70,15 @@ class Simulation:
             self.test = None
             return None
         amplitude = math.radians(test['amplitude_deg'])
-        signal = (amplitude if t >= 0.5 else 0.0) if test['mode'] == 'step' else amplitude * math.sin(math.tau * test['frequency_hz'] * t)
+        if test['mode'] == 'step':
+            signal = amplitude if t >= 0.5 else 0.0
+        elif test['mode'] == 'sweep':
+            # 与车端一致：一个十倍频程，相位为瞬时角频率的积分
+            omega0 = math.tau * test['frequency_hz']
+            k = math.log(10.0) / max(1e-6, test['duration_s'])
+            signal = amplitude * math.sin(omega0 / k * (math.exp(k * t) - 1))
+        else:
+            signal = amplitude * math.sin(math.tau * test['frequency_hz'] * t)
         yaw, pitch = test['base']
         return [yaw + signal, pitch] if test['axis'] == 'yaw' else [yaw, pitch + signal]
 
