@@ -105,7 +105,7 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
         setStatus(action === 'apply' ? '已应用到仿真火控' : '已把当前应用值写入参数文件');
       } else if (action === 'import') {
         // import：从 car 配置文件读取 backend 参数作为草稿
-        const car = await request('params/car/backend');
+        const car = await request('params/real/backend');
         writeAll(car.current); setStatus('已导入车端配置的自瞄参数 · 标黄字段待应用');
       } else {
         setStatus('已完成');

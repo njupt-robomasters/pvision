@@ -13,6 +13,8 @@ export function createStream(handlers = {}) {
   const decoder = new TextDecoder();
   let nextId = 1, retry = null, connected = false;
   let socket = null;
+  // 链路速率：最近 2 s 收到的字节数，页头据此显示带宽与是否连上
+  const traffic = [];
 
   function send(message) {
     if (!socket || socket.readyState !== WebSocket.OPEN) return false;
@@ -84,6 +86,10 @@ export function createStream(handlers = {}) {
     };
     socket.onerror = () => socket?.close();
     socket.onmessage = (event) => {
+      const size = typeof event.data === 'string' ? event.data.length : event.data.byteLength ?? 0;
+      const now = performance.now();
+      traffic.push([now, size]);
+      while (traffic.length && now - traffic[0][0] > 2000) traffic.shift();
       if (typeof event.data === 'string') receive(JSON.parse(event.data));
       else decode(event.data);
     };
@@ -110,6 +116,14 @@ export function createStream(handlers = {}) {
     },
     // since=now：服务端只回当前状态，网页从这一刻开始记录
     reset: (source) => send({op: 'reset', source}),
+    // 链路状态与带宽：Rate 是最近 2 s 的平均字节速率，Connected 看套接字是否还在
+    stats: () => {
+      const now = performance.now();
+      while (traffic.length && now - traffic[0][0] > 2000) traffic.shift();
+      const bytes = traffic.reduce((sum, [, size]) => sum + size, 0);
+      const span = traffic.length ? Math.min(2000, now - traffic[0][0]) : 0;
+      return {rate: span > 0 ? bytes / span * 1000 : 0, connected: socket?.readyState === WebSocket.OPEN};
+    },
     next: (source) => new Promise(resolve => firsts[source].push(resolve)),
   };
 }

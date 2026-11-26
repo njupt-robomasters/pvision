@@ -4,6 +4,7 @@ import { post } from './workbench.js';
 // 数据来自遥测帧 rig.setpoint_rad（测试指令）与 rig.pose_rad（云台实际角）
 
 const DEG = 180 / Math.PI;
+const LIVE_SECONDS = 60;   // 常驻曲线保留最近 60 s，够看整段阶跃与扫频
 
 export function setupGimbalTest({canStart, source}) {
   const get = id => document.getElementById(id);
@@ -97,15 +98,19 @@ export function setupGimbalTest({canStart, source}) {
   }
 
   // 每帧采样：指令角取遥测下发的设定值，实际角取云台姿态
+  // 不测的时候也一直记，曲线常驻显示当前响应；开始测试时清空，只算这一次
   function sample(frame) {
-    if (!running || !frame) return;
-    const index = params?.axis === 'pitch' ? 1 : 0;
+    if (!frame) return;
+    const index = (params?.axis ?? form?.elements.axis.value) === 'pitch' ? 1 : 0;
     const pose = frame.rig?.pose_rad?.[index];
     const command = frame.rig?.setpoint_rad?.[index];
     if (!Number.isFinite(pose) || !Number.isFinite(command)) return;
     const last = samples.at(-1);
     if (last && frame.time <= last.t) return;   // 同一帧不重复采样
     samples.push({t: frame.time, pose: pose * DEG, command: command * DEG});
+    // 常驻曲线只留最近 LIVE_SECONDS，回看区间靠拖动查看
+    const cutoff = frame.time - LIVE_SECONDS;
+    while (samples.length > 2 && samples[0].t < cutoff) samples.shift();
     draw();
   }
 
@@ -251,7 +256,7 @@ export function setupGimbalTest({canStart, source}) {
   }
 
   // ---- 曲线：常驻全段，拖动平移、滚轮缩放、悬停读数、双击回全段 ----
-  const PAD = {left: 46, right: 12, top: 14, bottom: 22};
+  const PAD = {left: 46, right: 12, top: 26, bottom: 24};
   let view = null;   // 可见时间窗 {start, span}；null 表示全段
   let hover = null;  // 悬停时刻
   let drag = null;
@@ -325,8 +330,8 @@ export function setupGimbalTest({canStart, source}) {
     line(s => s.pose, '#1766a1', false);
 
     ctx.textAlign = 'left'; ctx.font = '11px Consolas, monospace';
-    ctx.fillStyle = '#537365'; ctx.fillText('— 实际角', left + 4, top - 2);
-    ctx.fillStyle = '#8aa79a'; ctx.fillText('-- 指令角', left + 74, top - 2);
+    ctx.fillStyle = '#537365'; ctx.fillText('— 实际角', left + 4, top - 10);
+    ctx.fillStyle = '#8aa79a'; ctx.fillText('-- 指令角', left + 74, top - 10);
 
     // 悬停：竖线加读数，读出该时刻的指令角与实际角
     if (hover !== null && shown.length) {

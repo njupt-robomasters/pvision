@@ -1,19 +1,15 @@
 """网页标定：棋盘格内参标定与相机—云台手眼标定（替代原 calibration/ 目录下的命令行工具）。
 
-抓拍的原图和四元数存到 records/calibration/<时刻>/，便于复核；标定结果由网页一键写入所选配置文件。
+抓拍只留在内存里（角点与当时的四元数），不落盘；标定结果由网页一键写入所选配置文件。
 手眼标定沿用原 calibrate_handeye.cpp 的做法：云台在世界系的姿态来自 IMU 四元数，
 标定板相对相机来自 PnP，cv2.calibrateHandEye 解出 R/t_camera2gimbal。
 """
 import math
 import threading
-import time
-from pathlib import Path
 
 import cv2
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-RECORDS = ROOT / 'records' / 'calibration'
 CRITERIA = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01)
 
 
@@ -38,7 +34,6 @@ class Calibration:
         self.reset()
 
     def reset(self):
-        self.directory = None
         self.views = []  # {index, ok, corners, q_wxyz, size, error_px, center}
         self.next_index = 1
         self.intrinsics = None
@@ -46,13 +41,14 @@ class Calibration:
 
     def describe(self):
         with self.lock:
-            return {'pattern': self.pattern, 'directory': self.directory and str(self.directory.relative_to(ROOT)),
+            return {'pattern': self.pattern,
                     'views': [{'index': view['index'], 'ok': view['ok'], 'error_px': view.get('error_px'),
                                'center': view.get('center')} for view in self.views],
                     'quality': self.quality(), 'intrinsics': self.intrinsics, 'handeye': self.handeye}
 
     def quality(self):
-        """抓拍质量与覆盖：给每张打重投影误差，页面据此判断样本够不够、覆盖面够不够。"""
+        """抓拍质量与覆盖：给每张打重投影误差，页面据此判断样本够不够、覆盖面够不够。
+        spread 是板心在画面里的归一化散布，angle_spread 是各张云台姿态（偏航、俯仰）的标准差，单位度。"""
         usable = [view for view in self.views if view['ok']]
         errors = [view['error_px'] for view in usable if view.get('error_px') is not None]
         centers = [view['center'] for view in usable if view.get('center')]
@@ -61,9 +57,24 @@ class Calibration:
             mx = sum(point[0] for point in centers) / len(centers)
             my = sum(point[1] for point in centers) / len(centers)
             spread = (sum((point[0] - mx) ** 2 + (point[1] - my) ** 2 for point in centers) / len(centers)) ** 0.5
+        angles = [self.view_angles(view['q_wxyz']) for view in usable if view.get('q_wxyz')]
+        angle_spread = None
+        if len(angles) >= 2:
+            my = sum(item[0] for item in angles) / len(angles)
+            mp = sum(item[1] for item in angles) / len(angles)
+            angle_spread = (sum((item[0] - my) ** 2 + (item[1] - mp) ** 2 for item in angles) / len(angles)) ** 0.5
         return {'total': len(self.views), 'usable': len(usable), 'failed': len(self.views) - len(usable),
                 'mean_px': sum(errors) / len(errors) if errors else None,
-                'worst_px': max(errors) if errors else None, 'spread': spread}
+                'worst_px': max(errors) if errors else None, 'spread': spread,
+                'angle_spread': angle_spread}
+
+    @staticmethod
+    def view_angles(q_wxyz):
+        """四元数 → 云台偏航、俯仰（度），用来看抓拍时云台转开的角度够不够。"""
+        w, x, y, z = q_wxyz
+        yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+        pitch = math.asin(max(-1.0, min(1.0, 2 * (w * y - z * x))))
+        return math.degrees(yaw), math.degrees(pitch)
 
     def set_pattern(self, values):
         if (not isinstance(values, dict) or values.keys() != {'cols', 'rows', 'square_mm'}
@@ -94,13 +105,8 @@ class Calibration:
                 gray, size, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE | cv2.CALIB_CB_FAST_CHECK)
             if ok:
                 corners = cv2.cornerSubPix(gray, corners, (5, 5), (-1, -1), CRITERIA)
-            if self.directory is None:
-                self.directory = RECORDS / time.strftime('%Y%m%d_%H%M%S')
-                self.directory.mkdir(parents=True, exist_ok=True)
             index = self.next_index
             self.next_index += 1
-            (self.directory / f'{index}.png').write_bytes(png)
-            (self.directory / f'{index}.txt').write_text(' '.join(map(str, q_wxyz)) + '\n', encoding='utf-8')
             view = {'index': index, 'ok': bool(ok), 'corners': corners if ok else None,
                     'q_wxyz': q_wxyz, 'size': (image.shape[1], image.shape[0])}
             if ok:
@@ -131,6 +137,11 @@ class Calibration:
     def remove(self, index):
         with self.lock:
             self.views = [view for view in self.views if view['index'] != index]
+
+    def clear(self):
+        """清空抓拍与已解结果：页面「清空」用，服务端一起清，刷新页面不会又回来。"""
+        with self.lock:
+            self.reset()
 
     def calibrate(self):
         with self.lock:

@@ -1,7 +1,7 @@
 import { request, post } from './workbench.js';
 
 // 识别参数侧栏：detector / ROI / camera 分组
-// 车端源 → /api/params/car/frontend；仿真源 → /api/params/sim/frontend
+// 车端源 → /api/params/real/frontend；仿真源 → /api/params/sim/frontend
 // 配置文件选择 → GET/POST /api/params/{source}
 
 export function setupFrontendProfile(container) {
@@ -44,7 +44,10 @@ export function setupFrontendProfile(container) {
       const summary = document.createElement('summary');
       summary.innerHTML = `<span>${group.title}</span><small>${group.origin}</small>`;
       const box = document.createElement('div'); box.className = 'fields';
-      for (const field of group.fields) {
+      // 勾选项排在分组最后一行、单独占满整行：夹在一堆数值中间既不像开关，也打乱栅格对齐
+      const ordered = [...group.fields.filter(field => field.kind !== 'bool'),
+                       ...group.fields.filter(field => field.kind === 'bool')];
+      for (const field of ordered) {
         const label = document.createElement('label');
         label.title = `${field.name}${field.hint ? ' · ' + field.hint : ''}`;
         let input;
@@ -155,8 +158,18 @@ export function setupFrontendProfile(container) {
 
   const dirty = () => [...inputs].some(([name, input]) => readInput(input) !== applied[name]);
 
+  // ROI：页面据此在识别画面上画出裁剪框，并显示真正送进网络的裁剪结果
+  function roi() {
+    const enabled = Boolean(inputs.get('use_roi')?.checked);
+    const value = name => { const input = inputs.get(name); return input ? input.valueAsNumber : NaN; };
+    return {enabled, x: value('roi_x'), y: value('roi_y'), width: value('roi_width'), height: value('roi_height')};
+  }
+
+
   return {
     dirty,
+    roi,
+    sync: syncRoi,
     apply: () => editParams('apply'),
     save: () => editParams('save'),
     reload: () => editParams('reload'),

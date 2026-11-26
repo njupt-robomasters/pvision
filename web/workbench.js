@@ -1,7 +1,7 @@
 // API 路由：仿真用 /api/sim/，实车用 /api/live/，共用用 /api/
 const TIMEOUT = 5000;
 
-// 实时命令（仿真会话、实车命令）走 pvision_stream.js 的 WebSocket；参数文件、标定、系统仍走 HTTP
+// 实时命令（仿真会话、实车命令）走 stream.js 的 WebSocket；参数文件、标定、系统仍走 HTTP
 let realtime = null;
 export const useRealtime = link => { realtime = link; };
 

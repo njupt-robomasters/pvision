@@ -433,3 +433,130 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 :is(#backend-parameters, #frontend-parameters, #link-parameters) details { margin: 6px 0; padding: 0 8px; }
 :is(#backend-parameters, #frontend-parameters, #link-parameters) summary { padding-block: 7px; }
 :is(#backend-parameters, #frontend-parameters, #link-parameters) details .fields { gap: 6px 10px; padding-bottom: 8px; }
+/* ---- 相机标定页：抓拍在上，内参与外参并排 ---- */
+.cal-page { align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.cal-page > .cal-capture { grid-column: 1 / -1; }
+.cal-capture-body { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 18px; padding: 0 16px 14px; align-items: start; }
+.cal-capture-controls { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.cal-capture-controls .rig-actions { margin: 0; }
+.cal-pattern { margin: 0; }
+.cal-view-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; min-height: 36px; font-size: 12.5px; color: var(--muted); }
+.cal-view-item { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px 0 8px; border-radius: 6px; font-size: 12px; font-weight: 650; border: 1px solid; cursor: default; font-variant-numeric: tabular-nums; }
+.cal-view-item button { border: 0; background: none; color: inherit; font-size: 15px; line-height: 1; padding: 2px 5px; cursor: pointer; border-radius: 4px; opacity: .55; }
+.cal-view-item button:hover { opacity: 1; background: #00000010; }
+.cal-view-item.ok { background: #e6f4ec; color: #196f42; border-color: #9fd4b2; }
+.cal-view-item.fail { background: #fdf2f4; color: #ae4051; border-color: #e8b4bb; }
+.cal-count { display: block; color: var(--muted); font-size: 12px; }
+.cal-live { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: start; }
+.cal-live figure { position: relative; margin: 0; display: grid; gap: 6px; }
+.cal-live canvas { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 8px; background: #101418; }
+.cal-live .plot-empty { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 4 / 3; display: grid; place-items: center; margin: 0; color: #8b949e; font-size: 13px; pointer-events: none; }
+.cal-live figcaption { font-size: 12px; color: var(--muted); }
+.cal-preview { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: #101418; }
+.cal-result { display: grid; gap: 0; padding: 0 16px 10px; margin: 0; }
+.cal-result > div { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid #edf1ee; }
+.cal-result > div:last-child { border-bottom: 0; }
+.cal-result .cal-head { color: var(--muted); font-size: 11px; border-bottom: 1px solid var(--line); }
+.cal-result dt { color: var(--muted); font-size: 12.5px; }
+.cal-result dd { margin: 0; font: 12.5px/1.5 "IBM Plex Mono", Consolas, monospace; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cal-result dd:last-child { color: var(--muted); }
+/* ---- 云台测试与延迟标定：左边参数、右边曲线，分析在下方 ---- */
+.rig-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-bottom: 16px; }
+.rig-card > .field-note { padding: 0 16px 8px; margin: 0; }
+.rig-test-body { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 18px; padding: 0 16px 12px; align-items: start; }
+.rig-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
+.rig-plot { display: grid; gap: 10px; min-width: 0; }
+.rig-plot .plot { margin: 0; }
+#gt-chart { height: clamp(230px, 34vh, 360px); cursor: crosshair; }
+#delay-chart { height: clamp(130px, 18vh, 200px); }
+.rig-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 16px 12px; }
+.rig-plot > .rig-actions { padding: 0; }
+.rig-actions output { flex: 1 1 140px; min-width: 0; color: var(--muted); font-size: 12.5px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rig-analysis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 18px;
+  padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+.rig-metrics h3, .rig-verdict h3 { margin: 0 0 6px; font-size: 12.5px; color: var(--pine); }
+.rig-analysis .sys-info { padding: 0; }
+.rig-verdict p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.65; }
+.delay-preview { position: relative; }
+.delay-preview canvas { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 8px; background: #101418; }
+.delay-preview .plot-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #8b949e; font-size: 13px; pointer-events: none; }
+.delay-flow { position: absolute; left: 10px; top: 8px; padding: 3px 8px; border-radius: 5px;
+  background: #0f2622cc; color: #d9f2e4; font: 12px/1.5 Consolas, monospace; font-variant-numeric: tabular-nums; }
+/* 合格线这组跟着表单栅格排，切到正弦/扫频时整组收起 */
+.gt-limits { display: contents; }
+.gt-limits[hidden] { display: none; }
+
+/* ================= 字体与排版统一（2026-11-27） ================= */
+/* 正文 15 px 起，标签与说明 13 px：参数栏和下拉不再显得小一号 */
+:root { font-size: 15px; }
+label, small, dt, .field-note, .cal-count, .config-path { font-size: 13px; }
+.rig-verdict p, .rig-actions output, .config-bar output { font-size: 12.5px; }
+button, select, input[type=number] { min-height: 36px; padding: 6px 11px; font-size: 14px; }
+.fields label { font-size: 13px; gap: 4px; }
+h1 { font-size: 26px; }
+h2 { font-size: 16.5px; }
+h3 { font-size: 14.5px; }
+
+/* 页头参数文件栏：字号与按钮对齐，长文件名省略 */
+.config-bar { gap: 12px; padding: 10px 14px; }
+.config-bar > label { font-size: 13.5px; font-weight: 600; color: var(--pine); gap: 8px; }
+.config-bar select { min-height: 36px; min-width: 200px; font-size: 14px; font-weight: 600; color: var(--pine); background: #fff; }
+.config-bar .actions button { font-size: 13.5px; }
+.config-bar output { line-height: 1.5; }
+
+/* 链路带宽徽标：连通时常绿，断开变灰红 */
+.badge.wire { font: 600 12px/1.4 Consolas, monospace; letter-spacing: .01em; white-space: nowrap; }
+.badge.wire[data-state=active] { color: #147a53; background: #e2f3e9; }
+.badge.wire[data-state=off] { color: #a3392d; background: #fbe9e7; }
+
+/* ================= 窄屏与手机：单列、左对齐、无横向溢出 ================= */
+@media (max-width: 760px) {
+  .mast-inner, main { padding-inline: 14px; }
+  .mast-inner { gap: 10px; min-height: 0; padding-block: 6px; flex-wrap: wrap; }
+  .brand small { display: none; }
+  nav { width: 100%; gap: 0; overflow-x: auto; scrollbar-width: thin; }
+  nav [role=tab] { font-size: 12.5px; padding-inline: 10px; border-bottom-width: 3px; }
+  .page-head { flex-direction: column; align-items: flex-start; gap: 10px; padding-block: 14px 10px; }
+  .page-head .actions { width: 100%; justify-content: flex-start; gap: 8px; flex-wrap: wrap; }
+  .page-head .actions #open-console { margin-left: auto; }
+
+  /* 参数栏：纵向排列，按钮均分一行 */
+  .config-bar { flex-direction: column; align-items: stretch; gap: 8px; }
+  .config-bar > label { width: 100%; }
+  .config-bar select { width: 100%; min-width: 0; max-width: none; }
+  .config-bar .actions { margin-left: 0; width: 100%; }
+  .config-bar .actions button { flex: 1 1 auto; }
+  .config-bar output { flex: 1 1 100%; }
+
+  /* 所有多列版面收成一列，顺序即阅读顺序 */
+  .workspace, .analysis-layout, .profiles, .sim-layout, .settings-page,
+  .cal-page, .cal-capture-body, .cal-live, .rig-test-body, .rig-analysis,
+  .frontend-layout, .rig-page { grid-template-columns: minmax(0, 1fr); }
+  .cal-page > .cal-capture { grid-column: auto; }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  #backend-parameters, #frontend-parameters { border-right: 0; padding-right: 0; }
+  .console .fields { grid-template-columns: minmax(0, 1fr); }
+  .cal-result > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cal-result dt { grid-column: 1 / -1; }
+  .cal-result .cal-head { display: none; }
+  .rig-actions output { flex: 1 1 100%; white-space: normal; }
+  #gt-chart { height: clamp(200px, 30vh, 260px); }
+  canvas.camera-output, .cal-live canvas { width: 100%; }
+  .card .title { padding-inline: 14px; }
+  .rig-actions, .rig-test-body, .rig-analysis, .cal-capture-body { padding-inline: 14px; }
+  .rig-card > .field-note, .cal-page .field-note { padding-inline: 14px; }
+}
+
+@media (max-width: 420px) {
+  :root { font-size: 14.5px; }
+  h1 { font-size: 22px; }
+  .config-bar .actions button { flex: 1 1 45%; font-size: 13px; }
+  .cal-view-item { height: 30px; font-size: 11.5px; }
+  .rig-analysis { gap: 12px; }
+}
+
+/* 相机占位文字压在画面上，不再另起一块把卡片撑高 */
+.feed > .placeholder { position: absolute; inset: 0; background: #101418; }
+/* 延迟预览按列宽收着放，不占满整个卡片高度 */
+.delay-preview { max-width: 460px; }
