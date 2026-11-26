@@ -103,12 +103,12 @@ bash pvision.sh stop
 | 文件 | 用途 |
 |---|---|
 | `configs/system.yaml` | 默认配置登记表：实车、仿真各指向一个配置文件 |
-| `configs/real.yaml` | 实车参数：识别、跟踪、瞄准、开火、相机标定、串口 |
-| `configs/camera.yaml` | 相机单独调试（`camera_test`）用的参数 |
-| `configs/calibration.yaml` | 内外参标定用棋盘格与初始外参 |
-| `configs/sim.yaml` | 仿真参数：车端参数，外加仿真环境（场景、相机安装、虚拟云台、弹丸物理） |
+| `configs/real.yaml` | 实车参数：识别、跟踪、瞄准、开火、相机标定、串口，外加仿真环境参数（实车不读） |
+| `configs/sim.yaml` | 仿真源默认参数：与 `real.yaml` 同构，可单独调仿真 |
+| `configs/camera.yaml` | 相机单独调试（`camera_test`）用的局部参数，不进网页参数下拉 |
 
-仿真文件末尾多一段仿真环境参数，实车文件不含这些键；网页参数下拉按数据源分别列出。
+两份完整配置都带仿真环境参数（场景、相机安装、虚拟云台、弹丸物理），车端按名取键、不读这一段；
+网页参数下拉列出 `configs/` 下所有完整配置，默认项登记在 `configs/system.yaml`。
 
 启动时校验参数范围，非法值直接抛异常退出，不会带着错参数跑。
 

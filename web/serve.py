@@ -3,6 +3,7 @@ import errno
 import glob
 import json
 import mimetypes
+import os
 import select
 import struct
 import sys
@@ -287,9 +288,7 @@ class Handler(SimpleHTTPRequestHandler):
         profile = self._profile_for(source)
         if section is None:
             # path 与 configs 都用仓库相对路径，前端才能直接比对上选中项
-            files = list_configs()
-            return self.send_json(200, {'configs': [name for name, _ in files],
-                                        'sim_files': [name for name, sim in files if sim],
+            return self.send_json(200, {'configs': list_configs(),
                                         'default': read_default(profile.source), 'models': model_choices(),
                                         'path': relative(profile.path), 'dirty': profile.dirty()})
         return self.send_json(200, profile.describe(section))
@@ -524,22 +523,25 @@ def parse_since(query):
     return None if raw == 'now' else int(raw)
 
 
-def serial_ports():
-    """下位机串口候选：先列本机实际存在的节点，再补常见节点，输入框按前缀联想。
+# 串口驱动：USB CDC、常见 USB 转串口芯片，以及主板原生 UART
+SERIAL_DRIVERS = {'cdc_acm', 'usbserial', 'usb_serial', 'ch341-uart', 'ch34x', 'cp210x', 'ftdi_sio',
+                  'pl2303', 'option', 'serial8250'}
 
-    常见节点在没有设备时也列出来：选板或换口时先照着改，插上就能用；
-    输入框保留手输，没列到的设备照样能填。
+
+def serial_ports(sysfs='/sys', devices='/dev'):
+    """本机真实串口：sysfs 里带 device、驱动属于串口芯片的 tty 节点。
+
+    虚拟终端和 pty 没有 device 链接，WSL 的 ttyS* 驱动是 serial-base 的 port 占位，一并排除。
+    不打开设备探测：打开会拉 DTR，可能复位下位机。探测为空时选择框留空，仍可手输。
     """
-    ports, seen = [], set()
-    for pattern in ('/dev/c_board', '/dev/ttyACM*', '/dev/ttyUSB*', '/dev/serial/by-id/*'):
-        for path in sorted(glob.glob(pattern)):
-            if path not in seen:
-                seen.add(path)
-                ports.append(path)
-    for name in ['/dev/c_board'] + [f'/dev/ttyACM{index}' for index in range(4)] + [f'/dev/ttyUSB{index}' for index in range(4)]:
-        if name not in seen:
-            seen.add(name)
-            ports.append(name)
+    ports = []
+    for entry in sorted(glob.glob(os.path.join(sysfs, 'class/tty/*'))):
+        name = os.path.basename(entry)
+        device = os.path.realpath(os.path.join(entry, 'device'))
+        driver = os.path.basename(os.path.realpath(os.path.join(device, 'driver')))
+        path = os.path.join(devices, name)
+        if driver in SERIAL_DRIVERS and os.path.isdir(device) and os.path.exists(path):
+            ports.append(path)
     return ports
 
 

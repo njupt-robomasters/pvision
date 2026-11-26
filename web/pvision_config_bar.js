@@ -29,20 +29,17 @@ export function setupConfigBar({source, handlers, onChanged}) {
   }
 
   // 选项只在文件集合变化时重建：replaceChildren 会关掉已经展开的原生下拉
-  // 仿真源用不了不带仿真参数的文件，这类选项标灰并从名称上说明
+  // 列出的都是完整配置（识别模型、内外参、仿真环境参数俱全），实车与仿真都能直接用
   function renderOptions(meta) {
     if (!select) return;
     const list = meta.configs ?? [];
-    const capable = new Set(meta.sim_files ?? []);
-    const sim = source() === 'sim';
-    const changed = !files || files.length !== list.length || files.some((file, index) => file !== list[index]) || sim !== simSource;
-    files = list; simSource = sim;
+    const changed = !files || files.length !== list.length || files.some((file, index) => file !== list[index]);
+    files = list;
     if (changed) {
       select.replaceChildren();
       for (const file of list) {
         const option = document.createElement('option');
         option.value = file; option.textContent = label(file);
-        if (sim && !capable.has(file)) { option.disabled = true; option.textContent = `${file}（无仿真参数）`; }
         select.append(option);
       }
       if (!list.length) {

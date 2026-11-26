@@ -204,7 +204,8 @@ function applySnapshot(store, info) {
     store.frames = [];
     if (active() === store) selected = null;
   }
-  const fresh = reset ? [] : incoming;
+  // 换了一轮只留服务端这一帧：相机预览与 3D 场地立刻有画面，缓冲从这一帧往后记
+  const fresh = reset ? incoming.slice(-1) : incoming;
   // 最新帧单独存一份：回看不记录时，相机预览与状态栏仍要显示实时画面
   store.newest = fresh.at(-1) ?? store.newest ?? null;
   // 回看中不记录：缓冲和时间轴都固定，回到实时再从头记

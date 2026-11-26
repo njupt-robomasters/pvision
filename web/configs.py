@@ -1,6 +1,7 @@
 """车端配置文件的选择、默认指针、已应用改动和带注释写回。
 
 每个数据源（实车、仿真）各有一个 Profile：选用的 configs/*.yaml 和网页已应用但未保存的改动。
+可选的配置文件是 configs/ 下带全部三组参数的完整配置，默认项登记在 configs/system.yaml。
 状态保存在服务进程内存，所有浏览器看到同一份；服务重启后回到文件内容。
 """
 import json
@@ -82,10 +83,9 @@ def dump_with_comments(path, values):
 
 
 def list_configs():
-    """configs/ 下能整体充当运行配置的文件：含识别模型与相机内参。
+    """configs/ 下完整的运行配置：识别模型、相机内外参与仿真环境参数都在。
 
-    标定结果、系统设置这类只写单个键的文件不算，免得选中后缺一堆参数。
-    返回值第二项表示文件带不带仿真环境参数，仿真源只能用带的那份。
+    实车与仿真各一份，两份都能当仿真源用；camera_test 的局部配置和 system.yaml 登记表不列。
     """
     result = []
     for path in sorted(CONFIGS.glob('*.yaml')):
@@ -93,8 +93,8 @@ def list_configs():
             values = load_map(path)
         except (ValueError, OSError):
             continue
-        if 'model_path' in values and 'camera_matrix' in values:
-            result.append((relative(path), SIM_KEYS <= values.keys()))
+        if 'model_path' in values and 'camera_matrix' in values and SIM_KEYS <= values.keys():
+            result.append(relative(path))
     return result
 
 
@@ -167,8 +167,7 @@ class Profile:
         with self.lock:
             file_values = self.file_values(section)
             return {'path': relative(self.path), 'absolute': str(self.path),
-                    'files': [name for name, _ in list_configs()],
-                    'sim_files': [name for name, sim in list_configs() if sim],
+                    'files': list_configs(),
                     'default': read_default(self.source), 'fields': params.schema(SECTIONS[section], model_choices()),
                     'file': file_values, 'current': {**file_values, **self.applied.get(section, {})},
                     'dirty': bool(self.applied.get(section))}
