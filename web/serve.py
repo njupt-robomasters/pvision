@@ -31,7 +31,8 @@ from sim.aim import AimBackend
 from sim.session import Simulation, needs_tracker_rebuild
 from sim.settings import FIELDS, FLAGS, drive_command, read_settings
 from sim.world import FlatWorld
-from system import describe as sys_describe, run as sys_run
+from system import (describe as sys_describe, run as sys_run, read_prefs, validate_prefs,
+                    write_prefs, sweep_logs)
 
 BUILD = Path(__file__).resolve().parents[1] / 'build'
 ROOT = Path(__file__).resolve().parents[1]
@@ -165,6 +166,12 @@ class Handler(SimpleHTTPRequestHandler):
                 payload = self.read_body()
                 sys_run(payload.get('action'))
                 return self.send_json(200, {})
+            if path == '/api/system/prefs':
+                payload = self.read_body()
+                prefs = validate_prefs(payload)
+                write_prefs(prefs)
+                self.apply_prefs(prefs)
+                return self.send_json(200, {'prefs': prefs, 'removed': sweep_logs(prefs)})
             return self.error(404, '不存在的接口')
         except (ValueError, OverflowError) as error:
             self.error(400, str(error))
@@ -282,6 +289,16 @@ class Handler(SimpleHTTPRequestHandler):
             self.live.remember('config', {'cmd': 'config', 'path': str(resolve(payload['path'])), 'rebuild': rebuild})
             return self.send_json(200, {'rebuild': rebuild})
         return self.error(404, '不存在的实车接口')
+
+    def apply_prefs(self, prefs):
+        """系统设置应用：推流参数和日志级别立刻下发车端，车端没开就等下次连上重发。"""
+        if self.live is None:
+            return
+        self.live.apply_stream_settings(prefs['stream'])
+        try:
+            self.live.set_log_level(prefs['log']['level'])
+        except RuntimeError:
+            pass
 
     # ---- 参数 ----
     def _profile_for(self, source):
@@ -443,6 +460,9 @@ class Stream:
             self.send({'id': ident, 'ok': True, 'data': data})
 
     def command(self, op, message):
+        if op == 'ping':
+            # 网页用它估算两端时钟偏差，把画面时刻换算成本机时间算延迟
+            return {'t': time.time()}
         if op == 'watch':
             for name in ('sim', 'live', 'image'):
                 if name in message:
@@ -506,8 +526,9 @@ class Stream:
         if moment == self.image_time:
             return
         self.image_time = moment
-        # 二进制帧：4 字节大端头长度 + JSON 头（时刻、缩放）+ JPEG
-        header = json.dumps({'time': moment, 'scale': scale}).encode()
+        # 二进制帧：4 字节大端头长度 + JSON 头（时刻、缩放、发出时刻）+ JPEG
+        # sent 是服务器墙上时钟，网页配上 ping 估的偏差就能算出端到端延迟
+        header = json.dumps({'time': moment, 'scale': scale, 'sent': time.time()}).encode()
         try:
             self.connection.sendall(binary(struct.pack('>I', len(header)) + header + jpeg))
         except OSError:
@@ -647,7 +668,9 @@ def main():
             backend = AimBackend(BUILD / 'pvision_sim')
             simulation = Simulation(FlatWorld(backend.model()), settings, sim_profile, backend)
         if not options.sim_only:
-            live_link = LiveLink(options.car_socket)
+            live_link = LiveLink(options.car_socket, stream=read_prefs()['stream'])
+        # 启动时按系统设置回收一次日志，长时间的旧日志不留在磁盘上
+        sweep_logs()
         handler = partial(Handler, simulation=simulation, live=live_link,
                           sim_profile=sim_profile, car_profile=car_profile, calibration=calibration)
         with ThreadingHTTPServer(('0.0.0.0', options.port), handler) as server:

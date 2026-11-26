@@ -170,21 +170,14 @@ export function setupLink(section) {
     }
   }
 
-  // 串口候选：输入框下方直接列出本机探测到的设备，点一下就填入；datalist 同时保留
+  // 串口候选：只用输入框下方可点的设备，不用 datalist——下拉会挡住手输
   let portsLoading = false, portSeq = 0;
-  async function loadPorts(list, input, hint) {
+  async function loadPorts(input, hint) {
     if (portsLoading) return;
     portsLoading = true;
     try {
       const data = await request('link/ports');
       const paths = data.ports ?? [];
-      if (paths.length || !list.options.length) {
-        list.replaceChildren(...paths.map(path => {
-          const option = document.createElement('option');
-          option.value = path;
-          return option;
-        }));
-      }
       if (!hint) return;
       if (!paths.length) { hint.textContent = '未探测到串口，可直接填写设备路径'; return; }
       hint.replaceChildren(document.createTextNode('本机串口：'));
@@ -199,16 +192,13 @@ export function setupLink(section) {
     } finally { portsLoading = false; }
   }
   function attachPorts(input) {
-    const list = document.createElement('datalist');
-    list.id = `link-port-options-${++portSeq}`;
-    input.setAttribute('list', list.id);
     input.autocomplete = 'off';
     const hint = document.createElement('span');
     hint.className = 'port-hint';
     hint.textContent = '正在探测本机串口…';
-    input.after(hint, list);
-    loadPorts(list, input, hint);
-    input.onfocus = () => { if (!list.options.length) loadPorts(list, input, hint); };
+    input.after(hint);
+    loadPorts(input, hint);
+    input.onfocus = () => loadPorts(input, hint);
   }
 
   const endpoint = source => `params/${source}/link`;

@@ -11,7 +11,7 @@
     <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-front" role="tab" aria-selected="false" aria-controls="frontend" tabindex="-1">自瞄前端</button><button id="tab-link" role="tab" aria-selected="false" aria-controls="link" tabindex="-1">下位机通信</button><button id="tab-cam" role="tab" aria-selected="false" aria-controls="camera-cal" tabindex="-1">相机标定</button><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真设置</button><button id="tab-cal" role="tab" aria-selected="false" aria-controls="calibration" tabindex="-1">云台响应测试</button><button id="tab-sys" role="tab" aria-selected="false" aria-controls="system" tabindex="-1">系统设置</button></nav></div></header>
   <main>
     <div class="page-head"><h1 id="page-title">自瞄后端</h1>
-      <div class="actions"><span id="wire-rate" class="badge wire" title="网页与后端之间的实时链路带宽">链路 —</span><div class="source-switch" role="group" aria-label="数据源"><button type="button" data-source="live" aria-pressed="true">实车</button><button type="button" data-source="sim" aria-pressed="false">仿真</button></div><button id="open-console" aria-controls="quick-console" aria-expanded="false">仿真控制台</button></div>
+      <div class="actions"><span id="wire-rate" class="badge wire" title="网页与后端之间的实时链路带宽">链路 —</span><span id="image-rate" class="badge wire" title="浏览器收到的画面帧率与端到端延迟（后端出图到网页收到）" hidden>画面 —</span><div class="source-switch" role="group" aria-label="数据源"><button type="button" data-source="live" aria-pressed="true">实车</button><button type="button" data-source="sim" aria-pressed="false">仿真</button></div><button id="open-console" aria-controls="quick-console" aria-expanded="false">仿真控制台</button></div>
     </div>
     <div id="config-bar" class="config-bar" role="group" aria-label="参数文件">
       <label>参数文件 <select id="config-select" aria-label="当前参数文件" disabled></select></label>
@@ -28,9 +28,8 @@
     <!-- ================= 自瞄后端：实车诊断 ================= -->
     <section id="aim" role="tabpanel" aria-labelledby="tab-aim" tabindex="-1">
     <div class="workspace" id="overview">
-      <section class="card camera-card"><div class="title"><h2>相机画面</h2><span id="camera-state" class="badge">未连接</span></div>
+      <section class="card camera-card"><div class="title"><h2>相机画面</h2><div class="feed-status"><span id="camera-hud" class="hud-text" hidden></span><span id="camera-state" class="badge">未连接</span></div></div>
         <div class="feed"><canvas id="camera" class="camera-output" width="704" height="400" aria-label="相机画面与装甲板标注"></canvas>
-          <div id="camera-hud" class="feed-hud" hidden></div>
           <div id="camera-empty" class="placeholder empty-state" hidden><b>等待画面</b></div></div>
       </section>
       <aside class="rail"><section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
@@ -76,9 +75,8 @@
           </div>
         </aside>
         <div class="curve-stack">
-          <section class="card camera-card"><div class="title"><h2>识别画面</h2><span id="front-detections" class="badge">—</span></div>
+          <section class="card camera-card"><div class="title"><h2>识别画面</h2><div class="feed-status"><span id="front-hud" class="hud-text" hidden></span><span id="front-detections" class="badge">—</span></div></div>
             <div class="feed"><canvas id="front-camera" class="camera-output" width="704" height="400" aria-label="实车画面与装甲板识别框"></canvas>
-              <div id="front-hud" class="feed-hud" hidden></div>
               <div id="front-camera-empty" class="placeholder empty-state"><b>等待画面</b></div></div>
           </section>
         </div>
@@ -349,6 +347,20 @@
           </div>
           <output id="sys-action-status" role="status"></output>
           <p class="field-note">需通过 pvision.sh install 安装 sudoers 规则后才能从网页触发重启。</p>
+        </section>
+        <section class="card sys-prefs-card">
+          <div class="title"><h2>画面与日志</h2><span id="sys-logs" class="badge">—</span></div>
+          <form id="sys-prefs" class="fields" novalidate>
+            <label>推流帧率<select id="pref-fps"><option value="10">10 fps</option><option value="15">15 fps</option><option value="20">20 fps</option><option value="25">25 fps</option><option value="30">30 fps（上限）</option></select></label>
+            <label>缩放比例<select id="pref-scale"><option value="0.3">0.30（最省带宽）</option><option value="0.5">0.50</option><option value="0.75">0.75</option><option value="1">1.00（原尺寸）</option></select></label>
+            <label>画面质量<select id="pref-quality"><option value="40">低 · 40</option><option value="55">中低 · 55</option><option value="70">中 · 70</option><option value="85">高 · 85</option><option value="95">最高 · 95</option></select></label>
+            <label>日志级别<select id="pref-level"><option value="debug">调试 debug</option><option value="info">常规 info</option><option value="warn">警告 warn</option><option value="error">仅错误 error</option></select></label>
+            <label>日志保留天数<select id="pref-keep"><option value="1">1 天</option><option value="3">3 天</option><option value="7">7 天</option><option value="30">30 天</option><option value="0">不按天数删</option></select></label>
+            <label>日志总量上限<select id="pref-max"><option value="50">50 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="1000">1 GB</option><option value="0">不按体积删</option></select></label>
+          </form>
+          <div class="sys-buttons"><button id="sys-prefs-apply" class="primary">应用</button></div>
+          <output id="sys-prefs-status" role="status"></output>
+          <p class="field-note">推流帧率、缩放与画质应用后立刻按新参数出图；日志级别同时下发给车端。回收规则在每次应用和每次启动时执行。</p>
         </section>
       </div>
     </section>

@@ -95,6 +95,22 @@ std::vector<unsigned char> encode(const cv::Mat & img, const std::string & ext, 
   cv::imencode(ext, img, bytes, params);
   return bytes;
 }
+
+// 相机参数只在构造时写进设备：曝光、增益、分辨率等任一项变化都要重开相机才生效
+std::string camera_signature(const YAML::Node & config)
+{
+  static const char * KEYS[] = {"camera_name", "exposure_ms", "gain", "vid_pid", "rotate_180",
+                                "video_path", "usb_device", "image_width", "image_height",
+                                "usb_frame_rate", "usb_exposure", "usb_gamma", "usb_gain"};
+  std::string signature;
+  for (const auto * key : KEYS) {
+    signature += key;
+    signature += '=';
+    if (config[key]) signature += YAML::Dump(config[key]);
+    signature += ';';
+  }
+  return signature;
+}
 }  // namespace
 
 int main(int argc, char * argv[])
@@ -115,6 +131,7 @@ int main(int argc, char * argv[])
 
   io::MinipcIO minipc(config_path);
   auto camera = std::make_unique<io::Camera>(config_path);
+  std::string camera_sig = camera_signature(yaml);
   auto yolo = std::make_unique<auto_aim::YOLO>(config_path);
   auto_aim::Backend backend(config_path);
   tools::DebugLink link(yaml["debug_socket"].as<std::string>());
@@ -155,6 +172,11 @@ int main(int argc, char * argv[])
           stream_scale = std::clamp(message.value("scale", 0.5), 0.1, 1.0);
           stream_quality = std::clamp(message.value("quality", 70), 20, 95);
           flow_enabled = message.value("flow", false);
+        } else if (cmd == "log") {
+          // 系统设置下发日志级别：立即改 spdlog 级别，文件与控制台同时生效
+          const auto level = message.at("level").get<std::string>();
+          tools::logger()->set_level(spdlog::level::from_str(level));
+          tools::logger()->info("[log] 日志级别设为 {}", level);
         } else if (cmd == "config") {
           const auto path = message.at("path").get<std::string>();
           backend.configure(path, message.value("rebuild", false));
@@ -163,12 +185,22 @@ int main(int argc, char * argv[])
           const auto port =
             config["com_port"] ? config["com_port"].as<std::string>() : std::string("/dev/c_board");
           minipc.set_port(port);
+          // 曝光、增益、分辨率这类相机参数只在构造时写进设备，变了就地重开相机，网页应用后立刻生效
+          const auto next_sig = camera_signature(config);
+          if (next_sig != camera_sig) {
+            camera_sig = next_sig;
+            camera.reset();
+            camera = std::make_unique<io::Camera>(path);
+            tools::logger()->info("[camera] 相机参数变化，已按新配置重开");
+          }
         } else if (cmd == "detector") {
           // 识别参数（模型、设备、阈值、ROI）；相机参数变化时同时重开相机
           auto next = std::make_unique<auto_aim::YOLO>(message.at("path").get<std::string>());
           if (message.value("camera", false)) {
+            const auto path = message.at("path").get<std::string>();
+            camera_sig = camera_signature(tools::load(path));
             camera.reset();
-            camera = std::make_unique<io::Camera>(message.at("path").get<std::string>());
+            camera = std::make_unique<io::Camera>(path);
           }
           yolo = std::move(next);
           ack["device"] = yolo->device();

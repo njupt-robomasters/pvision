@@ -66,6 +66,7 @@ let selected = null, ready = false, busy = false, pointer, polling, lastCommand 
 let gimbalTest = null;   // 云台响应测试面板，模块底部创建
 let delayTest = null;    // IMU 与视觉延迟，同一页的第二张卡
 let consoleExpanded = false;
+let lastChromePage = null;
 const SCATTER_FADE_S = 6;
 
 // 页面即数据源入口：仿真页固定仿真；其余页由页头「实车 / 仿真」切换决定
@@ -129,15 +130,16 @@ const clearHover = () => [prediction, rigPlot, firePlot].forEach(plot => plot.cl
 const panel = get('quick-console');
 const place = movablePanel(panel, get('move-sim'));
 
-// 快捷控制台常驻浮窗：所有页面都能展开/收起，不再停靠到仿真页
+// 快捷控制台常驻浮窗：实车/仿真切换与仿真控制台只服务「自瞄后端」页，其他页面收起
 function layoutConsole() {
   if (panel.parentElement !== document.body) document.body.append(panel);
   panel.classList.add('floating');
-  panel.hidden = !ready || !consoleExpanded;
-  get('open-console').hidden = !ready;
+  const aimPage = activePage() === 'aim';
+  panel.hidden = !ready || !consoleExpanded || !aimPage;
+  get('open-console').hidden = !ready || !aimPage;
   get('open-console').setAttribute('aria-expanded', String(consoleExpanded));
   get('dock-sim').textContent = '收起';
-  if (consoleExpanded) place();
+  if (consoleExpanded && aimPage) place();
 }
 function toggleConsole() {
   consoleExpanded = !consoleExpanded;
@@ -324,6 +326,24 @@ function paintWireRate() {  const badge = get('wire-rate');
     : '链路 未连接';
   if (badge.textContent !== text) badge.textContent = text;
   badge.dataset.state = connected ? 'active' : 'off';
+  paintImageRate(connected);
+}
+
+// 画面帧率与延迟：判断卡顿来自推流还是网络，数字掉下去就是链路或编码跟不上
+function paintImageRate(connected) {
+  const badge = get('image-rate');
+  if (!badge) return;
+  const {fps, latency, recent} = stream.imageStats();
+  const show = connected && source() === 'live' && recent;
+  badge.hidden = !show;
+  if (!show) return;
+  const lag = latency != null ? ` · ${Math.round(latency * 1000)} ms` : '';
+  const text = `画面 ${fps.toFixed(0)} fps${lag}`;
+  if (badge.textContent !== text) badge.textContent = text;
+  // 分级配色：正常绿，掉到 20 fps 以下或延迟超过 200 ms 转黄，10 fps 以下或 500 ms 以上才转红
+  const level = fps < 10 || (latency != null && latency > 0.5) ? 'off'
+    : fps < 20 || (latency != null && latency > 0.2) ? 'warn' : 'active';
+  if (badge.dataset.state !== level) badge.dataset.state = level;
 }
 
 const trackerStates = {lost: '丢失', detecting: '确认中', tracking: '跟踪', temp_lost: '暂失', switching: '切换'};
@@ -472,6 +492,13 @@ function display() {
   updateScatter();
   paintWireRate();
   const page = activePage();
+  // 页头「实车 / 仿真」只与自瞄后端页有关，切到别的页签时一起收起
+  const sourceSwitch = document.querySelector('.source-switch');
+  if (sourceSwitch) sourceSwitch.hidden = page !== 'aim';
+  if (page !== lastChromePage) {
+    lastChromePage = page;
+    layoutConsole();
+  }
   const isSim = page === 'simulator';
   const frames = visibleFrames(), frame = sample();
   const reviewing = selected !== null;

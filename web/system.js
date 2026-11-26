@@ -50,9 +50,53 @@ export function setupSystem(section) {
         setText('sys-load', `${used.toFixed(0)} %（1/5/15 分钟 ${d.load.map(v => v.toFixed(2)).join(' · ')} · ${cores} 核）`);
       }
       setText('sys-time', d.time || '');
+      if (d.disk?.total_gb) {
+        setText('sys-disk', `已用 ${(d.disk.total_gb - d.disk.free_gb).toFixed(1)} / 共 ${d.disk.total_gb} GB`);
+      }
+      if (d.log_files) setText('sys-logs', `日志 ${d.log_files.count} 份 · ${d.log_files.mb} MB`);
+      fillPrefs(d.prefs);
     } catch {}
   }
   function setText(id, text) { const el = find(id); if (el) el.textContent = text; }
+
+  // ---- 画面与日志 ----
+  const PREF_FIELDS = [['fps', 'pref-fps'], ['scale', 'pref-scale'], ['quality', 'pref-quality'],
+                       ['level', 'pref-level'], ['keep_days', 'pref-keep'], ['max_mb', 'pref-max']];
+  let prefsFilled = false;
+
+  function fillPrefs(prefs) {
+    if (!prefs || prefsFilled) return;
+    prefsFilled = true;
+    const values = {...prefs.stream, ...prefs.log};
+    for (const [key, id] of PREF_FIELDS) {
+      const el = find(id);
+      if (!el) continue;
+      // 文件里存了不在下拉选项里的值（手改过）时补一个同名选项，避免下拉显示空白
+      const value = String(values[key]);
+      if (![...el.options].some(option => option.value === value)) el.add(new Option(value, value));
+      el.value = value;
+    }
+  }
+
+  async function applyPrefs() {
+    const button = find('sys-prefs-apply');
+    const statusEl = find('sys-prefs-status');
+    const number = id => Number(find(id)?.value);
+    if (button) button.disabled = true;
+    if (statusEl) statusEl.textContent = '正在应用…';
+    try {
+      const result = await post('system/prefs', {
+        stream: {fps: number('pref-fps'), scale: number('pref-scale'), quality: number('pref-quality')},
+        log: {level: find('pref-level').value, keep_days: number('pref-keep'), max_mb: number('pref-max')},
+      });
+      if (statusEl) statusEl.textContent = `已应用${result?.removed ? `，回收 ${result.removed} 份旧日志` : ''}`;
+      loadStatus();
+    } catch (error) {
+      if (statusEl) statusEl.textContent = `失败：${error.message}`;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
 
   // ---- 维护操作 ----
   async function runAction(action) {
@@ -79,6 +123,8 @@ export function setupSystem(section) {
     const btn = find(`sys-${action}`);
     if (btn) btn.onclick = () => runAction(action);
   }
+  const applyBtn = find('sys-prefs-apply');
+  if (applyBtn) applyBtn.onclick = applyPrefs;
 
   return {
     show(show) {

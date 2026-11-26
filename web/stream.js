@@ -15,6 +15,22 @@ export function createStream(handlers = {}) {
   let socket = null;
   // 链路速率：最近 1 s 收到的字节数，窗口短一点，带宽变化看起来更快
   const traffic = [];
+  // 画面到达时刻与服务器发出时刻：算到达帧率和端到端延迟
+  const images = [];
+  let clockOffset = null;  // 服务器墙上时钟 - 本机墙上时钟（秒），由 ping 往返估出来
+  let pingTimer = null;
+
+  // 一次 ping 给出偏差：请求与应答的中点当作服务器时刻对应的本机时刻
+  async function syncClock() {
+    const t0 = (performance.timeOrigin + performance.now()) / 1000;
+    try {
+      const data = await request('ping', {});
+      if (Number.isFinite(data?.t)) {
+        const t1 = (performance.timeOrigin + performance.now()) / 1000;
+        clockOffset = data.t - (t0 + t1) / 2;
+      }
+    } catch {}
+  }
 
   function send(message) {
     if (!socket || socket.readyState !== WebSocket.OPEN) return false;
@@ -56,8 +72,11 @@ export function createStream(handlers = {}) {
   }
 
   function decode(buffer) {
+    const at = performance.now();
     const size = new DataView(buffer).getUint32(0);
     const header = JSON.parse(decoder.decode(new Uint8Array(buffer, 4, size)));
+    images.push([at, Number.isFinite(header.sent) ? header.sent : null]);
+    while (images.length && at - images[0][0] > 1000) images.shift();
     handlers.image?.(new Blob([new Uint8Array(buffer, 4 + size)], {type: 'image/jpeg'}), header);
   }
 
@@ -74,6 +93,9 @@ export function createStream(handlers = {}) {
       if (connected) handlers.reconnect?.();
       connected = true;
       handlers.status?.('online');
+      syncClock();
+      clearInterval(pingTimer);
+      pingTimer = setInterval(syncClock, 10000);
     };
     socket.onclose = () => {
       for (const [id, entry] of pending) {
@@ -123,6 +145,17 @@ export function createStream(handlers = {}) {
       const bytes = traffic.reduce((sum, [, size]) => sum + size, 0);
       const span = traffic.length ? Math.min(1000, now - traffic[0][0]) : 0;
       return {rate: span > 0 ? bytes / span * 1000 : 0, connected: socket?.readyState === WebSocket.OPEN};
+    },
+    // 画面：到达帧率按最近 1 s 的帧间隔算；延迟 = 本机当前时刻 - 服务器发出时刻（两边时钟已对齐）
+    imageStats: () => {
+      const now = performance.now();
+      while (images.length && now - images[0][0] > 1000) images.shift();
+      const span = images.length > 1 ? now - images[0][0] : 0;
+      const fps = span > 0 ? (images.length - 1) / (span / 1000) : 0;
+      const last = images.at(-1);
+      const latency = clockOffset == null || last?.[1] == null
+        ? null : (performance.timeOrigin + performance.now()) / 1000 + clockOffset - last[1];
+      return {fps, latency, recent: images.length > 0 && now - last[0] < 1000};
     },
     next: (source) => new Promise(resolve => firsts[source].push(resolve)),
   };

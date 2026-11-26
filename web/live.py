@@ -20,7 +20,7 @@ STALE_S = 1.0
 
 
 class LiveLink:
-    def __init__(self, path):
+    def __init__(self, path, stream=None):
         self.path = path
         self.lock = threading.Condition()
         self.socket = None
@@ -36,8 +36,8 @@ class LiveLink:
         self.captures = {}
         self.acks = {}
         self.next_id = 1
-        # 网页会话状态：重连时重发
-        self.session = {'stream': {'cmd': 'stream', 'image': False, 'fps': 10, 'scale': 0.5, 'quality': 70, 'flow': False},
+        # 网页会话状态：重连时重发；画面推流参数来自系统设置（configs/system.yaml）
+        self.session = {'stream': {'cmd': 'stream', 'image': False, **(stream or {'fps': 30, 'scale': 0.5, 'quality': 70}), 'flow': False},
                         'enemy_color': None, 'config': None, 'detector': None}
         self.image_wanted_until = 0.0
         self.flow_wanted_until = 0.0
@@ -198,6 +198,23 @@ class LiveLink:
             self.session[key] = message
         return ack
 
+    def apply_stream_settings(self, stream):
+        """系统设置里的推流参数：写进会话并立刻下发车端，下一帧起按新参数编码。"""
+        with self.lock:
+            self.session['stream'] = {**self.session['stream'], 'cmd': 'stream',
+                                      'fps': float(stream['fps']), 'scale': float(stream['scale']),
+                                      'quality': int(stream['quality'])}
+            message = {**self.session['stream'], 'image': self.image_wanted_until > time.monotonic()}
+        try:
+            self.send(message, wait=False)
+        except RuntimeError:
+            return False
+        return True
+
+    def set_log_level(self, level):
+        """日志级别下发车端：pvision 收到后立刻改 spdlog 级别，重连也会重发。"""
+        self.remember('log', {'cmd': 'log', 'level': level})
+
     def capture(self, timeout=3.0):
         """抓拍原图（PNG bytes）与同帧四元数。"""
         self.touch()
@@ -253,7 +270,7 @@ class LiveLink:
             self.send(session['stream'], wait=False)
             if session['enemy_color']:
                 self.send(session['enemy_color'], wait=False)
-            for key in ('config', 'detector'):
+            for key in ('config', 'detector', 'log'):
                 if session[key]:
                     self.send(session[key], wait=False)
         except RuntimeError:

@@ -50,6 +50,7 @@ cmd_install_deps() {
         libopencv-dev libfmt-dev libeigen3-dev \
         libspdlog-dev libyaml-cpp-dev nlohmann-json3-dev \
         libceres-dev libusb-1.0-0-dev screen \
+        intel-gpu-tools pciutils \
         pkg-config python3 python3-yaml python3-numpy python3-opencv wget gpg
     echo "[install-deps] 添加 Intel OpenVINO APT 源..."
     wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB \
@@ -107,11 +108,11 @@ cmd_build() {
     local jobs
     jobs="$(nproc)"
     echo "[build] 并行编译 -j$jobs（$jobs 个核心）"
-    cmake --build "$BUILD" -j"$jobs" --target pvision pvision_sim
+    cmake --build "$BUILD" -j"$jobs" --target pvision pvision_sim camera_rig
     echo "[build] 构建 Web 仿真..."
     python3 "$ROOT/web/build.py"
     echo "[build] 完成"
-    echo "[build] 二进制：$BUILD/pvision、$BUILD/pvision_sim"
+    echo "[build] 二进制：$BUILD/pvision、$BUILD/pvision_sim、$BUILD/libcamera_rig.so"
 }
 
 cmd_run() {
@@ -226,6 +227,8 @@ UNIT
 # sp_cdc 网页调试台维护命令
 $USER_NAME ALL=(ALL) NOPASSWD: /bin/systemctl restart $SERVICE
 $USER_NAME ALL=(ALL) NOPASSWD: /bin/systemctl reboot
+# 核显占用：intel_gpu_top 需要 root 读性能计数器，只放行这一条
+$USER_NAME ALL=(ALL) NOPASSWD: /usr/bin/intel_gpu_top
 RULES
     sudo chmod 440 "$SUDOERS"
     sudo systemctl daemon-reload
