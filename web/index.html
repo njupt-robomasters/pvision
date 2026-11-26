@@ -40,7 +40,6 @@
       <aside id="backend-parameters" aria-labelledby="backend-title">
         <h2 id="backend-title">车端参数</h2>
         <form id="aim-profile" hidden novalidate>
-          <output id="aim-file-name" class="profile-file-label">参数文件</output>
           <div id="aim-groups"></div>
         </form>
       </aside>
@@ -218,7 +217,7 @@
           <details id="bullet-physics-settings"><summary>弹丸物理</summary><div id="bullet-physics-fields" class="fields"></div><p class="field-note">2027 规则：17 mm 弹丸直径 16.8 mm、质量 3.2 g，初速上限 25 m/s。drag_coefficient = 0 时不计空气阻力。</p></details>
           <details id="mount-settings"><summary>装甲板安装</summary>
             <div id="mount-inner" novalidate><canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、装甲安装中心和离地高度"></canvas><div class="fields" id="mount-fields"></div><p class="field-note">总长、总宽 ≤ 0.80 m；同轴横向偏移最大 ±0.05 m。下边缘离地 ≤ 0.40 m，高差 ≤ 0.10 m。</p></div></details>
-          <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用</button><button type="button" id="defaults" title="恢复仿真设置页及快捷台的默认参数" disabled>恢复默认值</button></div>
+          <div class="settings-actions"><button type="submit" id="apply" class="primary" disabled>应用</button><button type="button" id="save-settings" title="把当前仿真参数写回 configs/sim_settings.yaml" disabled>保存到文件</button><button type="button" id="defaults" title="恢复仿真设置页及快捷台的默认参数" disabled>恢复默认值</button></div>
           <output id="settings-status" role="status"></output>
         </form></div>
       </div>

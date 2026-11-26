@@ -14,7 +14,7 @@ export function setupConfigBar({source, handlers, onChanged}) {
   let busy = false, page = null, sourceName = null, path = null;
 
   const endpoint = () => `params/${source()}`;
-  const label = value => String(value).replace(/^configs\//, '').replace(/\.yaml$/, '');
+  const label = value => String(value);
 
   function setStatus(text) { if (status) status.textContent = text; }
   function refreshButtons() {

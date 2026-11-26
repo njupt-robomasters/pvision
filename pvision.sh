@@ -30,7 +30,7 @@ get_default_config() {
     if [[ -f "$registry" ]]; then
         value=$(sed -n 's/^real:[[:space:]]*//p' "$registry" | head -1)
     fi
-    echo "${value:-configs/real/real.yaml}"
+    echo "${value:-configs/real.yaml}"
 }
 
 cmd_install_deps() {

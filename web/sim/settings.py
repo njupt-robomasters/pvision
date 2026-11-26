@@ -1,4 +1,4 @@
-"""仿真环境参数（configs/sim/settings.yaml）：字段、范围、校验，以及快捷台操作的格式检查。
+"""仿真环境参数（configs/sim_settings.yaml）：字段、范围、校验，以及快捷台操作的格式检查。
 
 仿真参数只在会话内生效，服务重启后回到文件值；网页「保存」写回文件。
 """
@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULTS = ROOT / 'configs' / 'sim' / 'settings.yaml'
+DEFAULTS = ROOT / 'configs' / 'sim_settings.yaml'
 
 # 名称: (下限, 上限)；None 表示不限
 RIG_FIELDS = {'rig_delay_s': (0, 5), 'rig_accel_rad_s2': (0.01, 2000), 'rig_yaw_hz': (0.2, 30),

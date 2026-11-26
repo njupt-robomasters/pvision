@@ -719,6 +719,15 @@ form.addEventListener('input', () => {
     get('camera-vfov').textContent = `对应垂直视场角 ${degrees(2 * Math.atan(height.valueAsNumber / width.valueAsNumber * Math.tan(radians(hfov.valueAsNumber) / 2))).toFixed(1)}°`;
   }
 });
+get('save-settings').onclick = async () => {
+  const status = get('settings-status');
+  try {
+    const data = await post('sim/settings', {action: 'save'});
+    status.textContent = `已保存到 ${data.path ?? 'configs/sim_settings.yaml'}`;
+  } catch (error) {
+    status.textContent = `保存失败：${error.message}`;
+  }
+};
 get('defaults').onclick = async () => {
   if (await change('patch-settings', {values: environmentDefaults}, get('settings-status'))) {
     for (const group of configForms) {
@@ -734,7 +743,7 @@ async function prepareSim() {
   const settings = await request('sim/settings');
   defaults = settings.defaults;
   environmentDefaults = Object.fromEntries(Object.entries(defaults).filter(([key]) => !settings.rig_fields?.includes(key)));
-  get('sim-origin').textContent = '默认值来自 configs/sim/settings.yaml';
+  get('sim-origin').textContent = '默认值来自 configs/sim_settings.yaml';
   setupSettings(settings);
   setSettings(form, settings.current);
   get('settings-status').textContent = '';

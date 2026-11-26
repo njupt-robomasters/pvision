@@ -72,7 +72,7 @@ export function setupSystem(section) {
     container.replaceChildren();
     for (const group of schemaGroups) {
       const details = document.createElement('details');
-      details.open = false;
+      details.open = true;
       const summary = document.createElement('summary');
       summary.innerHTML = `<span>${group.title}</span><small>${group.origin}</small>`;
       const box = document.createElement('div'); box.className = 'fields';

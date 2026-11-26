@@ -17,7 +17,7 @@ import params
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / 'configs'
 SYSTEM = CONFIGS / 'system.yaml'  # 默认配置登记表：real / sim 各指向一个配置文件
-DIRECTORIES = {'real': CONFIGS / 'real', 'sim': CONFIGS / 'sim'}  # 数据源目录，各自放若干配置文件
+SOURCES = ('real', 'sim')
 ASSETS = ROOT / 'assets'
 TOP_KEY = re.compile(r'^(?P<key>[A-Za-z_][A-Za-z0-9_]*):(?:[^#]*?)(?P<comment>\s+#.*)?$')
 SECTIONS = {'backend': params.BACKEND_GROUPS, 'frontend': params.FRONTEND_GROUPS,
@@ -80,11 +80,13 @@ def dump_with_comments(path, values):
     write_text(path, '\n'.join(output) + '\n')
 
 
-def list_configs(source):
-    """某个数据源目录下可作为车端参数的配置（含识别模型与相机内参）。"""
-    directory = DIRECTORIES[source]
+def list_configs(source=None):
+    """configs/ 下可作为车端参数的配置（含识别模型与相机内参）。
+
+    实车与仿真共用同一批文件，可以交叉选用来对比调参；source 只影响默认项。
+    """
     result = []
-    for path in sorted(directory.glob('*.yaml')):
+    for path in sorted(CONFIGS.glob('*.yaml')):
         try:
             values = load_map(path)
         except (ValueError, OSError):
@@ -103,7 +105,7 @@ def read_registry():
         values = load_map(SYSTEM)
     except (FileNotFoundError, ValueError):
         values = {}
-    return {source: str(values.get(source) or f'configs/{source}/{source}.yaml') for source in DIRECTORIES}
+    return {source: str(values.get(source) or f'configs/{source}.yaml') for source in SOURCES}
 
 
 def read_default(source):
@@ -121,18 +123,17 @@ def write_default(source, path):
 
 
 def resolve(name):
-    """只允许 real/ 与 sim/ 下的 yaml。"""
+    """只允许 configs/ 下的 yaml。"""
     path = (ROOT / name).resolve()
-    allowed = {directory.resolve() for directory in DIRECTORIES.values()}
-    if path.parent not in allowed or path.suffix != '.yaml' or not path.exists():
-        raise ValueError(f'配置文件须为 configs/real 或 configs/sim 下已有的 yaml：{name}')
+    if path.parent != CONFIGS.resolve() or path.suffix != '.yaml' or not path.exists():
+        raise ValueError(f'配置文件须为 configs/ 下已有的 yaml：{name}')
     return path
 
 
 class Profile:
     def __init__(self, source, name=None):
         """source 决定可选的目录（real / sim）；name 为空时取该目录登记的默认配置。"""
-        if source not in DIRECTORIES:
+        if source not in SOURCES:
             raise ValueError(f'未知数据源：{source}')
         self.lock = threading.RLock()
         self.source = source
@@ -202,10 +203,7 @@ class Profile:
 
     def select(self, name):
         with self.lock:
-            path = resolve(name)
-            if path.parent != DIRECTORIES[self.source].resolve():
-                raise ValueError(f'{self.source} 只能选用 configs/{self.source}/ 下的配置：{name}')
-            self.path = path
+            self.path = resolve(name)
             self.applied.clear()
 
     def set_default(self):

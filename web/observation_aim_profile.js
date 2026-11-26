@@ -75,8 +75,6 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
     try {
       const data = await request(ENDPOINT);
       buildGroups(data.fields);
-      const pathLabel = find('file-name');
-      if (pathLabel) pathLabel.textContent = `参数文件 ${data.path}`;
       applied = data.current; writeAll(applied); loaded = true;
       setStatus('');
     } catch (error) { setStatus(`参数读取失败：${error.message}`); }

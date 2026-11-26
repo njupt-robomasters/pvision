@@ -103,11 +103,11 @@ bash pvision.sh stop
 | 文件 | 用途 |
 |---|---|
 | `configs/system.yaml` | 默认配置登记表：实车、仿真各指向一个配置文件 |
-| `configs/real/real.yaml` | 实车参数：识别、跟踪、瞄准、开火、相机标定、串口 |
-| `configs/real/camera.yaml` | 相机单独调试（`camera_test`）用的参数 |
+| `configs/real.yaml` | 实车参数：识别、跟踪、瞄准、开火、相机标定、串口 |
+| `configs/camera.yaml` | 相机单独调试（`camera_test`）用的参数 |
 | `configs/real/calibration.yaml` | 内外参标定用棋盘格与初始外参 |
 | `configs/sim/sim.yaml` | 仿真所用的车端参数 |
-| `configs/sim/settings.yaml` | 仿真环境参数：场景、相机安装、虚拟云台、弹丸物理 |
+| `configs/sim_settings.yaml` | 仿真环境参数：场景、相机安装、虚拟云台、弹丸物理 |
 
 `configs/real/` 与 `configs/sim/` 下可以放多份同结构配置，网页下拉只会列出当前数据源目录里的文件。
 

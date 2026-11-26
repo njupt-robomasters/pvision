@@ -16,7 +16,7 @@ mimetypes.add_type('text/css', '.css')
 import yaml
 
 from calibration import Calibration
-from configs import Profile, list_configs, model_choices, read_default, resolve
+from configs import Profile, dump_with_comments, list_configs, model_choices, read_default, relative, resolve
 from live import LiveLink
 from sim.aim import AimBackend
 from sim.session import Simulation, needs_tracker_rebuild
@@ -25,6 +25,8 @@ from sim.world import FlatWorld
 from system import describe as sys_describe, run as sys_run
 
 BUILD = Path(__file__).resolve().parents[1] / 'build'
+ROOT = Path(__file__).resolve().parents[1]
+SIM_SETTINGS = ROOT / 'configs' / 'sim_settings.yaml'
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -167,6 +169,13 @@ class Handler(SimpleHTTPRequestHandler):
             payload = self.read_body()
             epoch = self.simulation.update(drive_command(payload))
             return self.send_json(200, {'epoch': epoch})
+        if endpoint == 'settings':
+            payload = self.read_body()
+            if payload.get('action') != 'save':
+                return self.error(400, '未知操作')
+            # 保留注释与键顺序，只替换值
+            dump_with_comments(SIM_SETTINGS, self.simulation.settings)
+            return self.send_json(200, {'path': relative(SIM_SETTINGS)})
         return self.error(404, '不存在的仿真接口')
 
     # ---- 实车 ----
@@ -324,7 +333,7 @@ def main():
     parser.add_argument('--port', type=int, default=8766)
     parser.add_argument('--sim-config', default=None, help='仿真初始配置（默认取 configs/system.yaml 的 sim）')
     parser.add_argument('--car-config', default=None, help='实车初始配置（默认取 configs/system.yaml 的 real）')
-    parser.add_argument('--sim-settings', default='configs/sim/settings.yaml', help='仿真环境参数文件')
+    parser.add_argument('--sim-settings', default='configs/sim_settings.yaml', help='仿真环境参数文件')
     parser.add_argument('--car-port', type=int, default=9871, help='车端 DebugLink 端口（127.0.0.1）')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--sim-only', action='store_true', help='只启仿真，不连车端')
