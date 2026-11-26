@@ -252,8 +252,10 @@ class Simulation:
             if abs(window - self.window_s) > 1e-9:
                 self.window_s = window
                 self.trim()
-            frames = [frame for frame in self.history if epoch != self.epoch or frame['id'] > since]
+            # since 为 None 时只回当前状态不回历史（网页打开、回到实时用它从零开始记录）
+            frames = [] if since is None else [frame for frame in self.history if epoch != self.epoch or frame['id'] > since]
             return {'epoch': self.epoch, 'running': self.running, 'mode': self.mode,
+                    'latest_id': self.history[-1]['id'] if self.history else -1,
                     'translate': self.translate, 'rotate': self.rotate, 'frames': frames,
                     'camera': self.history[-1]['camera'], 'arena': self.world.arena, 'fps': self.settings['source_hz'],
                     'rig_follow': self.rig_follow, 'fire_approved': self.fire_approved,

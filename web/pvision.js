@@ -35,8 +35,8 @@ const degrees = angle => angle * 180 / Math.PI;
 let lastRig = '0,0', rigSent = 0;
 let liveImage = null, liveImageFetching = false;
 const liveStatus = { connecting: '正在连接自瞄服务', waiting: '已连接，等待数据', stale: '超过 1 s 未收到', live: '实车数据中', offline: '自瞄服务未启动' };
-// 回看时冻结窗口右端：时间轴不再随新帧滚动，回到实时后跳到最新窗口
-let frozenEnd = null;
+// 历史只在网页端积累：回看时停止记录、时间轴固定；打开网页与回到实时都从当前时刻重新记录
+const HISTORY_SECONDS = 60;   // 250 Hz 下约 40 MB
 let selected = null, ready = false, busy = false, defaults, environmentDefaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 let gimbalTest = null;   // 云台响应测试面板，模块底部创建
 let consoleExpanded = false;
@@ -56,7 +56,7 @@ for (const button of document.querySelectorAll('[data-source]')) {
     sourceChoice = button.dataset.source;
     for (const other of document.querySelectorAll('[data-source]'))
       other.setAttribute('aria-pressed', String(other === button));
-    selected = null; frozenEnd = null; clearHover(); updatePanels(); display();
+    selected = null; clearHover(); updatePanels(); display();
   };
 }
 const active = () => stores[source()];
@@ -135,7 +135,7 @@ function updatePanels() {
 const selectTab = tabs(get('workspace-tabs'), id => {
   get('page-title').textContent = get(id)?.textContent ?? id;
   try { history.replaceState(null, '', `#${get(id)?.id ?? id}`); } catch {}
-  selected = null; frozenEnd = null; clearControls(); clearHover(); updatePanels(); layoutConsole(); display();
+  selected = null; clearControls(); clearHover(); updatePanels(); layoutConsole(); display();
 });
 function clearControls() { drive.clear(); cameraStick.clear(); }
 
@@ -152,10 +152,13 @@ const currentWindow = () => viewPreferences[windowKeys[source()]] ?? '30';
 function visibleFrames() {
   const frames = active().frames;
   if (!frames.length) return frames;
-  const end = frozenEnd ?? frames.at(-1).time;
-  const start = end - Number(currentWindow());
+  const span = Number(currentWindow());
+  // 回看时窗口跟着选中的帧走，右侧留一成余量，光标不贴边
+  const cursor = selected === null ? null : frames.find(frame => frame.id >= selected);
+  const end = cursor ? cursor.time + span * 0.1 : frames.at(-1).time;
+  const start = end - span;
   const from = frames.findIndex(frame => frame.time >= start - 1e-8);
-  const to = frozenEnd === null ? frames.length : frames.findIndex(frame => frame.time > frozenEnd + 1e-8);
+  const to = frames.findIndex(frame => frame.time > end + 1e-8);
   return frames.slice(Math.max(from, 0), to < 0 ? frames.length : to);
 }
 get('view-window').onchange = () => {
@@ -168,42 +171,50 @@ get('view-window').onchange = () => {
 async function sync(store) {
   const prefix = store === sim ? 'sim/session' : 'live/telemetry';
   const span = Number(currentWindow());
-  const next = await request(`${prefix}?epoch=${store.epoch ?? -1}&since=${store.frames.at(-1)?.id ?? -1}&window=${span}`);
+  // since 为空时只取当前状态：打开网页、回到实时都从这一刻开始记录，不搬历史
+  const since = Number.isFinite(store.since) ? store.since : 'now';
+  const next = await request(`${prefix}?epoch=${store.epoch ?? -1}&since=${since}&window=${span}`);
   const { frames: incoming, ...info } = next;
-  if (store.epoch !== info.epoch) {
-    store.frames = [];
-    if (active() === store) { selected = null; frozenEnd = null; }
-  }
+  const reset = store.epoch !== info.epoch;
   Object.assign(store, info);
-  store.frames.push(...incoming);
-  // 只留当前窗口；回看时额外保留冻结窗口，避免拖动过程中历史帧被挤掉（上限两倍窗口）
-  const latest = store.frames.at(-1)?.time ?? 0;
-  const anchor = active() === store && frozenEnd !== null ? Math.min(frozenEnd, latest) : latest;
-  const cutoff = Math.max(anchor - span, latest - span * 2);
-  const first = store.frames.findIndex((frame) => frame.time >= cutoff - 1e-8);
-  if (first > 0) store.frames.splice(0, first);
-  const capacity = info.history_samples ?? 4096;
-  if (store.frames.length > capacity) store.frames.splice(0, store.frames.length - capacity);
-  if (active() === store && selected !== null && store.frames.length) selected = Math.max(selected, store.frames[0].id);
+  if (reset) {
+    // 换了一轮数据：丢掉旧缓冲，从服务端最新一帧往后记
+    store.frames = [];
+    store.since = Number.isFinite(info.latest_id) ? info.latest_id : null;
+    if (active() === store) selected = null;
+  }
+  const fresh = reset ? [] : incoming;
+  // 最新帧单独存一份：回看不记录时，相机预览与状态栏仍要显示实时画面
+  store.newest = fresh.at(-1) ?? store.newest ?? null;
+  // 没取到新帧时把游标推到服务端最新一帧，否则会一直带着 since=now 轮询，永远拿不到帧
+  if (fresh.length) store.since = fresh.at(-1).id;
+  else if (!Number.isFinite(store.since) && Number.isFinite(info.latest_id)) store.since = info.latest_id;
+  // 回看中不记录：缓冲和时间轴都固定，回到实时再从头记
+  if (active() !== store || selected === null) {
+    store.frames.push(...fresh);
+    const cutoff = (store.frames.at(-1)?.time ?? 0) - HISTORY_SECONDS;
+    const first = store.frames.findIndex(frame => frame.time >= cutoff);
+    if (first > 0) store.frames.splice(0, first);
+  }
 }
 
 function sample() {
   const store = active();
   if (selected !== null) return store.frames.find((frame) => frame.id >= selected);
   if (store === live && live.status !== 'live') return null;
-  return store.frames.at(-1);
+  return store.newest ?? store.frames.at(-1) ?? null;
 }
 
 function displayArena() {
   if (!simTabVisible()) return;
-  const frame = sim.frames.at(-1);
+  const frame = sim.newest ?? sim.frames.at(-1);
   if (frame) drawArena(get('arena'), frame, view, frame.camera, sim.arena);
 }
 
 function showControls() {
   if (!ready || !consoleExpanded) return;
   displayArena();
-  const frame = sim.frames.at(-1);
+  const frame = sim.newest ?? sim.frames.at(-1);
   if (frame) {
     if (simTabVisible()) paintCamera('sim-camera', frame);
     const {width, height, hfov_deg} = frame.camera;
@@ -375,7 +386,8 @@ function display() {
   const reviewing = selected !== null;
   const plotState = {frames, selected: frame, reviewing};
   // 云台响应测试与当前页签无关：切到别的页面仍继续记录
-  gimbalTest.sample((source() === 'sim' ? sim : live).frames.at(-1) ?? null);
+  const store = source() === 'sim' ? sim : live;
+  gimbalTest.sample(store.newest ?? store.frames.at(-1) ?? null);
   if (page === 'calibration') gimbalTest.show();
 
   if (page === 'aim') {
@@ -421,19 +433,21 @@ function display() {
     get('center').textContent = model ? model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ') : '—';
     get('heading').textContent = model ? model[3].toFixed(3) : '—';
     get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)}` : '—';
-    get('timeline').min = frames[0]?.time ?? 0; get('timeline').max = frames.at(-1)?.time ?? 0; get('timeline').value = frame?.time ?? get('timeline').max;
-    const base = frames[0]?.time ?? 0;
+    // 进度条按整段网页缓冲铺开，回看期间右端不动
+    const buffer = active().frames, bufferEnd = buffer.at(-1)?.time ?? 0;
+    get('timeline').min = buffer[0]?.time ?? 0; get('timeline').max = bufferEnd; get('timeline').value = frame?.time ?? bufferEnd;
+    const base = buffer[0]?.time ?? 0;
     get('timeline').setAttribute('aria-valuetext', `${(Number(get('timeline').value) - base).toFixed(3)} s`);
-    get('time').textContent = frame ? `${(frame.time - base).toFixed(2)} / ${(frames.at(-1).time - base).toFixed(2)} s` : '—';
+    get('time').textContent = frame ? `${(frame.time - base).toFixed(2)} / ${(bufferEnd - base).toFixed(2)} s` : '—';
     get('timeline').disabled = busy || frames.length < 2; get('return-live').disabled = busy || !reviewing;
   } else if (page === 'link') {
     // 下位机通信：IMU 姿态取当前数据源的帧（仿真取虚拟云台，实车取下位机上报）
     const store = sourceChoice === 'sim' ? sim : live;
-    displayLink(store.frames.at(-1) ?? null, sourceChoice === 'sim' ? 'sim' : 'car');
+    displayLink(store.newest ?? store.frames.at(-1) ?? null, sourceChoice === 'sim' ? 'sim' : 'car');
   } else if (page === 'frontend') {
     displayLive();
     // 前端页只关心识别本身的耗时与设备
-    const liveFrame = live.frames.at(-1);
+    const liveFrame = live.newest ?? live.frames.at(-1);
     const armorText = liveFrame?.armor_num != null ? `${liveFrame.armor_num} 块装甲板` : '无观测';
     const inferText = Number.isFinite(liveFrame?.infer_ms) ? `推理 ${liveFrame.infer_ms.toFixed(1)} ms` : '推理 —';
     get('front-detections').textContent = `${armorText} · ${inferText} · ${liveFrame?.device ?? '—'}`;
@@ -494,7 +508,7 @@ function drawScatter(canvas, impacts, now) {
 function updateScatter() {
   if (!consoleExpanded) return;
   const totals = sim.shots?.totals, impacts = sim.shots?.impacts ?? [];
-  drawScatter(get('scatter-canvas'), impacts, sim.frames.at(-1)?.time ?? 0);
+  drawScatter(get('scatter-canvas'), impacts, (sim.newest ?? sim.frames.at(-1))?.time ?? 0);
   const done = totals ? totals.hits + totals.misses : 0;
   const rate = done ? ` · ${Math.round(100 * totals.hits / done)}%` : '';
   const output = get('scatter-totals');
@@ -590,7 +604,11 @@ get('rig-follow').onclick = async () => {
 get('start').onclick = () => change(sim.running ? 'pause' : 'start');
 get('reset').onclick = () => change('reset');
 get('clear-shots').onclick = () => change('clear-shots');
-get('return-live').onclick = () => { selected = null; frozenEnd = null; clearHover(); display(); };
+// 回到实时：清空网页缓冲、从这一刻重新记录，进度条重开
+get('return-live').onclick = () => {
+  const store = active();
+  store.frames = []; store.since = null; selected = null; clearHover(); display();
+};
 get('approve-fire').onclick = async () => {
   await change('approve-fire', {enabled: !sim.fire_approved});
   get('approve-fire').setAttribute('aria-pressed', String(Boolean(sim.fire_approved)));
@@ -602,18 +620,18 @@ get('gt-clear').onclick = () => gimbalTest.reset();
 
 function seek(id) {
   if (busy) return;
-  if (selected === null) frozenEnd = active().frames.at(-1)?.time ?? null;
   selected = id; clearHover(); display();
 }
+// 进度条覆盖整段网页缓冲，回看期间不随新帧移动
 get('timeline').oninput = (event) => {
-  const frames = visibleFrames();
+  const frames = active().frames;
   if (frames.length) seek(nearestSample(frames, event.target.valueAsNumber).id);
 };
 get('timeline').onkeydown = (event) => {
   const directions = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1};
   if (!Object.hasOwn(directions, event.key)) return;
   event.preventDefault();
-  const frames = visibleFrames();
+  const frames = active().frames;
   const current = selected ?? frames.at(-1)?.id;
   const index = frames.findIndex(frame => frame.id >= current);
   if (index >= 0) seek(frames[Math.max(0, Math.min(frames.length - 1, index + directions[event.key]))].id);

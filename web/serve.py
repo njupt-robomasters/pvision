@@ -154,7 +154,7 @@ class Handler(SimpleHTTPRequestHandler):
         if endpoint == 'session':
             query = parse_qs(url.query, max_num_fields=3)
             epoch = int(query.get('epoch', [-1])[0])
-            since = int(query.get('since', [-1])[0])
+            since = parse_since(query)
             window = float(query.get('window', [30])[0])
             return self.send_json(200, self.simulation.snapshot(epoch, since, window))
         if endpoint == 'settings':
@@ -188,7 +188,7 @@ class Handler(SimpleHTTPRequestHandler):
         if endpoint == 'telemetry':
             query = parse_qs(url.query, max_num_fields=3)
             epoch = int(query.get('epoch', [-1])[0])
-            since = int(query.get('since', [-1])[0])
+            since = parse_since(query)
             window = float(query.get('window', [30])[0])
             return self.send_json(200, self.live.snapshot(epoch, since, window))
         if endpoint == 'image':
@@ -330,6 +330,12 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length', len(preview))
         self.end_headers()
         self.wfile.write(preview)
+
+
+def parse_since(query):
+    """since=now 表示不要历史只取当前状态，网页靠它从打开时刻开始记录。"""
+    raw = query.get('since', ['-1'])[0]
+    return None if raw == 'now' else int(raw)
 
 
 def serial_ports():

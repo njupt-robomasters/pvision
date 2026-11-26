@@ -84,9 +84,11 @@ class LiveLink:
                 self.window_s = window
                 while len(self.history) > 1 and self.history[-1]['time'] - self.history[0]['time'] > self.window_s:
                     self.history.popleft()
-            frames = [frame for frame in self.history if epoch != self.epoch or frame['id'] > since]
+            # since 为 None 时只回当前状态不回历史（网页打开、回到实时用它从零开始记录）
+            frames = [] if since is None else [frame for frame in self.history if epoch != self.epoch or frame['id'] > since]
             return {'epoch': self.epoch, 'status': self.status(), 'error': self.error, 'frames': frames,
-                    'latest': self.latest, 'history_s': self.window_s, 'history_samples': HISTORY_SAMPLES,
+                    'latest': self.latest, 'latest_id': self.history[-1]['id'] if self.history else -1,
+                    'history_s': self.window_s, 'history_samples': HISTORY_SAMPLES,
                     'enemy_override': self.session['enemy_color']}
 
     def latest_image(self):
