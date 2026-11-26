@@ -508,6 +508,15 @@ def live_command(handler, path, payload):
     if path == 'enemy-color':
         live.remember('enemy_color', {'cmd': 'enemy_color', **payload})
         return {}
+    if path == 'delay-begin':
+        live.start_delay(payload['seconds'])
+        return {}
+    if path == 'delay-fit':
+        return live.delay_fit(payload.get('seconds', 6.0), payload.get('limit', 0.2))
+    if path == 'delay-write':
+        value = round(float(payload['value']), 4)
+        handler.car_profile.write_keys({'image_delay_s': value})
+        return {'value': value, 'path': relative(handler.car_profile.path)}
     if path == 'config':
         before = handler.car_profile.current('backend').copy()
         handler.car_profile.select(payload['path'])

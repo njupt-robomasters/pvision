@@ -342,6 +342,11 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 .gimbal-test-card .badge { margin-right: 16px; }
 #gt-chart { height: clamp(240px, 34vh, 340px); }
+.delay-card > .field-note { padding: 0 16px 6px; margin: 0; }
+.delay-card .rig-test-body { grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); padding-top: 0; }
+.delay-card .profile-actions { padding: 0; }
+#delay-status { flex: 1 1 120px; min-width: 0; color: var(--muted); font-size: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
 .rig-analysis { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 18px; padding: 0 16px 14px; align-items: start; }
 .rig-analysis .sys-info { padding: 0; }
 .rig-verdict h3 { margin: 0 0 6px; font-size: 13px; color: var(--pine); }

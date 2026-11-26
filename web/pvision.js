@@ -10,6 +10,7 @@ import { setupFrontendProfile } from './pvision_frontend_profile.js';
 import { setupCalibration } from './pvision_calibration.js';
 import { setupLink, displayLink } from './pvision_link.js';
 import { setupGimbalTest } from './pvision_gimbal_test.js';
+import { setupDelayTest } from './pvision_delay_test.js';
 import { fireChannels } from './pvision_fire_chart.js';
 import { readSettings, setupSettings, setSettings } from './pvision_settings.js';
 import { createStream } from './pvision_stream.js';
@@ -62,6 +63,7 @@ useRealtime(stream);
 const HISTORY_SECONDS = 60;   // 250 Hz 下约 40 MB
 let selected = null, ready = false, busy = false, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 let gimbalTest = null;   // 云台响应测试面板，模块底部创建
+let delayTest = null;    // IMU 与视觉延迟，同一页的第二张卡
 let consoleExpanded = false;
 const SCATTER_FADE_S = 6;
 
@@ -542,6 +544,7 @@ function setBusy(value) {
   get('view-window').disabled = value;
   updatePanels();
   gimbalTest?.refreshButtons();
+  delayTest?.refreshButtons();
   get('sim-layout').hidden = !ready;
   get('sim-unavailable').hidden = true;
   layoutConsole();
@@ -603,6 +606,7 @@ get('approve-fire').onclick = async () => {
 
 // ---- 云台测试：叠加阶跃/正弦并记录响应曲线 ----
 gimbalTest = setupGimbalTest({canStart: () => ready && !busy, source: () => source()});
+delayTest = setupDelayTest({source: () => source()});
 get('gt-clear').onclick = () => gimbalTest.reset();
 
 function seek(id) {

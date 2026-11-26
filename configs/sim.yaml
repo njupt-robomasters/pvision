@@ -22,6 +22,7 @@ use_roi: false
 #####-----相机-----#####
 camera_name: "hikrobot"  # hikrobot | usbcamera | video（录像回放，读 video_path）
 exposure_ms: 8  # 海康曝光时间，ms
+image_delay_s: 0.0  # 图像相对 IMU 的时延，s，正值表示图像晚到；由「云台响应测试」页的延迟标定写入
 gain: 10  # 海康增益，dB
 vid_pid: "2bdf:0001"  # 海康相机 USB VID:PID，掉线时按它复位 USB
 rotate_180: false  # 相机倒装：画面整体旋转 180 度

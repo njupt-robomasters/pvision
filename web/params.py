@@ -49,6 +49,7 @@ BACKEND_GROUPS = [
 FRONTEND_GROUPS = [
     ('camera', '相机', 'hikrobot.cpp', [
         ('exposure_ms', '曝光', 'ms', 'float', 0.05, 50, '应用时重开相机，约 1 s 无画面'),
+        ('image_delay_s', '图像时延', 's', 'float', -0.2, 0.2, '图像相对 IMU 的滞后，正值表示图像晚到；由云台响应测试页的延迟标定写入'),
         ('gain', '增益', 'dB', 'float', 0, 24, ''),
         ('use_roi', '启用 ROI 裁剪', '', 'bool', None, None, '勾选后才在 ROI 内识别，下面的裁剪参数才对识别生效'),
         ('roi_x', 'ROI 左边缘', 'px', 'int', 0, 4000, ''),

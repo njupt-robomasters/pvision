@@ -3,6 +3,7 @@
 按需连接：浏览器最近 IDLE_S 秒内轮询过实车数据才保持连接；没人看时断开，车端随即停止编码图像和组织遥测。
 重连后自动重发网页会话状态（已应用的参数、颜色覆盖、画面订阅），车端重启后参数仍按网页最后一次应用的值运行。
 """
+import bisect
 import json
 import math
 import socket
@@ -40,6 +41,7 @@ class LiveLink:
                         'enemy_color': None, 'config': None, 'detector': None}
         self.image_wanted_until = 0.0
         self.flow_wanted_until = 0.0
+        self.flow_until = 0.0  # 延迟标定期间强制开画面运动
         self.error = None
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -62,7 +64,8 @@ class LiveLink:
     def sync_stream(self):
         now = time.monotonic()
         with self.lock:
-            stream = {**self.session['stream'], 'image': self.image_wanted_until > now, 'flow': self.flow_wanted_until > now}
+            stream = {**self.session['stream'], 'image': self.image_wanted_until > now,
+                      'flow': self.flow_wanted_until > now or self.flow_until > now}
             if stream == self.session['stream']:
                 return
             self.session['stream'] = stream
@@ -90,6 +93,69 @@ class LiveLink:
                     'latest': self.latest, 'latest_id': self.history[-1]['id'] if self.history else -1,
                     'history_s': self.window_s, 'history_samples': HISTORY_SAMPLES,
                     'enemy_override': self.session['enemy_color']}
+
+    # ---- 延迟标定：画面运动与 IMU ----
+    def start_delay(self, seconds):
+        """采集期间保持画面运动：车端逐帧做相位相关，随帧发出画面角增量。"""
+        with self.lock:
+            if self.socket is None:
+                raise RuntimeError('车端未连接：确认 pvision 正在运行')
+            self.flow_until = time.monotonic() + max(1.0, min(30.0, float(seconds)))
+        self.touch(flow=True)
+        self.sync_stream()
+
+    def delay_fit(self, seconds=6.0, limit=0.2, step=0.002):
+        """画面运动对 IMU 偏航角速度做互相关，找图像相对 IMU 的滞后。
+
+        正值表示图像比 IMU 滞后。返回 {delay_s, correlation, samples, seconds}。
+        """
+        seconds = max(1.0, min(30.0, float(seconds)))
+        limit = max(0.02, min(0.5, float(limit)))
+        with self.lock:
+            frames = list(self.history)
+        if len(frames) < 30:
+            raise ValueError('实车遥测太少：确认车端在运行')
+        end = frames[-1]['time']
+        window = [frame for frame in frames if frame['time'] >= end - seconds]
+        flows = [(frame['time'], frame['flow_rad'][0]) for frame in window if frame.get('flow_rad')]
+        if len(flows) < 20:
+            raise ValueError('画面运动样本不足：车端要开着，画面里要有纹理')
+        # 画面角速度取相邻两帧角增量的平均，落在两帧中点
+        image = []
+        for (t0, _), (t1, flow) in zip(flows, flows[1:]):
+            dt = t1 - t0
+            if dt > 1e-4:
+                image.append((t1 - dt / 2, flow / dt))
+        # IMU 偏航角速度：四元数解出的偏航逐帧差分
+        imu, previous = [], None
+        for frame in window:
+            q = frame['rig']['imu']['q_wxyz']
+            yaw = math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] * q[2] + q[3] * q[3]))
+            if previous is not None:
+                dt = frame['time'] - previous[0]
+                if dt > 1e-4:
+                    imu.append((frame['time'] - dt / 2, math.remainder(yaw - previous[1], math.tau) / dt))
+            previous = (frame['time'], yaw)
+        if len(imu) < 20:
+            raise ValueError('IMU 样本不足：确认车端上报姿态')
+        times = [entry[0] for entry in imu]
+        best = None
+        for index in range(-round(limit / step), round(limit / step) + 1):
+            lag = index * step
+            pairs = []
+            for t, value in image:
+                other = sample_at(imu, times, t - lag)
+                if other is not None:
+                    pairs.append((value, other))
+            if len(pairs) < 20:
+                continue
+            score = correlation(pairs)
+            if best is None or score > best[0]:
+                best = (score, lag, len(pairs))
+        if best is None:
+            raise ValueError('窗口内没有可对齐的样本，换个幅度再测')
+        return {'delay_s': best[1], 'correlation': best[0], 'samples': best[2],
+                'seconds': window[-1]['time'] - window[0]['time']}
 
     def latest_image(self):
         self.touch(image=True)
@@ -262,3 +328,26 @@ class LiveLink:
 
 def finite(value):
     return type(value) in (int, float) and math.isfinite(value)
+
+
+def sample_at(series, times, t):
+    """在按时间排好的序列上线性插值；超出范围返回 None。"""
+    index = bisect.bisect_left(times, t)
+    if index <= 0 or index >= len(times):
+        return None
+    t0, v0 = series[index - 1]
+    t1, v1 = series[index]
+    return v0 + (v1 - v0) * (t - t0) / (t1 - t0)
+
+
+def correlation(pairs):
+    """皮尔逊相关系数：两条角速度序列的相似度，用来判可信度。"""
+    n = len(pairs)
+    mean_x = sum(a for a, _ in pairs) / n
+    mean_y = sum(b for _, b in pairs) / n
+    sxx = sum((a - mean_x) ** 2 for a, _ in pairs)
+    syy = sum((b - mean_y) ** 2 for _, b in pairs)
+    if sxx <= 1e-12 or syy <= 1e-12:
+        return -1.0
+    sxy = sum((a - mean_x) * (b - mean_y) for a, b in pairs)
+    return sxy / math.sqrt(sxx * syy)

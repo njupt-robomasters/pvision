@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>自瞄后端 · Potential</title>
-  <link rel="stylesheet" href="pvision.css?v=15"><script type="module" src="pvision.js?v=14"></script>
+  <link rel="stylesheet" href="pvision.css?v=15"><script type="module" src="pvision.js?v=15"></script>
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
@@ -221,6 +221,29 @@
             <div class="rig-verdict">
               <h3>分析</h3>
               <p id="gt-verdict">跑一次测试后给出结论与建议；阶跃的合格线在参数里，改上限立即重判。</p>
+            </div>
+          </div>
+        </section>
+        <section class="card delay-card" id="delay-card">
+          <div class="title"><h2>IMU 与视觉延迟</h2><span id="delay-badge" class="badge">待机</span></div>
+          <p class="field-note">点开始后让云台做正弦或匀速摆动：车端逐帧算画面角增量（相位相关），网页取这段时间的画面角速度与 IMU 偏航角速度做互相关，找图像相对 IMU 的滞后。要看到实车画面才测得出来。</p>
+          <div class="rig-test-body">
+            <form id="delay-form" class="fields" novalidate>
+              <label>采集时长 (s) <input id="delay-seconds" name="seconds" type="number" value="6" min="2" max="20" step="1"></label>
+              <label>搜索范围 (±s) <input id="delay-limit" name="limit" type="number" value="0.2" min="0.05" max="0.5" step="0.05"></label>
+            </form>
+            <div class="actions profile-actions">
+              <button id="delay-start" class="primary" disabled>开始采集</button>
+              <button id="delay-stop" type="button" disabled>停止并拟合</button>
+              <button id="delay-write" type="button" disabled>写入配置</button>
+              <output id="delay-status" role="status"></output>
+            </div>
+          </div>
+          <div class="rig-analysis">
+            <dl id="delay-results" class="sys-info" hidden></dl>
+            <div class="rig-verdict">
+              <h3>分析</h3>
+              <p id="delay-verdict">采集完成后给出滞后、相关系数与样本数；相关系数低于 0.6 时这一次不算数，摆动幅度再大些重测。</p>
             </div>
           </div>
         </section>
