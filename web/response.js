@@ -1,4 +1,4 @@
-import {chartSample, drawSeries, nearestSample} from './observation_chart.js';
+import {chartSample, drawSeries, nearestSample} from './pvision_chart.js';
 import {picker, reflectSource, request, selectSource} from './workbench.js';
 
 const get = id => document.getElementById(id);

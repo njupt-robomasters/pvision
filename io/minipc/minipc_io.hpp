@@ -29,6 +29,7 @@ public:
   bool is_red() const;           // 己方是否红方
   double bullet_speed() const;   // m/s
   bool connected() const;        // 100ms 内是否收到有效上行帧
+  double rx_hz() const;          // 上行帧接收频率，Hz；断流 300ms 后报 0
   double imu_yaw() const;        // 由四元数解出的 yaw，deg
   double imu_pitch() const;      // 由四元数解出的 pitch，deg
   double imu_roll() const;       // 由四元数解出的 roll，deg
@@ -56,6 +57,9 @@ private:
   double imu_yaw_{0}, imu_pitch_{0}, imu_roll_{0};
   bool connected_{false};
   std::chrono::steady_clock::time_point last_rx_{};
+  double rx_hz_{0};
+  int rx_count_{0};
+  std::chrono::steady_clock::time_point rx_window_{};
 
   std::vector<uint8_t> buffer_;
   std::string com_port_;

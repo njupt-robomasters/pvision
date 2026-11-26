@@ -78,7 +78,6 @@ second_tolerance: 2  # 远距离开火容差，deg
 judge_distance: 3  # 近远距离分界，m
 
 #####-----弹速-----#####
-bullet_speed_default: 23  # 上报弹速不在有效区间时使用的备用弹速，m/s
 bullet_speed_min: 20  # 上报弹速有效区间下限，m/s
 bullet_speed_max: 25  # 上报弹速有效区间上限，m/s；2027 规则 17 mm 初速上限 25 m/s
 

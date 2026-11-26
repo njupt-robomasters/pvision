@@ -47,6 +47,10 @@ BACKEND_GROUPS = [
 ]
 
 FRONTEND_GROUPS = [
+    ('model', '识别模型', 'yolo.cpp', [
+        ('model_path', '模型文件', '', 'choice', None, None, 'assets/ 下的 OpenVINO 模型，V5/V8 按输出形状自动识别'),
+        ('device', '推理设备', '', 'choice:AUTO|GPU|CPU', None, None, 'AUTO：有 GPU 用 GPU，否则 CPU'),
+    ]),
     ('camera', '相机', 'hikrobot.cpp', [
         ('exposure_ms', '曝光', 'ms', 'float', 0.05, 50, '应用时重开相机，约 1 s 无画面'),
         ('gain', '增益', 'dB', 'float', 0, 24, ''),
@@ -63,22 +67,14 @@ FRONTEND_GROUPS = [
     ]),
 ]
 
-SYSTEM_GROUPS = [
-    ('model', '识别模型', 'yolo.cpp', [
-        ('model_path', '模型文件', '', 'choice', None, None, 'assets/ 下的 OpenVINO 模型，V5/V8 按输出形状自动识别'),
-        ('device', '推理设备', '', 'choice:AUTO|GPU|CPU', None, None, 'AUTO：有 GPU 用 GPU，否则 CPU'),
-    ]),
-]
-
 # 下位机通信：串口链路与下位机上报的弹速区间
 LINK_GROUPS = [
     ('serial', '下位机串口', 'minipc_io.cpp', [
         ('com_port', '串口设备', '', 'text', None, None, '默认 /dev/c_board（udev 软链）；保存后重启自瞄服务生效'),
     ]),
     ('bullet', '弹速', 'backend.cpp', [
-        ('bullet_speed_min', '有效下限', 'm/s', 'float', 1, 40, '上报弹速低于此值视为无效'),
-        ('bullet_speed_max', '有效上限', 'm/s', 'float', 1, 40, '上报弹速高于此值视为无效；2027 规则 17 mm 初速上限 25 m/s'),
-        ('bullet_speed_default', '备用弹速', 'm/s', 'float', 1, 40, '上报弹速无效时使用，须在有效区间内'),
+        ('bullet_speed_min', '有效下限', 'm/s', 'float', 1, 40, '上报弹速低于此值时按下限计算'),
+        ('bullet_speed_max', '有效上限', 'm/s', 'float', 1, 40, '上报弹速高于此值时按上限计算；2027 规则 17 mm 初速上限 25 m/s'),
     ]),
 ]
 
@@ -142,8 +138,6 @@ def validate(values, groups, choices=None):
     if 'bullet_speed_min' in result:
         if not result['bullet_speed_min'] < result['bullet_speed_max']:
             raise ValueError('弹速有效下限须小于上限')
-        if not result['bullet_speed_min'] <= result['bullet_speed_default'] <= result['bullet_speed_max']:
-            raise ValueError('备用弹速须在有效区间内')
     return result
 
 

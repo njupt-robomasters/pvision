@@ -109,6 +109,7 @@ class Simulation:
             'rig': rig, 'camera': camera, 'aim': aim, 'shots': shots,
             'state': fields['state'], 'select_mode': fields['select_mode'],
             'team_color': self.settings['team_color'], 'source_hz': self.settings['source_hz'],
+            'link_hz': self.settings['source_hz'],
             'bullet_speed': self.settings['bullet_speed_m_s'],
             'detections': detections, 'armor_num': len(detections), 'prediction': fields['prediction'],
             'metrics': {'speed_m_s': speed, 'spin_rad_s': turn, 'detections': len(detections)},

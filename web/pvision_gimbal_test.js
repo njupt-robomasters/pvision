@@ -1,0 +1,248 @@
+import { post } from './workbench.js';
+
+// 云台响应测试：叠加阶跃或正弦，记录指令角与实际角，测完自动给出指标
+// 数据来自遥测帧 rig.setpoint_rad（测试指令）与 rig.pose_rad（云台实际角）
+
+const DEG = 180 / Math.PI;
+
+export function setupGimbalTest({canStart, source}) {
+  const get = id => document.getElementById(id);
+  const form = get('gimbal-test-form');
+  const start = get('gt-start');
+  const stop = get('gt-stop');
+  const status = get('gt-status');
+  const badge = get('gimbal-test-badge');
+  const canvas = get('gt-chart');
+  const empty = get('gt-empty');
+
+  let running = false, params = null, samples = [], timer = null, results = null;
+
+  const set = (id, text) => { const el = get(id); if (el && el.textContent !== text) el.textContent = text; };
+  function setBadge(text, active) {
+    if (badge) badge.textContent = text;
+    if (badge) badge.dataset.state = active ? 'active' : '';
+  }
+  function setButtons() {
+    const avail = canStart();
+    if (start) start.disabled = !avail || running;
+    if (stop) stop.disabled = !avail || !running;
+  }
+
+  function readParams() {
+    if (!form) return null;
+    const f = form.elements;
+    return {
+      mode: f.mode.value, axis: f.axis.value,
+      amplitude_deg: parseFloat(f.amplitude_deg.value),
+      frequency_hz: parseFloat(f.frequency_hz.value),
+      duration_s: parseFloat(f.duration_s.value),
+    };
+  }
+
+  // 正弦模式才用频率；扫频留待后续，界面上先只显示有用的字段
+  function syncFields() {
+    const mode = form?.elements.mode.value ?? 'step';
+    const label = document.getElementById('gt-frequency-field');
+    if (label) label.hidden = mode !== 'sine';
+  }
+
+  async function begin() {
+    if (!canStart() || running) return;
+    const next = readParams();
+    if (!next || !Number.isFinite(next.amplitude_deg) || !Number.isFinite(next.duration_s)) return;
+    params = next; samples = []; results = null; running = true;
+    setButtons(); syncFields();
+    setBadge('测试中', true);
+    set('gt-status', `${params.axis === 'yaw' ? '偏航' : '俯仰'} · ${params.mode === 'step' ? '阶跃' : '正弦'} ±${params.amplitude_deg}° · 持续 ${params.duration_s} s`);
+    paintResults();
+    try {
+      await post('live/cmd', {cmd: 'gimbal_test', ...params});
+      clearTimeout(timer);
+      timer = setTimeout(finish, (params.duration_s + 0.6) * 1000);
+    } catch (error) {
+      running = false; setButtons(); setBadge('待机', false);
+      set('gt-status', `启动失败：${error.message}`);
+    }
+  }
+
+  async function finish() {
+    clearTimeout(timer); timer = null;
+    if (running) {
+      running = false; setButtons(); setBadge('已结束', false);
+      compute();
+      set('gt-status', results ? '测试结束，结果见下方' : '测试结束，样本不足，无法给出结果');
+      draw();
+    }
+    try { await post('live/cmd', {cmd: 'gimbal_test', mode: 'off'}); } catch {}
+  }
+
+  async function abort() {
+    clearTimeout(timer); timer = null;
+    running = false; setButtons(); setBadge('待机', false);
+    set('gt-status', '已停止');
+    try { await post('live/cmd', {cmd: 'gimbal_test', mode: 'off'}); } catch {}
+    draw();
+  }
+
+  // 每帧采样：指令角取遥测下发的设定值，实际角取云台姿态
+  function sample(frame) {
+    if (!running || !frame) return;
+    const index = params?.axis === 'pitch' ? 1 : 0;
+    const pose = frame.rig?.pose_rad?.[index];
+    const command = frame.rig?.setpoint_rad?.[index];
+    if (!Number.isFinite(pose) || !Number.isFinite(command)) return;
+    const last = samples.at(-1);
+    if (last && frame.time <= last.t) return;   // 同一帧不重复采样
+    samples.push({t: frame.time, pose: pose * DEG, command: command * DEG});
+    draw();
+  }
+
+  // 阶跃：10%→90% 上升时间、超调、稳态误差；正弦：幅值比与相位差
+  function compute() {
+    results = null;
+    if (samples.length < 8) return;
+    const last = samples.at(-1), first = samples[0];
+    const elapsed = last.t - first.t;
+    const axisName = params.axis === 'yaw' ? '偏航' : '俯仰';
+    if (params.mode === 'step') {
+      const baseline = mean(samples.slice(0, Math.max(1, Math.round(samples.length * 0.1))).map(s => s.pose));
+      const target = mean(samples.slice(-Math.max(1, Math.round(samples.length * 0.2))).map(s => s.pose));
+      const step = target - baseline;
+      if (Math.abs(step) < 0.05) return;
+      const from = (level) => {
+        const found = samples.find(s => Math.abs(s.pose - baseline) >= Math.abs(step) * level);
+        return found ? found.t - first.t : null;
+      };
+      const t10 = from(0.1), t90 = from(0.9);
+      const peak = samples.reduce((best, s) => Math.abs(s.pose - baseline) > Math.abs(best - baseline) ? s.pose : best, baseline);
+      results = [
+        ['轴 / 模式', `${axisName} 阶跃 ${step >= 0 ? '+' : ''}${step.toFixed(2)}°`],
+        ['延迟 (10%)', t10 === null ? '—' : `${t10.toFixed(3)} s`],
+        ['上升时间 (10→90%)', t10 === null || t90 === null ? '—' : `${(t90 - t10).toFixed(3)} s`],
+        ['超调', `${Math.max(0, (Math.abs(peak - baseline) - Math.abs(step)) / Math.abs(step) * 100).toFixed(1)} %`],
+        ['稳态误差', `${(target - (baseline + (params.amplitude_deg || 0))).toFixed(2)}°`],
+      ];
+    } else {
+      const omega = 2 * Math.PI * params.frequency_hz;
+      // 取后半段避免起始瞬态：最小二乘拟合同频正余弦
+      const tail = samples.slice(Math.floor(samples.length * 0.35));
+      const y = fitSinusoid(tail, omega);
+      const r = fitSinusoid(tail.map(s => ({t: s.t, pose: s.command})), omega);
+      if (!y || !r || r.amplitude < 1e-3) return;
+      const gain = y.amplitude / r.amplitude;
+      let phase = (y.phase - r.phase) * DEG;
+      phase = ((phase + 540) % 360) - 180;   // 归到 ±180°
+      results = [
+        ['轴 / 模式', `${axisName} 正弦 ${params.frequency_hz} Hz`],
+        ['指令幅值', `${r.amplitude.toFixed(2)}°`],
+        ['响应幅值', `${y.amplitude.toFixed(2)}°`],
+        ['幅值比', `${gain.toFixed(3)}（${(20 * Math.log10(gain)).toFixed(1)} dB）`],
+        ['相位差', `${phase.toFixed(1)}°`],
+        ['等效延迟', `${(-phase / 360 / params.frequency_hz).toFixed(4)} s`],
+      ];
+    }
+    if (results) results.push(['采样', `${samples.length} 帧 · ${elapsed.toFixed(2)} s`]);
+    paintResults();
+  }
+
+  function paintResults() {
+    const list = get('gt-results');
+    if (!list) return;
+    const rows = results ?? [];
+    list.replaceChildren(...rows.map(([name, value]) => {
+      const div = document.createElement('div');
+      const dt = document.createElement('dt'); dt.textContent = name;
+      const dd = document.createElement('dd'); dd.textContent = value;
+      div.append(dt, dd);
+      return div;
+    }));
+    list.hidden = rows.length === 0;
+  }
+
+  function draw() {
+    if (!canvas) return;
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width || !height) return;
+    const ratio = devicePixelRatio;
+    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+      canvas.width = Math.round(width * ratio); canvas.height = Math.round(height * ratio);
+    }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    if (samples.length < 2) { if (empty) empty.hidden = false; return; }
+    if (empty) empty.hidden = true;
+
+    const left = 46, right = width - 12, top = 14, bottom = height - 22;
+    const t0 = samples[0].t, t1 = samples.at(-1).t;
+    const values = samples.flatMap(s => [s.pose, s.command]);
+    const low = Math.min(...values), high = Math.max(...values);
+    const span = Math.max(0.5, high - low), base = low - span * 0.12;
+    const x = (t) => left + (right - left) * (t - t0) / Math.max(1e-6, t1 - t0);
+    const y = (v) => bottom - (bottom - top) * (v - base) / (span * 1.24);
+
+    ctx.strokeStyle = '#e2ebe6'; ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const value = base + span * 1.24 * i / 4;
+      const py = y(value);
+      ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(right, py); ctx.stroke();
+      ctx.fillStyle = '#537365'; ctx.font = '11px Consolas, monospace'; ctx.textAlign = 'right';
+      ctx.fillText(`${value.toFixed(1)}°`, left - 6, py + 4);
+    }
+    ctx.textAlign = 'left';
+    ctx.fillText('0.0 s', left, height - 6);
+    ctx.textAlign = 'right'; ctx.fillText(`${(t1 - t0).toFixed(1)} s`, right, height - 6);
+
+    const line = (read, color, dash) => {
+      ctx.beginPath();
+      samples.forEach((s, i) => {
+        const px = x(s.t), py = y(read(s));
+        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      });
+      ctx.strokeStyle = color; ctx.lineWidth = dash ? 1.4 : 1.8;
+      ctx.setLineDash(dash ? [5, 4] : []);
+      ctx.stroke(); ctx.setLineDash([]);
+    };
+    line(s => s.command, '#8aa79a', true);
+    line(s => s.pose, '#1766a1', false);
+
+    ctx.fillStyle = '#537365'; ctx.font = '11px Consolas, monospace'; ctx.textAlign = 'left';
+    ctx.fillText('— 实际角', left + 4, top + 10);
+    ctx.fillStyle = '#8aa79a';
+    ctx.fillText('-- 指令角', left + 72, top + 10);
+  }
+
+  if (form) {
+    form.onchange = syncFields;
+    form.onsubmit = event => { event.preventDefault(); begin(); };
+  }
+  if (start) start.onclick = begin;
+  if (stop) stop.onclick = abort;
+  syncFields();
+
+  return {
+    sample,
+    reset() { samples = []; results = null; paintResults(); draw(); },
+    refreshButtons: setButtons,
+    show() { draw(); },
+  };
+}
+
+function mean(values) {
+  return values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
+}
+
+// 对已知角频率做最小二乘：y ≈ a·sin(ωt) + b·cos(ωt) → 幅值与相位
+function fitSinusoid(points, omega) {
+  let ss = 0, sc = 0, cc = 0, ys = 0, yc = 0;
+  for (const point of points) {
+    const s = Math.sin(omega * point.t), c = Math.cos(omega * point.t);
+    ss += s * s; sc += s * c; cc += c * c;
+    ys += point.pose * s; yc += point.pose * c;
+  }
+  const det = ss * cc - sc * sc;
+  if (Math.abs(det) < 1e-9) return null;
+  const a = (ys * cc - yc * sc) / det;
+  const b = (yc * ss - ys * sc) / det;
+  return {amplitude: Math.hypot(a, b), phase: Math.atan2(b, a)};
+}

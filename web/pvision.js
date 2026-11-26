@@ -1,16 +1,17 @@
-import { drawArena, drawCamera, drawModel } from './observation_scene.js';
-import { channels, channelValue, historyPlot, nearestSample } from './observation_chart.js';
-import { cameraKeys, createDrive, vehicleKeys } from './observation_drive.js';
-import { rigChannels } from './observation_rig_chart.js';
-import { movablePanel } from './observation_panel.js';
-import { setupAimProfile } from './observation_aim_profile.js';
-import { setupSystem } from './observation_system.js';
-import { setupConfigBar } from './observation_config_bar.js';
-import { setupFrontendProfile } from './observation_frontend_profile.js';
-import { setupCalibration } from './observation_calibration.js';
-import { setupLink, displayLink } from './observation_link.js';
-import { fireChannels } from './observation_fire_chart.js';
-import { readSettings, setupSettings, setSettings } from './observation_settings.js';
+import { drawArena, drawCamera, drawModel } from './pvision_scene.js';
+import { channels, channelValue, historyPlot, nearestSample } from './pvision_chart.js';
+import { cameraKeys, createDrive, vehicleKeys } from './pvision_drive.js';
+import { rigChannels } from './pvision_rig_chart.js';
+import { movablePanel } from './pvision_panel.js';
+import { setupAimProfile } from './pvision_aim_profile.js';
+import { setupSystem } from './pvision_system.js';
+import { setupConfigBar } from './pvision_config_bar.js';
+import { setupFrontendProfile } from './pvision_frontend_profile.js';
+import { setupCalibration } from './pvision_calibration.js';
+import { setupLink, displayLink } from './pvision_link.js';
+import { setupGimbalTest } from './pvision_gimbal_test.js';
+import { fireChannels } from './pvision_fire_chart.js';
+import { readSettings, setupSettings, setSettings } from './pvision_settings.js';
 import { request, post, tabs } from './workbench.js';
 
 const get = (id) => document.getElementById(id);
@@ -37,6 +38,7 @@ const liveStatus = { connecting: '正在连接自瞄服务', waiting: '已连接
 // 回看时冻结窗口右端：时间轴不再随新帧滚动，回到实时后跳到最新窗口
 let frozenEnd = null;
 let selected = null, ready = false, busy = false, defaults, environmentDefaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
+let gimbalTest = null;   // 云台响应测试面板，模块底部创建
 let consoleExpanded = false;
 const SCATTER_FADE_S = 6;
 
@@ -72,10 +74,10 @@ const linkPanel = setupLink(get('link'));
 // 页头参数文件栏：实车与仿真各用自己目录下的文件，页面内按钮与页头按钮走同一套动作
 const configBar = setupConfigBar({
   source: () => source() === 'sim' ? 'sim' : 'car',
-  handlers: { aim: aimProfile, frontend: frontendProfile, system: systemPanel },
+  handlers: { aim: aimProfile, frontend: frontendProfile, link: linkPanel },
   onChanged: async () => {
     updatePanels();
-    const active = { aim: aimProfile, frontend: frontendProfile, system: systemPanel }[activePage()];
+    const active = { aim: aimProfile, frontend: frontendProfile, link: linkPanel }[activePage()];
     await active?.reload?.();
     display();
   },
@@ -133,7 +135,7 @@ const selectTab = tabs(get('workspace-tabs'), id => {
 });
 function clearControls() { drive.clear(); cameraStick.clear(); }
 
-const viewKey = 'potential.observation.view.v2';
+const viewKey = 'potential.pvision.view.v2';
 const windowKeys = {sim: 'window', live: 'liveWindow'};
 const viewPreferences = {};
 try {
@@ -368,6 +370,9 @@ function display() {
   const frames = visibleFrames(), frame = sample();
   const reviewing = selected !== null;
   const plotState = {frames, selected: frame, reviewing};
+  // 云台响应测试与当前页签无关：切到别的页面仍继续记录
+  gimbalTest.sample((source() === 'sim' ? sim : live).frames.at(-1) ?? null);
+  if (page === 'calibration') gimbalTest.show();
 
   if (page === 'aim') {
     get('view-window').value = currentWindow();
@@ -396,6 +401,8 @@ function display() {
     get('team-enemy').textContent = colorName(enemyColor);
     const reported = source() === 'sim' ? frame?.bullet_speed : frame?.bullet_speed_reported;
     get('bullet-speed').textContent = Number.isFinite(reported) ? `${reported.toFixed(1)} m/s` : '未上报';
+    const linkHz = frame?.link_hz;
+    get('link-rate').textContent = Number.isFinite(linkHz) ? `${linkHz.toFixed(0)} Hz` : '未上报';
     // 推理耗时：前端只显示前端耗时，后端显示前端 + 后端环路；仿真进程不做网络推理
     const simSource = source() === 'sim';
     const infer = simSource ? null : frame?.infer_ms;
@@ -531,7 +538,7 @@ function setBusy(value) {
   updateRigInputs();
   get('view-window').disabled = value;
   updatePanels();
-  updateGtButtons();
+  gimbalTest?.refreshButtons();
   get('sim-layout').hidden = !ready;
   get('sim-unavailable').hidden = true;
   layoutConsole();
@@ -585,53 +592,9 @@ get('approve-fire').onclick = async () => {
   get('approve-fire').setAttribute('aria-pressed', String(Boolean(sim.fire_approved)));
 };
 
-// ---- 云台测试 ----
-const gtForm = get('gimbal-test-form');
-const gtStart = get('gt-start');
-const gtStop = get('gt-stop');
-const gtStatus = get('gt-status');
-const gtBadge = get('gimbal-test-badge');
-let gtRunning = false;
-
-function updateGtButtons() {
-  const avail = ready && !busy;
-  if (gtStart) gtStart.disabled = !avail || gtRunning;
-  if (gtStop) gtStop.disabled = !avail || !gtRunning;
-}
-function readGtForm() {
-  if (!gtForm) return null;
-  const f = gtForm.elements;
-  return { mode: f.mode.value, axis: f.axis.value,
-           amplitude_deg: parseFloat(f.amplitude_deg.value),
-           frequency_hz: parseFloat(f.frequency_hz.value),
-           duration_s: parseFloat(f.duration_s.value) };
-}
-async function startGimbalTest() {
-  if (!ready || busy || gtRunning) return;
-  const params = readGtForm();
-  if (!params) return;
-  gtRunning = true; updateGtButtons();
-  if (gtStatus) gtStatus.textContent = `${params.axis === 'yaw' ? '偏航' : '俯仰'} ${params.mode === 'step' ? '阶跃' : '正弦'} ±${params.amplitude_deg}° @ ${params.frequency_hz} Hz，持续 ${params.duration_s} s`;
-  if (gtBadge) gtBadge.textContent = '测试中';
-  try {
-    await post('live/cmd', { cmd: 'gimbal_test', ...params });
-    setTimeout(() => {
-      if (gtRunning) { gtRunning = false; updateGtButtons(); if (gtBadge) gtBadge.textContent = '待机'; }
-    }, (params.duration_s + 0.5) * 1000);
-  } catch (error) {
-    gtRunning = false; updateGtButtons();
-    if (gtStatus) gtStatus.textContent = `启动失败：${error.message}`;
-    if (gtBadge) gtBadge.textContent = '待机';
-  }
-}
-async function stopGimbalTest() {
-  gtRunning = false; updateGtButtons();
-  if (gtBadge) gtBadge.textContent = '待机';
-  if (gtStatus) gtStatus.textContent = '已停止';
-  try { await post('live/cmd', { cmd: 'gimbal_test', mode: 'off' }); } catch {}
-}
-if (gtStart) gtStart.onclick = startGimbalTest;
-if (gtStop) gtStop.onclick = stopGimbalTest;
+// ---- 云台测试：叠加阶跃/正弦并记录响应曲线 ----
+gimbalTest = setupGimbalTest({canStart: () => ready && !busy, source: () => source()});
+get('gt-clear').onclick = () => gimbalTest.reset();
 
 function seek(id) {
   if (busy) return;

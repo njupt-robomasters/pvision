@@ -233,7 +233,8 @@ class LiveLink:
         frame = {**fields, 'rig': rig, 'armors': message['armors'], 'armor_num': len(message['armors']),
                  'image_size': message['image_size'], 'camera_t': message['t'],
                  'team_color': message['enemy_color'], 'color_source': message['color_source'],
-                 'protocol_connected': message['protocol_connected'], 'is_red': message['is_red'],
+                 'protocol_connected': message['protocol_connected'], 'link_hz': message.get('link_hz'),
+                 'is_red': message['is_red'],
                  'bullet_speed_reported': message['bullet_speed_reported'], 'fps': message['fps'],
                  'infer_ms': message['infer_ms'], 'loop_ms': message['loop_ms'], 'device': message['device'],
                  'config_path': message['config_path'], 'gimbal_ypr_deg': message['gimbal_ypr_deg'],
@@ -249,7 +250,7 @@ class LiveLink:
             frame.update(id=self.frame_id, time=message['t'] - self.start)
             self.history.append(frame)
             self.latest = {key: frame[key] for key in ('fps', 'infer_ms', 'loop_ms', 'device', 'config_path',
-                                                       'protocol_connected', 'is_red', 'team_color', 'color_source',
+                                                       'protocol_connected', 'link_hz', 'is_red', 'team_color', 'color_source',
                                                        'bullet_speed_reported', 'image_size')}
             while len(self.history) > 1 and frame['time'] - self.history[0]['time'] > self.window_s:
                 self.history.popleft()

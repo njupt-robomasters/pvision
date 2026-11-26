@@ -222,7 +222,9 @@ int main(int argc, char * argv[])
 
     auto armors = yolo->detect(img);
     const double infer_ms = yolo->last_infer_ms();
-    auto command = backend.step(armors, t, q, minipc.bullet_speed(), enemy, true);
+    // 下位机 100 ms 无上行帧（MinipcIO::connected）时停自瞄，只下发不控制、不开火
+    io::Command command{};
+    if (protocol) command = backend.step(armors, t, q, minipc.bullet_speed(), enemy, true);
 
     const auto test_setpoint = test.setpoint(steady_clock::now());
     if (test_setpoint) command = {true, false, test_setpoint->first, test_setpoint->second};
@@ -256,6 +258,7 @@ int main(int argc, char * argv[])
         {"device", yolo->device()},
         {"config_path", config_path},
         {"protocol_connected", protocol},
+        {"link_hz", minipc.rx_hz()},
         {"is_red", minipc.is_red()},
         {"bullet_speed_reported", minipc.bullet_speed()},
         {"enemy_color", auto_aim::COLORS[enemy]},

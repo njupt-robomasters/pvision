@@ -25,14 +25,14 @@ def main():
                     '-o', OUTPUT.parent / 'camera_rig'], check=True)
     # 仿真推理进程由 CMake 构建（build/pvision_sim），与实车 pvision 链接同一套算法
 
-    for name in ('index.html', 'workbench.js', 'observation.css', 'observation.js',
-                 'observation_scene.js', 'observation_chart.js', 'observation_drive.js',
-                 'observation_rig_chart.js', 'observation_settings.js', 'observation_panel.js',
-                 'observation_aim_profile.js', 'observation_fire_chart.js',
-                 'observation_calibration.js', 'observation_system.js', 'observation_config_bar.js',
-                 'observation_frontend_profile.js'):
+    for name in ('index.html', 'workbench.js', 'pvision.css', 'pvision.js',
+                 'pvision_scene.js', 'pvision_chart.js', 'pvision_drive.js',
+                 'pvision_rig_chart.js', 'pvision_settings.js', 'pvision_panel.js',
+                 'pvision_aim_profile.js', 'pvision_fire_chart.js',
+                 'pvision_calibration.js', 'pvision_system.js', 'pvision_config_bar.js',
+                 'pvision_frontend_profile.js', 'pvision_gimbal_test.js'):
         copyfile(SOURCE / name, OUTPUT / name)
-    for name in ('scene.json', 'viewer.js', 'observation_rig_profile.js'):
+    for name in ('scene.json', 'viewer.js', 'pvision_rig_profile.js'):
         (OUTPUT / name).unlink(missing_ok=True)
     print(f'Web 仿真已构建 · {OUTPUT}')
 

@@ -245,7 +245,7 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 #fe-config-default { font: 12px/1.5 Consolas, monospace; color: var(--muted); display: block; margin-top: 4px; overflow-wrap: anywhere; }
 
 /* ---- 相机标定选项卡 ---- */
-.cal-page { align-items: start; }
+.cal-page { align-items: start; grid-template-columns: minmax(0, 900px); }
 .cal-pattern { margin: 0 16px 4px; }
 .cal-view-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px 4px; min-height: 36px; }
 .cal-view-item { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 6px; font-size: 12px; font-weight: 650; border: 1px solid; cursor: default; }
@@ -336,6 +336,8 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 .gimbal-test-card .profile-actions { padding: 0 16px 4px; }
 #gt-status { display: block; min-height: 1.5em; padding: 0 16px 12px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .gimbal-test-card .badge { margin-right: 16px; }
+.gimbal-test-card > .plot { margin: 4px 16px 8px; }
+#gt-chart { height: clamp(140px, 22vh, 220px); }
 
 /* 命中散布：浅底高对比，铺满卡片 */
 #shots-card .shots-panel { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 14px; }

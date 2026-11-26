@@ -27,6 +27,20 @@ function matrix(q) {
   ];
 }
 
+// 视角：绕世界 +Z 的方位角、抬升角，默认从车右前方斜俯视（+X 向前、+Y 向左）
+const DEFAULT_VIEW = { azimuth: -1.31, elevation: .35 };
+const view = { ...DEFAULT_VIEW };
+
+function basis() {
+  const ca = Math.cos(view.azimuth), sa = Math.sin(view.azimuth);
+  const ce = Math.cos(view.elevation), se = Math.sin(view.elevation);
+  return {
+    eye: [ce * ca, ce * sa, se],   // 原点指向相机
+    right: [-sa, ca, 0],           // 屏幕向右
+    up: [-se * ca, -se * sa, ce],  // 屏幕向上
+  };
+}
+
 // 三维姿态示意图：按 IMU 四元数画车体线框，前方为 +X、左方为 +Y、上方为 +Z
 function drawEuler(canvas, q) {
   if (!canvas || !canvas.clientWidth) return;
@@ -39,31 +53,29 @@ function drawEuler(canvas, q) {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.fillStyle = '#f7faf8'; ctx.fillRect(0, 0, W, H);
 
-  const cx = W / 2, cy = H / 2, scale = Math.min(W, H) * .95;
+  const cx = W / 2, cy = H / 2 + H * .06, scale = Math.min(W, H) * .86;
   const R = q ? matrix(q) : [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  // 相机略高的斜俯视角，正交投影 + 轻微透视
-  const view = [[.82, -.5, .28], [0, .28, .96], [-.5, -.82, .18]];
-  const project = ([x, y, z]) => {
-    const w = [0, 1, 2].map(i => R[i][0] * x + R[i][1] * y + R[i][2] * z);
-    const p = [0, 1, 2].map(i => view[i][0] * w[0] + view[i][1] * w[1] + view[i][2] * w[2]);
-    const depth = 1 / (1 + Math.max(-.6, Math.min(.6, p[2] * .35)));
-    return [cx + p[0] * scale * depth, cy - p[1] * scale * depth, p[2]];
+  const { eye, right, up } = basis();
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // 近大远小：深度取相机方向投影，FOCAL 越大透视越弱
+  const FOCAL = 3.2;
+  const projectWorld = (p) => {
+    const depth = dot(p, eye);
+    const k = FOCAL / Math.max(.6, FOCAL - depth);
+    return [cx + dot(p, right) * scale * k, cy - dot(p, up) * scale * k, depth];
   };
+  const project = (p) => projectWorld([0, 1, 2].map(i => R[i][0] * p[0] + R[i][1] * p[1] + R[i][2] * p[2]));
 
   // 地面网格（不随姿态旋转）
   ctx.strokeStyle = '#dfe8e3'; ctx.lineWidth = 1;
   for (let i = -2; i <= 2; i++) {
-    const a = projectGround([i * .22, -.5, 0]), b = projectGround([i * .22, .5, 0]);
-    const c = projectGround([-.5, i * .22, 0]), d = projectGround([.5, i * .22, 0]);
+    const a = projectWorld([i * .22, -.5, 0]), b = projectWorld([i * .22, .5, 0]);
+    const c = projectWorld([-.5, i * .22, 0]), d = projectWorld([.5, i * .22, 0]);
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.stroke();
   }
-  function projectGround([x, y, z]) {
-    const p = [0, 1, 2].map(i => view[i][0] * x + view[i][1] * y + view[i][2] * z);
-    return [cx + p[0] * scale, cy - p[1] * scale];
-  }
 
-  // 车体线框：前 0.30 m、宽 0.24 m、高 0.16 m
+  // 车体线框：前 0.34 m、宽 0.28 m、高 0.18 m
   const hx = .17, hy = .14, hz = .09;
   const corners = [];
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1])
@@ -191,6 +203,29 @@ export function setupLink(section) {
   if (form) form.oninput = event => { if (event.target.name) markDirty(); };
   if (form) form.onsubmit = event => { event.preventDefault(); edit('apply'); };
 
+  // IMU 示意图：拖动旋转视角，复位按钮回到默认斜俯视
+  const imu = document.getElementById('link-imu');
+  if (imu) {
+    imu.style.touchAction = 'none';
+    imu.style.cursor = 'grab';
+    let drag = null;
+    imu.onpointerdown = event => {
+      drag = { x: event.clientX, y: event.clientY, azimuth: view.azimuth, elevation: view.elevation };
+      imu.setPointerCapture(event.pointerId);
+      imu.style.cursor = 'grabbing';
+    };
+    imu.onpointermove = event => {
+      if (!drag) return;
+      view.azimuth = drag.azimuth - (event.clientX - drag.x) * .01;
+      view.elevation = Math.max(-1.35, Math.min(1.35, drag.elevation + (event.clientY - drag.y) * .01));
+    };
+    const release = () => { drag = null; imu.style.cursor = 'grab'; };
+    imu.onpointerup = release;
+    imu.onpointercancel = release;
+  }
+  const reset = find('link-imu-reset');
+  if (reset) reset.onclick = () => { Object.assign(view, DEFAULT_VIEW); };
+
   return {
     apply: () => edit('apply'),
     save: () => edit('save'),
@@ -237,6 +272,5 @@ export function displayLink(frame, sourceName) {
   set('link-speed', Number.isFinite(speed) ? `${speed.toFixed(1)} m/s` : '未上报');
   set('link-enemy', colorName(enemy));
   set('link-self', colorName(own));
-  set('link-color-source', {protocol: '下位机协议', web: '网页设置', config: '配置文件'}[frame?.color_source] ?? '—');
-  set('link-fps', frame?.fps != null ? `${frame.fps.toFixed(0)} fps` : '—');
+  set('link-hz', Number.isFinite(frame?.link_hz) ? `${frame.link_hz.toFixed(0)} Hz` : '未上报');
 }

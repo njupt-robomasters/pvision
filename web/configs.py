@@ -21,7 +21,7 @@ SOURCES = ('real', 'sim')
 ASSETS = ROOT / 'assets'
 TOP_KEY = re.compile(r'^(?P<key>[A-Za-z_][A-Za-z0-9_]*):(?:[^#]*?)(?P<comment>\s+#.*)?$')
 SECTIONS = {'backend': params.BACKEND_GROUPS, 'frontend': params.FRONTEND_GROUPS,
-            'system': params.SYSTEM_GROUPS, 'link': params.LINK_GROUPS}
+            'link': params.LINK_GROUPS}
 
 
 def relative(path):

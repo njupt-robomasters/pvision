@@ -1,4 +1,4 @@
-import {readSettings, setSettings, setupSettings} from './observation_settings.js';
+import {readSettings, setSettings, setupSettings} from './pvision_settings.js';
 import {post, request, reflectSource, selectSource} from './workbench.js';
 
 const get = id => document.getElementById(id);

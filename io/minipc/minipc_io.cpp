@@ -75,6 +75,15 @@ bool MinipcIO::connected() const
   return elapsed < 0.1;
 }
 
+double MinipcIO::rx_hz() const
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  if (!connected_) return 0;
+  const auto elapsed =
+    std::chrono::duration<double>(std::chrono::steady_clock::now() - last_rx_).count();
+  return elapsed < 0.3 ? rx_hz_ : 0.0;
+}
+
 double MinipcIO::imu_yaw() const
 {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -115,7 +124,18 @@ void MinipcIO::handle_down(const uint8_t * frame)
   imu_pitch_ = ypr[1];
   imu_roll_ = ypr[2];
   connected_ = true;
-  last_rx_ = std::chrono::steady_clock::now();
+
+  // 接收频率：每满 0.25 s 统计一次，指数平滑避免数字跳动
+  const auto now = std::chrono::steady_clock::now();
+  if (rx_count_ == 0) rx_window_ = now;
+  if (++rx_count_ >= 5) {
+    const double window = std::chrono::duration<double>(now - rx_window_).count();
+    if (window >= 0.25) {
+      rx_hz_ = rx_hz_ > 0 ? 0.6 * rx_hz_ + 0.4 * rx_count_ / window : rx_count_ / window;
+      rx_count_ = 0;
+    }
+  }
+  last_rx_ = now;
 }
 
 // 自瞄下行 0xA1：is_detect, is_fire, yaw, pitch(下正), distance

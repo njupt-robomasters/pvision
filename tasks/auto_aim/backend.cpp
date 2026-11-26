@@ -2,6 +2,7 @@
 
 #include <yaml-cpp/yaml.h>
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -60,13 +61,10 @@ void Backend::configure(const std::string & config_path, bool rebuild_tracker)
   aimer_ = std::move(aimer);
   shooter_ = std::move(shooter);
   planner_ = std::move(planner);
-  bullet_speed_default_ = yaml["bullet_speed_default"].as<double>();
   bullet_speed_min_ = yaml["bullet_speed_min"].as<double>();
   bullet_speed_max_ = yaml["bullet_speed_max"].as<double>();
-  if (!(bullet_speed_min_ > 0 && bullet_speed_min_ < bullet_speed_max_) ||
-      bullet_speed_default_ < bullet_speed_min_ || bullet_speed_default_ > bullet_speed_max_) {
-    throw std::invalid_argument(
-      "need 0 < bullet_speed_min < bullet_speed_max and bullet_speed_default within the range");
+  if (!(bullet_speed_min_ > 0 && bullet_speed_min_ < bullet_speed_max_)) {
+    throw std::invalid_argument("need 0 < bullet_speed_min < bullet_speed_max");
   }
   apparent_speed_threshold_ = yaml["apparent_speed_threshold"]
                                 ? yaml["apparent_speed_threshold"].as<double>()
@@ -106,10 +104,10 @@ io::Command Backend::step(
   }
 
   auto targets = tracker_->track(armors, t);
-  // 上报弹速不在有效区间（未上报、裁判系统异常值）时改用备用弹速
+  // 上报弹速超出有效区间（未上报、裁判系统异常值）时钳位到区间端点
   const double reported_speed = bullet_speed;
   const bool speed_valid = bullet_speed >= bullet_speed_min_ && bullet_speed <= bullet_speed_max_;
-  if (!speed_valid) bullet_speed = bullet_speed_default_;
+  bullet_speed = std::clamp(bullet_speed, bullet_speed_min_, bullet_speed_max_);
 
   io::Command command;
   std::optional<Eigen::Vector4d> aim_point;

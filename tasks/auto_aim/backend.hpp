@@ -49,7 +49,7 @@ private:
   std::unique_ptr<Aimer> aimer_;
   std::unique_ptr<Shooter> shooter_;
   std::unique_ptr<Planner> planner_;
-  double bullet_speed_default_ = 20, bullet_speed_min_ = 0, bullet_speed_max_ = 0;
+  double bullet_speed_min_ = 0, bullet_speed_max_ = 0;
   double apparent_speed_threshold_ = 0;
   double high_speed_delay_time_ = 0, low_speed_delay_time_ = 0;
   double first_tolerance_ = 0, second_tolerance_ = 0, judge_distance_ = 0;

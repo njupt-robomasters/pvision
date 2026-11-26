@@ -40,7 +40,7 @@ export function setupFrontendProfile(container) {
     inputs.clear();
     for (const group of schemaGroups) {
       const details = document.createElement('details');
-      details.open = false;
+      details.open = true;
       const summary = document.createElement('summary');
       summary.innerHTML = `<span>${group.title}</span><small>${group.origin}</small>`;
       const box = document.createElement('div'); box.className = 'fields';
@@ -53,6 +53,18 @@ export function setupFrontendProfile(container) {
           input.type = 'checkbox'; input.name = field.name;
           label.className = 'check-field';
           label.append(input, ` ${field.label}`);
+        } else if (field.kind === 'choice') {
+          input = document.createElement('select'); input.name = field.name;
+          for (const option of field.options ?? []) {
+            const item = document.createElement('option');
+            item.value = option;
+            // 模型只显示文件名，路径放 title，避免下拉过宽
+            item.textContent = field.name === 'model_path'
+              ? option.split('/').pop().replace('.xml', '') : option;
+            item.title = option;
+            input.append(item);
+          }
+          label.append(`${field.label}${field.unit ? ` (${field.unit})` : ''}`, input);
         } else {
           input = document.createElement('input');
           Object.assign(input, {
