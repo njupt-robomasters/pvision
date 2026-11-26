@@ -136,8 +136,10 @@ cmd_run() {
     echo "[$ts] [aim] 配置文件：$cfg"
     # 调试台的访问地址由 serve.py 绑定端口后逐块网卡打印
     # 自瞄进程：崩溃时打印简洁错误，不输出 core dump 路径
-    # 日志统一放 logs/ 下各自的 .log：自瞄、调试台各一份，和 systemd 托管的 vision.log 同目录，AI 一次读全
-    (ulimit -c 0; exec "$AIM_BIN" "$cfg") >> "$LOG_DIR/pvision.log" 2>&1 &
+    # 日志：自瞄自己写 logs/pvision.log（固定名 + 按大小滚动），调试台写 logs/web.log。
+    # 这里不再重定向自瞄输出，避免同一行日志写进两处
+    # PVISION_LOG_STDOUT=0：info 只走 logs/pvision.log，控制台只留告警，避免同一行落进两个文件
+    (ulimit -c 0; PVISION_LOG_STDOUT=0 exec "$AIM_BIN" "$cfg") &
     AIM_PID=$!
     python3 "$WEB_SERVE" >> "$LOG_DIR/web.log" 2>&1 &
     WEB_PID=$!
@@ -219,8 +221,10 @@ RestartSec=3
 # 自瞄与调试台是脚本的子进程，一起收掉，避免重启时残留占用端口
 KillMode=mixed
 TimeoutStopSec=10
-StandardOutput=append:$LOG_DIR/vision.log
-StandardError=append:$LOG_DIR/vision.log
+# 自瞄日志由 spdlog 直接写 logs/pvision.log；托管模式下只把启动器与告警留在这里
+Environment=PVISION_LOG_STDOUT=0
+StandardOutput=append:$LOG_DIR/service.log
+StandardError=append:$LOG_DIR/service.log
 
 [Install]
 WantedBy=multi-user.target

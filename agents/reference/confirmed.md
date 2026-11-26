@@ -24,7 +24,10 @@
   缩放单独保留：分辨率按平方影响 CPU 与流量，0.5 缩放 + 2 Mbps 是 WiFi 下的稳妥组合
 - 曲线两种状态：实时跟随最新帧；暂停后窗口钉在暂停时刻、可自由缩放。拖动=回看，滚轮=回实时，暂停中滚轮才缩放。
   Y 轴按当前可见 X 范围自适应，两侧刻度区滚轮单独缩 Y；通道互斥（运动预测单选、云台追踪分偏航/俯仰两条）
-- 日志统一在 `logs/*.log`：自瞄 `pvision.log`、调试台 `web.log`、systemd 托管 `vision.log`；只按总量回收，不分日期
+- 日志统一在 `logs/`，只有三份、格式一致：
+  `pvision.log`（spdlog 固定文件名，8 MB × 5 份滚动，`[YYYY-MM-DD HH:MM:SS.mmm] [级别] 内容`）、
+  `web.log`（调试台，`[YYYY-MM-DD HH:MM:SS] [web] 内容`）、`service.log`（启动器输出，手动与 systemd 同一处）。
+  `PVISION_LOG_STDOUT=0` 让 info 只进 pvision.log，控制台只留告警，同一行不会落进两个文件
 - 诊断包 `logs/diag-*.zip`：`frames.jsonl`（每行一帧遥测）+ `images/`（约 10 fps、最多 200 张）+ `meta.json`（参数快照、
   页面上下文与用户备注），按「导出总量上限」回收。5 s 窗口实测约 0.6 MB
 

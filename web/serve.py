@@ -61,6 +61,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header('Cache-Control', 'no-store')
         super().end_headers()
 
+    def log_message(self, format, *args):
+        # 与自瞄日志同一套前缀：[YYYY-MM-DD HH:MM:SS] [web] ...，两边可以直接对照时间
+        stamp = time.strftime('%Y-%m-%d %H:%M:%S')
+        sys.stderr.write('[%s] [web] %s\n' % (stamp, format % args))
+
     def log_request(self, code='-', size='-'):
         path = urlsplit(self.path).path
         quiet = {'/api/sim/session', '/api/live/telemetry', '/api/live/image'}

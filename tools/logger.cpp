@@ -1,7 +1,7 @@
 #include "logger.hpp"
 
 #include <fmt/chrono.h>
-#include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/rotating_file_sink.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 
@@ -26,9 +26,12 @@ void set_logger()
   std::vector<spdlog::sink_ptr> sinks;
   // PVISION_LOG_FILE=0 关闭写盘（仿真推理进程用，避免每个会话建日志目录）
   if (!flag_off("PVISION_LOG_FILE")) {
-    auto file_name = fmt::format("logs/{:%Y-%m-%d_%H-%M-%S}.log", std::chrono::system_clock::now());
-    auto file_sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(file_name, true);
+    // 固定文件名 + 按大小滚动：logs/ 下只有 pvision.log（及 pvision.N.log 备份），
+    // 不再每次启动新建时间戳文件，AI 和人都能直接找到当前日志
+    auto file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+      "logs/pvision.log", 8 * 1024 * 1024, 5);
     file_sink->set_level(spdlog::level::debug);
+    file_sink->set_pattern("[%Y-%m-%d %H:%M:%S.%e] [%l] %v");
     sinks.push_back(file_sink);
   }
   // PVISION_LOG_STDOUT=0 时改写到 stderr：仿真进程的 stdout 留给 JSON 协议
