@@ -39,16 +39,31 @@ class Calibration:
 
     def reset(self):
         self.directory = None
-        self.views = []  # {index, ok, corners, q_wxyz, size}
+        self.views = []  # {index, ok, corners, q_wxyz, size, error_px, center}
+        self.next_index = 1
         self.intrinsics = None
         self.handeye = None
 
     def describe(self):
         with self.lock:
             return {'pattern': self.pattern, 'directory': self.directory and str(self.directory.relative_to(ROOT)),
-                    'views': [{'index': view['index'], 'ok': view['ok'], 'error_px': view.get('error_px')}
-                              for view in self.views],
-                    'intrinsics': self.intrinsics, 'handeye': self.handeye}
+                    'views': [{'index': view['index'], 'ok': view['ok'], 'error_px': view.get('error_px'),
+                               'center': view.get('center')} for view in self.views],
+                    'quality': self.quality(), 'intrinsics': self.intrinsics, 'handeye': self.handeye}
+
+    def quality(self):
+        """抓拍质量与覆盖：给每张打重投影误差，页面据此判断样本够不够、覆盖面够不够。"""
+        usable = [view for view in self.views if view['ok']]
+        errors = [view['error_px'] for view in usable if view.get('error_px') is not None]
+        centers = [view['center'] for view in usable if view.get('center')]
+        spread = None
+        if len(centers) >= 2:
+            mx = sum(point[0] for point in centers) / len(centers)
+            my = sum(point[1] for point in centers) / len(centers)
+            spread = (sum((point[0] - mx) ** 2 + (point[1] - my) ** 2 for point in centers) / len(centers)) ** 0.5
+        return {'total': len(self.views), 'usable': len(usable), 'failed': len(self.views) - len(usable),
+                'mean_px': sum(errors) / len(errors) if errors else None,
+                'worst_px': max(errors) if errors else None, 'spread': spread}
 
     def set_pattern(self, values):
         if (not isinstance(values, dict) or values.keys() != {'cols', 'rows', 'square_mm'}
@@ -66,8 +81,9 @@ class Calibration:
         grid[:, :2] = np.mgrid[0:cols, 0:rows].T.reshape(-1, 2) * square
         return grid
 
-    def add(self, png, q_wxyz):
-        """加入一张抓拍；返回带角点标注的 JPEG 预览。"""
+    def add(self, png, q_wxyz, intrinsics=None):
+        """加入一张抓拍；intrinsics 为当前配置的 (camera_matrix, distort_coeffs)，
+        有的话立刻用它在图上解 PnP，给出这张的重投影误差，不必等整组解完。"""
         image = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
         if image is None:
             raise ValueError('抓拍图像无法解码')
@@ -81,15 +97,36 @@ class Calibration:
             if self.directory is None:
                 self.directory = RECORDS / time.strftime('%Y%m%d_%H%M%S')
                 self.directory.mkdir(parents=True, exist_ok=True)
-            index = len(self.views) + 1
+            index = self.next_index
+            self.next_index += 1
             (self.directory / f'{index}.png').write_bytes(png)
             (self.directory / f'{index}.txt').write_text(' '.join(map(str, q_wxyz)) + '\n', encoding='utf-8')
-            self.views.append({'index': index, 'ok': bool(ok), 'corners': corners if ok else None,
-                               'q_wxyz': q_wxyz, 'size': (image.shape[1], image.shape[0])})
+            view = {'index': index, 'ok': bool(ok), 'corners': corners if ok else None,
+                    'q_wxyz': q_wxyz, 'size': (image.shape[1], image.shape[0])}
+            if ok:
+                # 板心在画面中的归一化位置，用来判断抓拍覆盖了哪些区域
+                view['center'] = [float(np.mean(corners[:, 0, 0])) / image.shape[1],
+                                  float(np.mean(corners[:, 0, 1])) / image.shape[0]]
+                view['error_px'] = self.project_error(view, intrinsics)
+            self.views.append(view)
             preview = image.copy()
             cv2.drawChessboardCorners(preview, size, corners if ok else np.empty((0, 1, 2), np.float32), ok)
             preview = cv2.resize(preview, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
             return {'index': index, 'ok': bool(ok)}, cv2.imencode('.jpg', preview, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+
+    def project_error(self, view, intrinsics):
+        """用给定内参把棋盘格重投影回图上，返回均方根误差（px）；没有内参或 PnP 失败返回 None。"""
+        if intrinsics is None:
+            return None
+        matrix = np.array(intrinsics[0], float).reshape(3, 3)
+        distortion = np.array(intrinsics[1], float)
+        ok, rvec, tvec = cv2.solvePnP(self.object_points(), view['corners'], matrix, distortion,
+                                      flags=cv2.SOLVEPNP_IPPE)
+        if not ok:
+            return None
+        projected, _ = cv2.projectPoints(self.object_points(), rvec, tvec, matrix, distortion)
+        delta = projected.reshape(-1, 2) - view['corners'].reshape(-1, 2)
+        return float(np.sqrt(np.mean(np.sum(delta ** 2, axis=1))))
 
     def remove(self, index):
         with self.lock:

@@ -20,7 +20,7 @@ mimetypes.add_type('text/javascript', '.js')
 mimetypes.add_type('text/css', '.css')
 
 from calibration import Calibration
-from configs import Profile, list_configs, model_choices, read_default, relative, resolve
+from configs import Profile, list_configs, load_map, model_choices, read_default, relative, resolve
 from live import LiveLink
 from sim.aim import AimBackend
 from sim.session import Simulation, needs_tracker_rebuild
@@ -130,6 +130,10 @@ class Handler(SimpleHTTPRequestHandler):
             if path == '/api/calibration/pattern':
                 payload = self.read_body()
                 self.calibration.set_pattern(payload)
+                return self.send_json(200, {})
+            if path == '/api/calibration/remove':
+                payload = self.read_body()
+                self.calibration.remove(int(payload['index']))
                 return self.send_json(200, {})
             if path == '/api/calibration/calibrate':
                 result = self.calibration.calibrate()
@@ -358,7 +362,10 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             raise ValueError('X-Quaternion 须为 w,x,y,z 四个浮点数') from None
         png = self.rfile.read(length)
-        result, preview = self.calibration.add(png, q_wxyz)
+        # 用当前配置的内参给这张抓拍打分，抓一张就能看出角点提得好不好
+        values = load_map(self.car_profile.path) if self.car_profile else {}
+        intrinsics = (values['camera_matrix'], values['distort_coeffs'])             if 'camera_matrix' in values and 'distort_coeffs' in values else None
+        result, preview = self.calibration.add(png, q_wxyz, intrinsics)
         self.send_response(200)
         self.send_header('Content-Type', 'image/jpeg')
         self.send_header('Cache-Control', 'no-store')

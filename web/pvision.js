@@ -68,7 +68,7 @@ let consoleExpanded = false;
 const SCATTER_FADE_S = 6;
 
 // 页面即数据源入口：仿真页固定仿真；其余页由页头「实车 / 仿真」切换决定
-const PAGES = ['aim', 'frontend', 'link', 'simulator', 'calibration', 'system'];
+const PAGES = ['aim', 'frontend', 'link', 'camera-cal', 'simulator', 'calibration', 'system'];
 function activePage() {
   for (const id of PAGES) if (!get(id).hidden) return id;
   return 'aim';

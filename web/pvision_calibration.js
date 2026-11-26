@@ -7,7 +7,7 @@ export function setupCalibration() {
   // 标定卡片在「相机标定」页内，按 id 全局查找
   const find = id => document.getElementById(id);
 
-  let views = [], intrinsics = null, handeye = null;
+  let views = [], quality = {}, intrinsics = null, handeye = null;
   let busy = false;
 
   const setText = (id, text) => { const el = find(id); if (el) el.textContent = text; };
@@ -17,6 +17,7 @@ export function setupCalibration() {
     try {
       const d = await request('calibration');
       views = d.views ?? [];
+      quality = d.quality ?? {};
       intrinsics = d.intrinsics ?? null;
       handeye = d.handeye ?? null;
       const ptn = d.pattern ?? {};
@@ -36,19 +37,28 @@ export function setupCalibration() {
   function renderViews() {
     const list = find('cal-views');
     if (!list) return;
+    const ok = views.filter(v => v.ok).length;
+    const mean = quality.mean_px != null ? ` · 平均 ${quality.mean_px.toFixed(2)} px` : '';
+    const worst = quality.worst_px != null ? ` · 最差 ${quality.worst_px.toFixed(2)} px` : '';
+    const spread = quality.spread != null ? ` · 覆盖半径 ${(quality.spread * 100).toFixed(0)}%` : '';
+    setText('cal-view-count', views.length ? `共 ${views.length} 张 · 有效 ${ok} 张${mean}${worst}${spread}` : '暂无抓拍');
     if (!views.length) { list.textContent = '暂无抓拍'; return; }
     list.replaceChildren();
     for (const view of views) {
       const item = document.createElement('span');
       item.className = `cal-view-item ${view.ok ? 'ok' : 'fail'}`;
       item.title = view.ok
-        ? (view.error_px != null ? `重投影误差 ${view.error_px.toFixed(2)} px` : '已检测到角点')
+        ? (view.error_px != null ? `重投影误差 ${view.error_px.toFixed(2)} px` : '已检测到角点，配置里没有内参，暂时算不出误差')
         : '未检测到角点';
-      item.textContent = `#${view.index}`;
+      const label = document.createElement('span');
+      label.textContent = view.ok && view.error_px != null ? `#${view.index} ${view.error_px.toFixed(2)} px` : `#${view.index}`;
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.textContent = '×'; remove.title = '删除这一张';
+      remove.onclick = () => removeView(view.index);
+      item.append(label, remove);
       list.append(item);
     }
-    const ok = views.filter(v => v.ok).length;
-    setText('cal-view-count', `共 ${views.length} 张 · 有效 ${ok} 张`);
+
     if (find('cal-calibrate')) find('cal-calibrate').disabled = busy || ok < 6;
   }
 
@@ -132,11 +142,22 @@ export function setupCalibration() {
       }
       views.push(addResult);
       renderViews();
+      // 抓完补一次状态：质量统计与每张的误差都由服务端算
+      loadState();
       if (statusEl) statusEl.textContent = addResult.ok ? `#${addResult.index} 检测到角点` : `#${addResult.index} 未检测到角点，建议正对棋盘格`;
     } catch (error) {
       if (statusEl) statusEl.textContent = `抓拍失败：${error.message}`;
     }
     busy = false; refreshButtons();
+  }
+
+  async function removeView(index) {
+    try {
+      await post('calibration/remove', {index});
+      await loadState();
+    } catch (error) {
+      setText('cal-status', `删除失败：${error.message}`);
+    }
   }
 
   // ---- 内参标定 ----
