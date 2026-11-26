@@ -12,7 +12,8 @@ import { setupLink, displayLink } from './pvision_link.js';
 import { setupGimbalTest } from './pvision_gimbal_test.js';
 import { fireChannels } from './pvision_fire_chart.js';
 import { readSettings, setupSettings, setSettings } from './pvision_settings.js';
-import { request, post, tabs } from './workbench.js';
+import { createStream } from './pvision_stream.js';
+import { request, post, tabs, useRealtime } from './workbench.js';
 
 const get = (id) => document.getElementById(id);
 // 前端异常直接显示在页面上，避免页面静默停摆没人发现
@@ -33,8 +34,21 @@ const selectionModes = {none: '无选板', straight: '直瞄', spin: '旋转', m
 const radians = degrees => degrees * Math.PI / 180;
 const degrees = angle => angle * 180 / Math.PI;
 let lastRig = '0,0', rigSent = 0;
-let liveImage = null, liveImageFetching = false;
+let liveImage = null;
 const liveStatus = { connecting: '正在连接自瞄服务', waiting: '已连接，等待数据', stale: '超过 1 s 未收到', live: '实车数据中', offline: '自瞄服务未启动' };
+// 实时链路：仿真 / 实车遥测由服务端推送，实时命令走同一连接
+const stream = createStream({
+  sim: data => applySnapshot(sim, data),
+  live: data => applySnapshot(live, data),
+  image: applyImage,
+  reconnect: () => {
+    for (const store of [sim, live]) { store.frames = []; store.newest = null; }
+    selected = null;
+  },
+  status: state => { if (state === 'offline') live.status = 'offline'; },
+  error: (name, message) => { if (name === 'live') live.status = 'offline'; },
+});
+useRealtime(stream);
 // 历史只在网页端积累：回看时停止记录、时间轴固定；打开网页与回到实时都从当前时刻重新记录
 const HISTORY_SECONDS = 60;   // 250 Hz 下约 40 MB
 let selected = null, ready = false, busy = false, defaults, environmentDefaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
@@ -149,6 +163,8 @@ try {
   }
 } catch {}
 const currentWindow = () => viewPreferences[windowKeys[source()]] ?? '30';
+// 视野窗口按数据源分别记住，服务端按它裁剪推送的帧
+for (const [name, key] of Object.entries(windowKeys)) stream.window(name, Number(viewPreferences[key] ?? '30'));
 function visibleFrames() {
   const frames = active().frames;
   if (!frames.length) return frames;
@@ -164,31 +180,24 @@ function visibleFrames() {
 get('view-window').onchange = () => {
   viewPreferences[windowKeys[source()]] = get('view-window').value;
   try { localStorage.setItem(viewKey, JSON.stringify(viewPreferences)); } catch {}
+  stream.window(source(), Number(get('view-window').value));
   clearHover();
   display();
 };
 
-async function sync(store) {
-  const prefix = store === sim ? 'sim/session' : 'live/telemetry';
-  const span = Number(currentWindow());
-  // since 为空时只取当前状态：打开网页、回到实时都从这一刻开始记录，不搬历史
-  const since = Number.isFinite(store.since) ? store.since : 'now';
-  const next = await request(`${prefix}?epoch=${store.epoch ?? -1}&since=${since}&window=${span}`);
-  const { frames: incoming, ...info } = next;
-  const reset = store.epoch !== info.epoch;
-  Object.assign(store, info);
+// 遥测由服务端推送：按 epoch 判断换了一轮数据，其余帧追加到网页缓冲
+function applySnapshot(store, info) {
+  const { frames: incoming, ...rest } = info;
+  const reset = store.epoch !== rest.epoch;
+  Object.assign(store, rest);
   if (reset) {
     // 换了一轮数据：丢掉旧缓冲，从服务端最新一帧往后记
     store.frames = [];
-    store.since = Number.isFinite(info.latest_id) ? info.latest_id : null;
     if (active() === store) selected = null;
   }
   const fresh = reset ? [] : incoming;
   // 最新帧单独存一份：回看不记录时，相机预览与状态栏仍要显示实时画面
   store.newest = fresh.at(-1) ?? store.newest ?? null;
-  // 没取到新帧时把游标推到服务端最新一帧，否则会一直带着 since=now 轮询，永远拿不到帧
-  if (fresh.length) store.since = fresh.at(-1).id;
-  else if (!Number.isFinite(store.since) && Number.isFinite(info.latest_id)) store.since = info.latest_id;
   // 回看中不记录：缓冲和时间轴都固定，回到实时再从头记
   if (active() !== store || selected === null) {
     store.frames.push(...fresh);
@@ -332,20 +341,13 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true) {
   }
 }
 
-async function fetchLiveImage() {
-  if (liveImageFetching) return;
-  liveImageFetching = true;
-  try {
-    const response = await fetch('api/live/image', {cache: 'no-store'});
-    if (response.ok) {
-      // 与遥测同源的时间戳：图像帧时刻，用来和数据对齐
-      const frameTime = Number(response.headers.get('X-Frame-Time'));
-      const bitmap = await createImageBitmap(await response.blob());
-      const scale = Number(response.headers.get('X-Frame-Scale')) || 1;
-      liveImage = {bitmap, time: Number.isFinite(frameTime) ? frameTime : null, scale};
-    }
-  } catch {}
-  liveImageFetching = false;
+// 实车画面随遥测一起推送：二进制帧带图像帧时刻，用来和数据对齐
+let imageSequence = 0;
+async function applyImage(blob, header) {
+  const sequence = ++imageSequence;
+  const bitmap = await createImageBitmap(blob).catch(() => null);
+  if (!bitmap || sequence !== imageSequence) return;  // 后到的旧帧不覆盖新帧
+  liveImage = { bitmap, time: Number.isFinite(header.time) ? header.time : null, scale: header.scale || 1 };
 }
 
 // 取与画面最接近的遥测帧：图像有延迟时数据也跟着对齐到同一时刻
@@ -519,6 +521,8 @@ function updateScatter() {
 async function poll() {
   try {
     if (busy) return;
+    // 实车画面只在看实车时订阅，车端无人订阅时停止编码
+    stream.watch({image: source() === 'live'});
     const now = performance.now();
     if (consoleOpen()) {
       const axes = canDrive() ? drive.axes() : [0, 0, 0];
@@ -534,11 +538,6 @@ async function poll() {
         await post('sim/session', {action: 'rig-drive', axes: rig}); lastRig = keyRig; rigSent = now;
       }
     }
-    const reads = [];
-    if (source() === 'live') { reads.push(sync(live)); fetchLiveImage(); }
-    else reads.push(sync(sim));
-    if (consoleOpen() && source() !== 'sim') reads.push(sync(sim));
-    await Promise.all(reads);
     if (!busy) display();
   } catch (error) { clearControls(); showConnectionError(`连接异常：${error.message}`); }
 }
@@ -567,7 +566,9 @@ async function change(action, options = {}, status = get('rig-status')) {
   let failure;
   try {
     await Promise.all([flushQuick(), angleWrite, polling]);
-    await post('sim/session', { action, ...options }); await sync(sim);
+    await post('sim/session', { action, ...options });
+    // 等下一次推送把新状态带回来，界面与状态文本才反映这次操作
+    await stream.next('sim');
   } catch (error) { failure = error; }
   finally { setBusy(false); display(); if (failure) status.textContent = `操作失败：${failure.message}`; }
   return !failure;
@@ -607,7 +608,7 @@ get('clear-shots').onclick = () => change('clear-shots');
 // 回到实时：清空网页缓冲、从这一刻重新记录，进度条重开
 get('return-live').onclick = () => {
   const store = active();
-  store.frames = []; store.since = null; selected = null; clearHover(); display();
+  store.frames = []; stream.reset(source()); selected = null; clearHover(); display();
 };
 get('approve-fire').onclick = async () => {
   await change('approve-fire', {enabled: !sim.fire_approved});
@@ -732,7 +733,7 @@ async function prepareSim() {
   setupSettings(settings);
   setSettings(form, settings.current);
   get('settings-status').textContent = '';
-  await sync(sim);
+  await stream.next('sim');
   ready = true;
 }
 

@@ -21,10 +21,13 @@
 - `/api/live/image` 返回 `X-Frame-Time` 与 `X-Frame-Scale`，画面与遥测按时间戳对齐。
 - 回看历史由网页端记录：打开网页、切换数据源、点「回到实时」都从当前时刻开始记录，不再整段拉取服务端历史。
 - `debug_link_test`：DebugLink 的 Unix 套接字自检（命令上行、遥测下行、路径占用与残留清理），不需要车端硬件。
+- 网页实时通道 `/ws`：一条 WebSocket 承担仿真帧、实车遥测与实车画面的推送，以及仿真 / 实车实时命令的上行；服务端按订阅定时推送，网页不再轮询。
 
 ### Changed
 
 - `tools::DebugLink` 改为 Unix 域套接字（配置项 `debug_port` → `debug_socket`，默认 `/tmp/pvision.sock`），车端不再监听 9871 端口；`web/serve.py` 的 `--car-port` 相应改为 `--car-socket`。
+- 遥测改为服务端推送：`/api/sim/session`、`/api/live/telemetry`、`/api/live/image` 不再由网页轮询，仿真命令与实车命令也从 WebSocket 上行；参数文件、标定、系统操作仍是 HTTP 接口。
+- 旧命名清理：注释与文档里的 `sentry_minipc`、`sentry.yaml` 改为现行文件名 `pvision`、`configs/real.yaml`。
 - 仿真辅助目标 `libcamera_rig.so` 改由 CMake 产出，`web/build.py` 只搬前端资源，不再直接调用 g++。
 - 装甲板 PnP 尺寸（灯条长 56 mm、大小装甲板宽、后仰 15°）收进 `tasks/auto_aim/armor_model.hpp`，`Solver` 与仿真合成检测共用一份；仿真通过 `pvision_sim` 的 `model` 命令读取，不再在 `web/sim/world.py` 另抄。
 - 仿真推理进程改由 CMake 产出 `pvision_sim`，与实车 `pvision` 链接同一份 `tasks/auto_aim` 与 `tools`。

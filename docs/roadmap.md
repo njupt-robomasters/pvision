@@ -19,16 +19,16 @@
 
 | 项 | 现状 | 位置 | 影响 |
 |---|---|---|---|
-| 主循环 | 单线程串行：取图 → YOLO → Tracker → Aimer/Shooter → 发 A1，没有分段计时 | `src/sentry_minipc.cpp:78` | 先补计时，才能做占用和延迟分析 |
-| 图像与 IMU 对齐 | 用的是最新四元数 `minipc.q()`，没有按图像时间戳插值；上游步兵程序用的是 `cboard.imu_at(t - 1ms)` | `src/sentry_minipc.cpp:82`、`src/standard.cpp:59` | 云台转动越快，解算误差越大；实测的 160 ms 等效延迟有一部分可能来自这里，需要实测 |
+| 主循环 | 单线程串行：取图 → YOLO → Tracker → Aimer/Shooter → 发 A1，没有分段计时 | `src/pvision.cpp:140` | 先补计时，才能做占用和延迟分析 |
+| 图像与 IMU 对齐 | 用的是最新四元数 `minipc.q()`，没有按图像时间戳插值；上游步兵程序用的是 `cboard.imu_at(t - 1ms)` | `src/pvision.cpp:191`、`src/standard.cpp:59` | 云台转动越快，解算误差越大；实测的 160 ms 等效延迟有一部分可能来自这里，需要实测 |
 | 相机时间戳 | 在取图线程里取 `now()`，晚于曝光时刻 | `io/hikrobot/hikrobot.cpp:119` | 对齐时需要估计一个固定偏移 |
 | 参数读取 | 只在构造函数里读一次 yaml | `tasks/auto_aim/aimer.cpp:45-91` 等 | 热更新要把参数改成可整体替换的快照 |
-| 遥测 | 每帧一包 JSON，经 UDP 发给 PlotJuggler | `tools/plotter.cpp`、`src/sentry_minipc.cpp:145-176` | 可以直接作为 Web 网关的第一个数据源 |
+| 遥测 | 每帧一包 JSON，经 DebugLink 发给网页调试台；`tools/plotter.cpp` 的 UDP 输出未接入主循环 | `src/pvision.cpp:310-321` | 已经是 Web 的数据源 |
 | MPC | 已有 tinympc 轨迹规划器，预测 100 步 × 0.01 s = 1 s，由 `use_mpc` 切换。实测高速时不开火，已回退到 Aimer | `tasks/auto_aim/planner/` | 先在仿真里调通，再上车做 A/B 对比 |
 | 选板与开火窗口 | `comming_angle` / `leaving_angle` 可配；前哨站的 leaving 角写死为 30° | `tasks/auto_aim/aimer.cpp:283-301` | 需要暴露成参数，并在俯视图上画出来 |
 | pitch 补偿 | 支持标量，或 `near`/`far` 两点插值 | `tasks/auto_aim/aimer.cpp:47-75` | 曲线标定要扩展成 N 点表 |
 | 平台 | 串口走 unix 实现，MVS 只链接 Linux 库，plotter 用 `arpa/inet` | `io/serial`、`io/CMakeLists.txt`、`tools/plotter.cpp` | 实车程序只能在 Linux 上运行，Windows 用 WSL2 |
-| 前哨站 / 能量机关 | 前哨站三板高度布局识别已有；`auto_buff` 没有接入 `sentry_minipc` | `tasks/auto_aim/target.cpp`、`tasks/auto_buff/` | 放到 Phase 5 |
+| 前哨站 / 能量机关 | 前哨站三板高度布局识别已有；`auto_buff` 没有接入 `pvision` | `tasks/auto_aim/target.cpp`、`tasks/auto_buff/` | 放到 Phase 5 |
 
 ## 3. 总体架构
 
@@ -185,7 +185,7 @@
 |---|---|---|
 | 主程序 | `src/uav*`、`standard_mpc`、`mt_*`、`auto_aim_debug_mpc`、`local_debug`、`sentry_mavlink`，以及依赖 ROS 的 `sentry*`（`sentry_minipc` 除外） | 哨兵 CDC 链路用不到；ROS 不再作为依赖 |
 | IO | `io/ros2`、`io/mavlink`、`io/dm_imu`、`io/usbcamera`、`io/mindvision`；如果第二台车也走 CDC，再加上 `io/cboard`、`io/socketcan.hpp`、`io/gimbal` | `io/CMakeLists.txt` 无条件链接 `MVSDK`，删掉迈德威视后可以少装一个 SDK |
-| 配置 | 除 `sentry.yaml` 和第二台车的配置以外，其余 9 个 yaml | 每台车只保留一份配置，公共部分可以拆出来 |
+| 配置 | 除 `real.yaml` 和第二台车的配置以外，其余 9 个 yaml | 每台车只保留一份配置，公共部分可以拆出来 |
 | 资源 | 用不到的模型（`yolo11*`、`yolov8*`、`best2-sim.onnx` 等），`*_layout.xml`（PlotJuggler 布局） | 只保留实际加载的模型；Web 能替代 PlotJuggler 后再删布局文件 |
 | 测试 | 依赖已删模块的硬件测试 | 7 个离线 CTest 全部保留 |
 

@@ -19,7 +19,7 @@
 
 namespace auto_aim
 {
-// 火控后端：Solver -> Tracker -> Aimer/Planner -> Shooter，车端 sentry_minipc 与网页仿真共用。
+// 火控后端：Solver -> Tracker -> Aimer/Planner -> Shooter，车端 pvision 与网页仿真共用。
 // 世界系原点在云台中心，x 前、y 左、z 上；角度 rad，pitch 向下为正（与 io::Command 一致）。
 class Backend
 {

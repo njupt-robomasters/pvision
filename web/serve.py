@@ -4,12 +4,17 @@ import glob
 import json
 import math
 import mimetypes
+import select
+import struct
 import sys
+import time
 from functools import partial
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
+
+from websocket import CLOSE, TEXT, Reader, ProtocolError, accept_key, binary, close, text
 
 mimetypes.add_type('text/javascript', '.js')
 mimetypes.add_type('text/css', '.css')
@@ -31,6 +36,11 @@ SIM_SETTINGS = ROOT / 'configs' / 'sim_settings.yaml'
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # WebSocket 升级要求 HTTP/1.1；其余响应都带 Content-Length，可以保持长连接
+    protocol_version = 'HTTP/1.1'
+    # 长连接空闲多久回收线程；WebSocket 自己会改成 30 s
+    timeout = 120
+
     def __init__(self, *args, simulation=None, live=None, sim_profile=None,
                  car_profile=None, calibration=None, **kwargs):
         self.simulation = simulation
@@ -81,9 +91,12 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         path = url.path
-        if path in ('/index.html', '/pvision.html', '/rig.html', '/response.html', '/settings.html'):
+        if path == '/ws':
+            return self.serve_websocket()
+        if path in ('/index.html', '/pvision.html', '/settings.html'):
             self.send_response(302)
             self.send_header('Location', '/')
+            self.send_header('Content-Length', '0')
             self.end_headers()
             return
         try:
@@ -146,6 +159,22 @@ class Handler(SimpleHTTPRequestHandler):
             self.error(503, str(error))
         except Exception as error:
             self.error(500, str(error))
+
+    # ---- 实时通道 ----
+    def serve_websocket(self):
+        key = self.headers.get('Sec-WebSocket-Key')
+        if 'websocket' not in self.headers.get('Upgrade', '').lower() or not key:
+            return self.error(400, '需要 WebSocket 握手')
+        self.send_response(101, 'Switching Protocols')
+        self.send_header('Upgrade', 'websocket')
+        self.send_header('Connection', 'Upgrade')
+        self.send_header('Sec-WebSocket-Accept', accept_key(key))
+        self.end_headers()
+        self.close_connection = True
+        try:
+            Stream(self).run()
+        except (ConnectionError, OSError, ProtocolError):
+            pass
 
     # ---- 仿真 ----
     def handle_sim_get(self, endpoint, url):
@@ -213,8 +242,13 @@ class Handler(SimpleHTTPRequestHandler):
             return self.error(503, '实车链路未启动')
         if endpoint == 'cmd':
             payload = self.read_body()
-            ack = self.live.send(payload)
-            return self.send_json(200, ack or {})
+            return self.send_json(200, live_command(self, endpoint, payload))
+        if endpoint == 'enemy-color':
+            payload = self.read_body()
+            return self.send_json(200, live_command(self, endpoint, payload))
+        if endpoint == 'config':
+            payload = self.read_body()
+            return self.send_json(200, live_command(self, endpoint, payload))
         if endpoint == 'capture':
             result = self.live.capture()
             png = result['png']
@@ -330,6 +364,155 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length', len(preview))
         self.end_headers()
         self.wfile.write(preview)
+
+
+class Stream:
+    """一条网页 WebSocket。
+
+    遥测由服务端定时推送，网页不再轮询：仿真帧、实车遥测与实车画面走这条连接，
+    仿真 / 实车实时命令也从这里上行。参数文件、标定、系统操作仍是 HTTP 接口。
+    """
+
+    PUSH_S = 0.04  # 25 Hz，与页面前台刷新同量级
+
+    def __init__(self, handler):
+        self.handler = handler
+        self.connection = handler.connection
+        self.reader = Reader(self.connection)
+        self.watches = {'sim': False, 'live': False, 'image': False}
+        # 每个数据源各自的游标：网页只收 since 之后的新帧，视野窗口由网页指定
+        self.cursors = {name: {'epoch': -1, 'since': None, 'window': 30.0} for name in ('sim', 'live')}
+        self.image_time = None
+        self.missing = set()
+        self.next_push = 0.0
+        self.closed = False
+
+    def run(self):
+        self.connection.settimeout(30.0)
+        while not self.closed:
+            timeout = max(0.0, self.next_push - time.monotonic())
+            try:
+                ready = self.reader.readable() or select.select([self.connection], [], [], timeout)[0]
+                if ready:
+                    opcode, payload = self.reader.message()
+                    if opcode == CLOSE:
+                        self.send_close()
+                        return
+                    if opcode == TEXT:
+                        self.dispatch(payload)
+            except (ConnectionError, OSError, ProtocolError):
+                return
+            self.push()
+
+    # ---- 上行 ----
+    def dispatch(self, payload):
+        try:
+            message = json.loads(payload)
+        except ValueError:
+            return
+        ident = message.get('id')
+        try:
+            data = self.command(message.get('op'), message)
+        except (KeyError, TypeError, ValueError, RuntimeError, OSError) as error:
+            return self.send({'id': ident, 'ok': False, 'error': str(error)})
+        if ident is not None:
+            self.send({'id': ident, 'ok': True, 'data': data})
+
+    def command(self, op, message):
+        if op == 'watch':
+            for name in ('sim', 'live', 'image'):
+                if name in message:
+                    self.watches[name] = bool(message[name])
+            self.next_push = 0.0  # 新订阅立刻推一帧，页面不用等一个周期
+            return None
+        if op == 'window':
+            self.cursors[message['source']]['window'] = float(message['value'])
+            return None
+        if op == 'reset':
+            self.cursors[message['source']]['since'] = None
+            return None
+        if op == 'sim':
+            if self.handler.simulation is None:
+                raise RuntimeError('仿真服务未启动')
+            return {'epoch': self.handler.simulation.update(drive_command(message['body']))}
+        if op == 'live':
+            return live_command(self.handler, message['path'], message['body'])
+        raise ValueError(f'未知操作 {op}')
+
+    # ---- 下行 ----
+    def push(self):
+        now = time.monotonic()
+        if now < self.next_push:
+            return
+        self.next_push = now + self.PUSH_S
+        for name in ('sim', 'live'):
+            if not self.watches[name]:
+                continue
+            source = self.handler.simulation if name == 'sim' else self.handler.live
+            if source is None:
+                # 只报告一次：这一路服务没启动，网页照常显示另一路
+                if name not in self.missing:
+                    self.missing.add(name)
+                    self.send({'type': name, 'error': '仿真服务未启动' if name == 'sim' else '实车链路未启动'})
+                continue
+            cursor = self.cursors[name]
+            try:
+                snapshot = source.snapshot(cursor['epoch'], cursor['since'], cursor['window'])
+            except (RuntimeError, ValueError) as error:
+                self.send({'type': name, 'error': str(error)})
+                self.watches[name] = False
+                continue
+            cursor['epoch'] = snapshot['epoch']
+            cursor['since'] = snapshot['latest_id']
+            self.send({'type': name, 'data': snapshot})
+        if self.watches['image'] and self.handler.live is not None:
+            self.push_image()
+
+    def push_image(self):
+        result = self.handler.live.latest_image()
+        if result is None:
+            return
+        moment, jpeg, scale = result
+        if moment == self.image_time:
+            return
+        self.image_time = moment
+        # 二进制帧：4 字节大端头长度 + JSON 头（时刻、缩放）+ JPEG
+        header = json.dumps({'time': moment, 'scale': scale}).encode()
+        try:
+            self.connection.sendall(binary(struct.pack('>I', len(header)) + header + jpeg))
+        except OSError:
+            self.closed = True
+
+    def send(self, message):
+        try:
+            self.connection.sendall(text(json.dumps(message, ensure_ascii=False)))
+        except OSError:
+            self.closed = True
+
+    def send_close(self):
+        try:
+            self.connection.sendall(close())
+        except OSError:
+            pass
+
+
+def live_command(handler, path, payload):
+    """实车命令：cmd 直接下发并等应答；enemy_color / config 记入会话，车端重连后重发。"""
+    live = handler.live
+    if live is None:
+        raise RuntimeError('实车链路未启动')
+    if path == 'cmd':
+        return live.send(payload) or {}
+    if path == 'enemy-color':
+        live.remember('enemy_color', {'cmd': 'enemy_color', **payload})
+        return {}
+    if path == 'config':
+        before = handler.car_profile.current('backend').copy()
+        handler.car_profile.select(payload['path'])
+        rebuild = needs_tracker_rebuild(before, handler.car_profile.current('backend'))
+        live.remember('config', {'cmd': 'config', 'path': str(resolve(payload['path'])), 'rebuild': rebuild})
+        return {'rebuild': rebuild}
+    raise KeyError(path)
 
 
 def parse_since(query):

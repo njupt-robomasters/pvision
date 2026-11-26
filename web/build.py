@@ -12,7 +12,7 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     # C++ 目标（pvision、pvision_sim、libcamera_rig.so）统一由 CMake 构建，这里只搬前端资源
 
-    for name in ('index.html', 'workbench.js', 'pvision.css', 'pvision.js',
+    for name in ('index.html', 'workbench.js', 'pvision.css', 'pvision.js', 'pvision_stream.js',
                  'pvision_scene.js', 'pvision_chart.js', 'pvision_drive.js',
                  'pvision_rig_chart.js', 'pvision_settings.js', 'pvision_panel.js',
                  'pvision_aim_profile.js', 'pvision_fire_chart.js',

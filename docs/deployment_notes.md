@@ -9,7 +9,7 @@
 | --- | --- | --- | --- |
 | 1 | 不确定车上用的是原版 `assets/yolov5.xml`、0526 还是深大模型 | 颜色顺序不对时红蓝反转，**可能打己方** | 所有配置默认 `yolov5_color_order: blue_red_gray_purple`（对应原版模型）。上车后按第 4 节第 2 步实测确认 |
 | 2 | 旧 `autostart.sh`/`watchdog.sh` 已移除 | — | 改用 `bash pvision.sh install` 注册 systemd 服务，服务崩溃自动重启，无需 screen/watchdog |
-| 3 | `configs/example.yaml` 缺 `min_spin_speed`、`decision_speed` | 用它启动会在 Aimer 构造时抛异常退出 | 不要用 `example.yaml` 上车；以 `standard3.yaml` / `standard4.yaml` / `sentry.yaml` 等为模板 |
+| 3 | `configs/example.yaml` 缺 `min_spin_speed`、`decision_speed` | 用它启动会在 Aimer 构造时抛异常退出 | 不要用 `example.yaml` 上车；以 `configs/real.yaml` 为模板 |
 | 4 | 标定分辨率缩放（`Solver::set_image_size`）目前只在测试中调用，主程序没有接入 | 运行分辨率与标定分辨率不同时 PnP 距离错误 | 保证相机输出分辨率与标定时一致；如需不同分辨率，先在主程序接入 `set_image_size` |
 
 ## 2. 编译

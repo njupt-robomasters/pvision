@@ -20,7 +20,7 @@ Q 矩阵完全相同：角加速度方差 `v2 = 400`、平移加速度方差 `v1
 
 ### 2. 延迟补偿（命中层面的直接差异）
 
-| | 老版本 `vision_params.yaml` | 新框架 `configs/sentry.yaml:71-73` |
+| | 老版本 `vision_params.yaml` | 新框架 `configs/real.yaml:71-73` |
 |---|---|---|
 | 高速判定 | `ω > 12 rad/s`（ω 带符号，负转速永不触发） | 视在角速度 `\|平移方位角速度\| + \|ω\|` > `apparent_speed_threshold: 2.0` |
 | 高速延迟 | `0.12 s` | `0.026 s` |

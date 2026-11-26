@@ -2,9 +2,9 @@
 
 依据 2026-11-25 的 `main`（`7281f43` + 未提交的文档修改）读代码整理。
 
-## 主程序 `sentry_minipc`
+## 主程序 `pvision`
 
-单线程循环，`src/sentry_minipc.cpp:78` 起：
+单线程循环，`src/pvision.cpp:140` 起：
 
 1. `camera.read(img, t)`：海康取图线程打时间戳 `now()`（`io/hikrobot/hikrobot.cpp:119`），晚于曝光时刻
 2. `minipc.q()`：取最新四元数，**没有按 `t` 插值**（对比上游 `src/standard.cpp:59` 的 `cboard.imu_at(t - 1ms)`）
@@ -18,7 +18,7 @@
 
 ## 模块与参数位置
 
-| 模块 | 文件 | 关键参数（`configs/sentry.yaml`） |
+| 模块 | 文件 | 关键参数（`configs/real.yaml`） |
 |---|---|---|
 | 相机 | `io/camera.cpp`、`io/hikrobot/` | `exposure_ms`、`gain`、`rotate_180`；白平衡固定 OFF |
 | 通信 | `io/minipc/`，协议 `docs/protocol.md` | `com_port`；超时 100 ms 判断 `conn` |

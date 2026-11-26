@@ -36,7 +36,7 @@
 
 ## 技术债
 
-- **Web 单端口**：REST 轮询改 WebSocket，一条连接承担遥测订阅与参数下发
+- **Web 单端口**：REST 轮询改 WebSocket，一条连接承担遥测订阅与参数下发（2026-11-26 已完成）
 - **IMU 到画面延迟**：既是可应用参数，也要能自动测量。`src/pvision.cpp` 已用 `cv::phaseCorrelate` 算 `flow_rad`，可与 IMU 角速度做互相关求延迟；另提供人工填入入口
 - 云台响应测试已出曲线、自动结果与合格线；实车辨识虚拟云台参数待上车
 
@@ -48,6 +48,7 @@
 - **算法常量单一来源**：装甲板 PnP 尺寸在 `tasks/auto_aim/armor_model.hpp`，仿真经 `pvision_sim` 的 `model` 命令读取；Python 不再抄一份
 - **构建统一**：`pvision`、`pvision_sim`、`libcamera_rig.so` 全部由 CMake 产出，`web/build.py` 只搬前端资源
 - **本机链路**：车端与网页走 Unix 域套接字 `/tmp/pvision.sock`（`debug_socket`），不监听 TCP 端口；`debug_link_test` 覆盖
+- **网页实时通道**：`/ws` 一条 WebSocket 推仿真帧、实车遥测与画面，并收仿真 / 实车实时命令；参数文件、标定、系统操作仍走 HTTP。网页不再轮询遥测接口
 
 ## 平台线
 
@@ -55,4 +56,3 @@
 - 模型文件与识别配置绑定，不做人工下拉
 - 虚拟云台的固有频率、阻尼、延迟是演示值，需实车扫频或阶跃辨识后替换，才能用仿真结果指导 `high_speed_delay_time` / `low_speed_delay_time`
 - 规划中：仿真与实车曲线叠加对比（同一页选数据源即可）
-- **去 sentry 命名**：日志前缀、脚本文案、`sentry_minipc` 等全局改名

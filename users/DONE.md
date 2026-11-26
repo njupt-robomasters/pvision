@@ -90,3 +90,10 @@
 - 新增 `debug_link_test`：命令上行、遥测下行、路径占用与残留文件清理，不需要车端硬件
 - 空闲断连的连接与断开日志降到 debug，只进日志文件，控制台不再成对刷屏
 - `libcamera_rig.so` 改由 CMake 产出，`web/build.py` 只搬前端资源
+
+## 架构（2026-11-26，续）
+
+- 遥测改由网页同端口的 WebSocket（`/ws`）推送：服务端 25 Hz 推仿真帧与实车遥测，实车画面按二进制帧推，仿真与实车实时命令走同一连接；参数文件、标定、系统操作仍是 HTTP。
+- 网页不再轮询 `/api/sim/session`、`/api/live/telemetry`、`/api/live/image`；`web/pvision_stream.js` 负责连接、重连与订阅。
+- 删除已无入口的 `web/sim/camera_rig.cpp`、`web/response.html/js`、`web/rig.html/js/css`。
+- 去掉 `sentry` 旧命名：`configs/real.yaml`、`tasks/auto_aim/backend.hpp`、`docs/roadmap.md`、`docs/deployment_notes.md`、`agents/docs/pipeline.md`、`agents/docs/spin_tracking.md` 里的 `sentry_minipc` / `sentry.yaml` 改为现行文件名。
