@@ -11,7 +11,10 @@
   **新增前端模块不用改清单**，漏了会让 ES 模块图整页加载失败
 - 重启调试台：按端口杀进程再起，别用 `pkill -f 'web/serve.py'`——SSH 命令自身的命令行含这串字符，会把执行命令的 shell 一起杀掉：
   `pid=$(ss -ltnpH 'sport = :8765' | grep -o 'pid=[0-9]*' | cut -d= -f2); kill $pid; nohup python3 web/serve.py > logs/web.out 2>&1 &`
-- 部署脚本：`python agents/tmp/deploy/deploy.py <文件...>` 上传（CRLF→LF），`... run "<命令>"` 远程执行
+- 部署脚本：`python agents/tmp/deploy/deploy.py <文件...>` 上传，`... run "<命令>"` 远程执行。
+  **二进制必须原样传**：早期版本对所有文件做 CRLF→LF，把 `logo.png` 里的 `0x0D 0x0A` 删掉，
+  页头图片变成破图；现在按扩展名区分，`.png/.jpg/.onnx/.bin/.zip/...` 走原字节。
+  校验办法：`curl -o x.png http://192.168.1.155:8765/logo.png` 后与 `web/logo.png` 逐字节比对
 - 分支：只在 `main` 上开发；`web-sim` 已删除
 
 ## 自瞄行为
@@ -19,6 +22,15 @@
 - 未亮装甲板（`extinguish`）**不参与自瞄**：`Tracker` 只处理敌方颜色（红/蓝）的板。
   识别画面（自瞄前端）按颜色显示未亮板为灰色；自瞄后端的叠加只画参与自瞄的板
 - 颜色覆盖（`enemy_override`）只在网页侧生效，用来在调试时强行指定敌方颜色
+- `image_delay_s`：图像比 IMU 晚到的时延（s，正值 = 图像晚到），由「云台响应测试」页的延迟标定写入，
+  在 `Aimer` 里叠加到 `high_speed_delay_time` / `low_speed_delay_time` 之上参与外推。
+  写入后服务端下发 `config` 重建 `Aimer`，不必重启 pvision；重启也不会丢（已写进 yaml）
+- 实车帧率约 100+ fps，瓶颈在推理而不是相机（海康 DA0213802，1440×1080，曝光 8 ms）。
+  `Target::predict` 的 Q 用分段白噪模型（`dt⁴/4`、`dt³/2`、`dt²`），随 dt 自动缩放，
+  帧率变化不需重调 `v1`/`v2`；`R_dig` 是每次观测的方差，与帧率无关。
+  按帧计的门限（`min_detect_count` 5、`max_temp_lost_count` 25/75）换帧率时按毫秒折算（100 fps 下分别为 50 / 250 / 750 ms）
+- `infer_ms` 只计 `request_.infer()`（OpenVINO 净推理），不含 letterbox、解码、NMS、传统角点修正与 PnP；
+  100 fps 下由 `pvision.cpp` 的 fps 与各段耗时共同决定实际延迟
 - 推流上限 60 fps：车端 `pvision.cpp` clamp、`system.py` 校验、设置页选项三处一致；服务端推送节流 `PUSH_S = 0.012`
 - 画面带宽用**目标码率**（kbps）而不是质量：车端按每帧字节预算在 JPEG 质量 30~95 之间自适应，网页只设想要的带宽。
   缩放单独保留：分辨率按平方影响 CPU 与流量，0.5 缩放 + 2 Mbps 是 WiFi 下的稳妥组合
