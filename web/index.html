@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>自瞄后端 · Potential</title>
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="app.css?v=17"><script type="module" src="app.js?v=17"></script>
+  <link rel="stylesheet" href="app.css?v=18"><script type="module" src="app.js?v=18"></script>
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><img class="brand-mark" src="logo.png" alt="" width="26" height="26"> POTENTIAL <small>VISION LAB</small></div>
@@ -164,6 +164,19 @@
               <div class="cal-full"><dt>畸变系数 k1 k2 p1 p2 k3</dt><dd id="cal-dist">—</dd><dd id="cal-dist-old">—</dd></div>
             </dl>
           </div>
+          <details class="cal-manual">
+            <summary>手动填写</summary>
+            <label>内参矩阵（按行，逗号或空格分隔）
+              <textarea id="cal-manual-matrix" rows="3" spellcheck="false"></textarea>
+            </label>
+            <label>畸变系数 k1 k2 p1 p2 k3
+              <input id="cal-manual-dist" type="text" spellcheck="false">
+            </label>
+            <div class="cal-actions">
+              <button id="cal-manual-intrinsics" class="primary">应用到内存</button>
+            </div>
+            <p class="field-note">从别的标定程序复制矩阵可直接粘贴；值先进内存，页头「保存到文件」才落盘。</p>
+          </details>
         </section>
         <section class="card cal-result-card">
           <div class="title"><h2>相机外参</h2><span id="cal-handeye-badge" class="badge">未求解</span></div>
@@ -181,6 +194,18 @@
               <div class="cal-full"><dt>平移 t (m)</dt><dd id="cal-translation">—</dd><dd id="cal-translation-old">—</dd></div>
             </dl>
           </div>
+          <details class="cal-manual">
+            <summary>手动填写</summary>
+            <label>旋转矩阵 R_camera2gimbal（按行，共 9 个数）
+              <textarea id="cal-manual-rotation" rows="3" spellcheck="false"></textarea>
+            </label>
+            <label>平移 t_camera2gimbal (m)，光心在云台系的 x y z
+              <input id="cal-manual-translation" type="text" spellcheck="false">
+            </label>
+            <div class="cal-actions">
+              <button id="cal-manual-handeye" class="primary">应用到内存</button>
+            </div>
+          </details>
         </section>
       </div>
     </section>
@@ -292,7 +317,7 @@
       <div id="sim-config-dock"><form id="settings" class="card" novalidate><div class="settings-heading"><h2>仿真参数</h2></div>
           <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><div id="camera-mount-fields" class="fields"></div><div id="camera-noise-fields" class="fields"></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC 标称参数：1440 × 1080，Bayer RG 8，全幅最高 249.1 fps；水平视场角 43.23° 按全幅和标定焦距 1817.31 px 换算。外参一律取上面的安装真值。</p></details>
           <details id="rig-settings"><summary>云台</summary><div id="rig-fields" class="fields"></div></details>
-          <details id="shooter-settings"><summary>发射机构</summary><div id="shooter-fields" class="fields"></div><p class="field-note">下位机上报弹速进入车端 Aimer；散布与枪管偏差只作用于仿真弹丸，偏差相对云台坐标系。</p></details>
+          <details id="shooter-settings"><summary>发射机构</summary><div id="shooter-fields" class="fields"></div><p class="field-note">下位机上报弹速进入车端 Aimer；散射与枪管的角度、位置偏差只作用于仿真弹丸；偏差相对云台坐标系（前、左、上），位置偏差随偏航转动。</p></details>
           <details id="bullet-physics-settings"><summary>弹丸物理</summary><div id="bullet-physics-fields" class="fields"></div></details>
           <details id="mount-settings"><summary>装甲板安装</summary>
             <div id="mount-inner" novalidate><canvas id="mount-plan" width="360" height="170" aria-label="车体轮廓、装甲安装中心和离地高度"></canvas><div class="fields" id="mount-fields"></div><p class="field-note">车体总长与总宽只用于 3D 预览与校验；装甲板位置由前后板半径与横向偏移决定。同轴横向偏移最大 ±0.05 m，下边缘离地 ≤ 0.40 m，高差 ≤ 0.10 m。</p></div></details>

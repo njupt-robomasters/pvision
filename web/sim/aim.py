@@ -99,6 +99,11 @@ class Shots:
         self.last_shot = now
         yaw = pose[0] + math.radians(settings['muzzle_yaw_bias_deg'])
         pitch = pose[1] + math.radians(settings['muzzle_pitch_bias_deg'])
+        # 枪管口相对云台转轴中心的位移，按当前偏航转到场地系（x 前、y 左、z 上）
+        offset_x, offset_y = settings['muzzle_x_m'], settings['muzzle_y_m']
+        origin = [muzzle[0] + offset_x * math.cos(pose[0]) - offset_y * math.sin(pose[0]),
+                  muzzle[1] + offset_x * math.sin(pose[0]) + offset_y * math.cos(pose[0]),
+                  muzzle[2] + settings['muzzle_z_m']]
         spread = math.radians(settings['shot_spread_deg'])
         if spread:
             yaw += self.random.gauss(0, spread)
@@ -110,7 +115,7 @@ class Shots:
         # 云台 pitch 向下为正
         velocity = [speed * math.cos(pitch) * math.cos(yaw), speed * math.cos(pitch) * math.sin(yaw),
                     -speed * math.sin(pitch)]
-        self.bullets.append({'position': list(muzzle), 'velocity': velocity, 'age': 0.0,
+        self.bullets.append({'position': origin, 'velocity': velocity, 'age': 0.0,
                              'closest': math.inf, 'nearest': None})
         self.totals['fired'] += 1
         return 1

@@ -19,6 +19,45 @@ def quaternion_matrix(w, x, y, z):
                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
+def validate_values(values):
+    """手动填写或求解结果写入内存前的检查：形状、有限值、旋转矩阵正交，免得坏值写进配置。"""
+    if not isinstance(values, dict) or not values:
+        raise ValueError('没有要写入的标定值')
+    unknown = set(values) - {'camera_matrix', 'distort_coeffs', 'R_camera2gimbal', 't_camera2gimbal',
+                              'image_width', 'image_height'}
+    if unknown:
+        raise ValueError(f'未知的标定键：{sorted(unknown)[0]}')
+    def numbers(name, length):
+        value = values.get(name)
+        if value is None:
+            return None
+        if not isinstance(value, list) or len(value) not in length:
+            count = f'{"、".join(map(str, length))}'
+            raise ValueError(f'{name} 需要 {count} 个数')
+        if any(type(item) not in (int, float) or not math.isfinite(item) for item in value):
+            raise ValueError(f'{name} 里须全是有限数字')
+        return [float(item) for item in value]
+    matrix = numbers('camera_matrix', (9,))
+    if matrix is not None and (matrix[0] <= 0 or matrix[4] <= 0 or abs(matrix[8] - 1) > 1e-6):
+        raise ValueError('内参矩阵的 fx、fy 须大于 0，末项须为 1')
+    if matrix is not None and (matrix[1] != 0 or matrix[3] != 0):
+        raise ValueError('内参矩阵的 fx 行首个元素与 fy 行首个元素之外的非对角项须为 0')
+    numbers('distort_coeffs', (4, 5))
+    rotation = numbers('R_camera2gimbal', (9,))
+    if rotation is not None:
+        matrix3 = [rotation[0:3], rotation[3:6], rotation[6:9]]
+        for index in range(3):
+            norm = math.sqrt(sum(matrix3[index][axis] ** 2 for axis in range(3)))
+            if abs(norm - 1) > 1e-3:
+                raise ValueError(f'旋转矩阵第 {index + 1} 行模长 {norm:.4f}，须为 1')
+            for other in range(index + 1, 3):
+                product = sum(matrix3[index][axis] * matrix3[other][axis] for axis in range(3))
+                if abs(product) > 1e-3:
+                    raise ValueError(f'旋转矩阵第 {index + 1} 行与第 {other + 1} 行不正交')
+    numbers('t_camera2gimbal', (3,))
+    return values
+
+
 def euler_yxz_deg(matrix):
     """R = Ry(yaw)·Rx(pitch)·Rz(roll)，光学系 x 右 y 下 z 前（与 calibrate_handeye.cpp 的 eulers(R, 1, 0, 2) 同轴序）。"""
     pitch = math.asin(max(-1.0, min(1.0, -matrix[1, 2])))

@@ -24,6 +24,7 @@ FIELDS = {
     'imu_sigma_rad': (0, 0.5), **RIG_FIELDS,
     'muzzle_speed_m_s': (0, 40), 'bullet_speed_sigma_m_s': (0, 5), 'shot_spread_deg': (0, 5),
     'muzzle_yaw_bias_deg': (-5, 5), 'muzzle_pitch_bias_deg': (-5, 5),
+    'muzzle_x_m': (-0.3, 0.3), 'muzzle_y_m': (-0.3, 0.3), 'muzzle_z_m': (-0.3, 0.3),
     'bullet_mass_g': (0.1, 100), 'bullet_diameter_mm': (1, 50), 'drag_coefficient': (0, 2),
     'air_density_kg_m3': (0, 2),
     'body_length_m': (0, .8), 'body_width_m': (0, .8), 'radius_x_m': (0, .4), 'radius_y_m': (0, .4),

@@ -19,7 +19,12 @@ from websocket import CLOSE, TEXT, Reader, ProtocolError, accept_key, binary, cl
 mimetypes.add_type('text/javascript', '.js')
 mimetypes.add_type('text/css', '.css')
 
-from calibration import Calibration
+try:
+    from calibration import Calibration, validate_values
+except ImportError as error:  # 缺 cv2 / numpy 时给出可执行的修法，而不是整页 traceback
+    raise SystemExit(
+        f'网页服务缺少 Python 依赖（{error.name}）：执行 `bash pvision.sh install-deps`，'
+        f'或手动安装 `sudo apt-get install -y python3-numpy python3-opencv`') from None
 from configs import Profile, list_configs, load_map, model_choices, read_default, relative, resolve
 from live import LiveLink
 from sim.aim import AimBackend
@@ -45,7 +50,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.sim_profile = sim_profile
         self.car_profile = car_profile
         self.calibration = calibration
-        super().__init__(*args, directory=BUILD / 'web-sim', **kwargs)
+        super().__init__(*args, directory=BUILD / 'web', **kwargs)
 
     def log_request(self, code='-', size='-'):
         path = urlsplit(self.path).path
@@ -149,12 +154,12 @@ class Handler(SimpleHTTPRequestHandler):
                     payload['camera_matrix'], payload['distort_coeffs'], payload['R_gimbal2imubody']))
             if path == '/api/calibration/apply':
                 payload = self.read_body()
-                self._profile_for('real').apply_keys('frontend', payload['values'])
+                self._profile_for('real').apply_keys('frontend', validate_values(payload['values']))
                 return self.send_json(200, {})
             if path == '/api/calibration/write':
                 payload = self.read_body()
                 profile = self._profile_for(payload.get('source', 'real'))
-                profile.write_keys(payload['values'])
+                profile.write_keys(validate_values(payload['values']))
                 return self.send_json(200, {})
             if path == '/api/system/action':
                 payload = self.read_body()

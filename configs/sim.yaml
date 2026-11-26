@@ -151,6 +151,9 @@ bullet_speed_sigma_m_s: 0  # 出膛速度标准差，m/s；0 表示无散布
 shot_spread_deg: 0  # 出膛方向在偏航、俯仰上各自的标准差，deg
 muzzle_yaw_bias_deg: 0  # 枪管相对云台的固定偏航偏差，deg，左正；用于练习标定 yaw_offset
 muzzle_pitch_bias_deg: 0  # 枪管相对云台的固定俯仰偏差，deg，下正；用于练习标定 pitch_offset
+muzzle_x_m: 0  # 枪口相对云台转轴中心的前向位移，m；随偏航一起转动
+muzzle_y_m: 0  # 枪口左向位移，m
+muzzle_z_m: 0  # 枪口上向位移，m
 bullet_mass_g: 3.2  # 弹丸质量，g
 bullet_diameter_mm: 16.8  # 弹丸直径，mm
 drag_coefficient: 0.47  # 阻力系数（光滑球体约 0.47）；0 表示不计空气阻力

@@ -25,12 +25,48 @@ export function setupCalibration({ready}) {
       if (find('cal-cols')) find('cal-cols').value = ptn.cols ?? 8;
       if (find('cal-rows')) find('cal-rows').value = ptn.rows ?? 11;
       if (find('cal-square')) find('cal-square').value = ptn.square_mm ?? 30;
+      fillManual();
       renderViews();
       renderIntrinsics();
       renderHandeye();
     } catch (error) {
       setText('cal-status', `读取失败：${error.message}`);
     }
+  }
+
+  // ---- 手动填写：粘贴一组现成值，不求解也能直接录入 ----
+  const numbers = text => (text.match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) ?? []).map(Number);
+
+  function fillManual() {
+    const put = (id, values) => { const el = find(id); if (el) el.value = Array.isArray(values) ? values.join(' ') : ''; };
+    put('cal-manual-matrix', current.camera_matrix);
+    put('cal-manual-dist', current.distort_coeffs);
+    put('cal-manual-rotation', current.R_camera2gimbal);
+    put('cal-manual-translation', current.t_camera2gimbal);
+  }
+
+  async function applyManual(kind) {
+    const [count, label] = kind === 'intrinsics' ? [9, '内参矩阵'] : [9, '旋转矩阵'];
+    const values = {};
+    if (kind === 'intrinsics') {
+      const matrix = numbers(find('cal-manual-matrix')?.value ?? '');
+      const dist = numbers(find('cal-manual-dist')?.value ?? '');
+      if (matrix.length !== count) { setText('cal-status', `内参矩阵要 9 个数，现在 ${matrix.length} 个`); return; }
+      if (dist.length !== 4 && dist.length !== 5) { setText('cal-status', '畸变系数要 4 个（k1 k2 p1 p2）或 5 个（再加 k3）'); return; }
+      values.camera_matrix = matrix;
+      values.distort_coeffs = dist;
+    } else {
+      const rotation = numbers(find('cal-manual-rotation')?.value ?? '');
+      const translation = numbers(find('cal-manual-translation')?.value ?? '');
+      if (rotation.length !== 9) { setText('cal-status', `旋转矩阵要 ${count} 个数，现在 ${rotation.length} 个`); return; }
+      if (translation.length !== 3) { setText('cal-status', `平移要 3 个数，现在 ${translation.length} 个`); return; }
+      values.R_camera2gimbal = rotation;
+      values.t_camera2gimbal = translation;
+    }
+    if (!Number.isFinite(values[Object.keys(values)[0]].reduce((a, b) => a + b, 0))) {
+      setText('cal-status', `${label}里有无法识别的数字`); return;
+    }
+    await writeValues(values, kind === 'intrinsics' ? '相机内参' : '手眼外参');
   }
 
   // 当前配置里的内外参，作为「旧值」列
@@ -306,6 +342,8 @@ export function setupCalibration({ready}) {
   if (find('cal-reset-intrinsics')) find('cal-reset-intrinsics').onclick = () => resetResult('intrinsics');
   if (find('cal-reset-handeye')) find('cal-reset-handeye').onclick = () => resetResult('handeye');
   if (find('cal-clear')) find('cal-clear').onclick = clearViews;
+  if (find('cal-manual-intrinsics')) find('cal-manual-intrinsics').onclick = () => applyManual('intrinsics');
+  if (find('cal-manual-handeye')) find('cal-manual-handeye').onclick = () => applyManual('handeye');
 
   let loaded = false;
   return (source) => {

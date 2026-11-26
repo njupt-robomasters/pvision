@@ -50,7 +50,7 @@ cmd_install_deps() {
         libopencv-dev libfmt-dev libeigen3-dev \
         libspdlog-dev libyaml-cpp-dev nlohmann-json3-dev \
         libceres-dev libusb-1.0-0-dev screen \
-        pkg-config python3 python3-yaml wget gpg
+        pkg-config python3 python3-yaml python3-numpy python3-opencv wget gpg
     echo "[install-deps] 添加 Intel OpenVINO APT 源..."
     wget -qO- https://apt.repos.intel.com/intel-gpg-keys/GPG-PUB-KEY-INTEL-SW-PRODUCTS.PUB \
         | sudo gpg --dearmor -o /usr/share/keyrings/intel-openvino.gpg
@@ -61,6 +61,12 @@ cmd_install_deps() {
         libopenvino-intel-cpu-plugin-2024.4.0 \
         libopenvino-auto-plugin-2024.4.0 \
         libopenvino-hetero-plugin-2024.4.0
+    # 网页服务的 Python 依赖：标定要用 cv2，参数与仿真要用 numpy、yaml
+    if python3 -c "import cv2, numpy, yaml" 2>/dev/null; then
+        echo "[install-deps] Python 依赖就绪（cv2 / numpy / yaml）"
+    else
+        echo "[install-deps] Python 依赖仍缺失：用 python3 -c \"import cv2\" 查看是哪一项"
+    fi
     echo "[install-deps] 完成"
     echo ""
     echo "── 相机 SDK 检测 ──────────────────────────────────────────────"
@@ -91,7 +97,10 @@ cmd_build() {
         ${OpenVINO_DIR:+-DOpenVINO_DIR="$OpenVINO_DIR"} \
         -DCMAKE_BUILD_TYPE=Release \
         -G Ninja
-    cmake --build "$BUILD" -j"$(nproc)" --target pvision pvision_sim
+    local jobs
+    jobs="$(nproc)"
+    echo "[build] 并行编译 -j$jobs（$jobs 个核心）"
+    cmake --build "$BUILD" -j"$jobs" --target pvision pvision_sim
     echo "[build] 构建 Web 仿真..."
     python3 "$ROOT/web/build.py"
     echo "[build] 完成"

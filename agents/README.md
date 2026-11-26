@@ -54,6 +54,7 @@ agents/
 - 自瞄链路、关键代码位置、坐标与时间约定：`02-full_pipeline/pipeline.md`
 - 小陀螺转速估计波动分析（老版本对照、帧率与延迟的定量结论）：`02-full_pipeline/spin_tracking.md`
 - 平台与环境（Windows / WSL / Docker 的取舍和移植点）：`01-web_sim_platform/platform.md`
+- 与同济原版的行为差异登记（观测器、解算、识别器、瞄准开火、通信、Web）：`reference/upstream_diff.md`；改上游行为时必须同步这里
 - 人看的文档：根目录 `README.md`、`CHANGELOG.md`；`agents/reference/protocol.md`、`agents/reference/roadmap.md`、`agents/reference/deployment_notes.md`、`agents/reference/ai_changes.md`
 - 上游原版：<https://github.com/TongjiSuperPower/sp_vision_25>（对比基线 `bd9f5e7`）
 

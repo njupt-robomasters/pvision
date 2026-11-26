@@ -9,6 +9,8 @@
 #include "tools/logger.hpp"
 #include "tools/math_tools.hpp"
 
+#include "armor_model.hpp"
+
 namespace auto_aim
 {
 namespace
@@ -271,6 +273,18 @@ void Target::update_ypda(const Armor & armor, int id)
   Eigen::VectorXd R_dig{
     {4e-3, 4e-3, log(std::abs(delta_angle) + 1) + 1,
      log(std::abs(armor.ypd_in_world[2]) + 1) / 200 + 9e-2}};
+
+  // 朝向门控：补齐 >3 帧以后预测已经可信，观测朝向跳过门限说明是镜像解，本次只信位置。
+  // 侧视程度按预测朝向算：观测本身可能就是镜像解，用它判断会把权重算反。
+  auto predicted_yaw = tools::limit_rad(ekf_.x[6] + id * 2 * CV_PI / armor_num_);
+  auto yaw_reference = update_count_ > 3 ? predicted_yaw : armor.ypr_in_world[0];
+  if (update_count_ > 3 &&
+      std::abs(tools::limit_rad(armor.ypr_in_world[0] - predicted_yaw)) > YAW_OBSERVATION_GATE_RAD)
+    R_dig[0] = 1e6;
+  // 板越接近侧视，朝向越不可信：视线与板法线夹角增大时按余弦平方放大朝向观测方差
+  auto line_of_sight = std::atan2(armor.xyz_in_world[1], armor.xyz_in_world[0]);
+  auto facing = std::abs(std::cos(tools::limit_rad(yaw_reference - line_of_sight)));
+  R_dig[0] /= std::max(0.04, facing * facing);
 
   //测量过程噪声偏差的方差
   Eigen::MatrixXd R = R_dig.asDiagonal();

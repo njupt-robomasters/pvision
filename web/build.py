@@ -4,7 +4,7 @@ from shutil import copyfile
 
 
 SOURCE = Path(__file__).resolve().parent
-OUTPUT = SOURCE.parent / 'build' / 'web-sim'
+OUTPUT = SOURCE.parent / 'build' / 'web'
 ROOT = SOURCE.parent
 
 
@@ -23,7 +23,7 @@ def main():
     for path in OUTPUT.iterdir():
         if path.is_file() and path.name not in names:
             path.unlink()
-    print(f'Web 仿真已构建 · {OUTPUT}')
+    print(f'Web 页面已构建 · {OUTPUT}')
 
 
 if __name__ == '__main__':
