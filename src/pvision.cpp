@@ -330,7 +330,7 @@ int main(int argc, char * argv[])
     if (tools::delta_time(now, last_log) >= 1.0) {
       last_log = now;
       tools::logger()->info(
-        "[sentry] fps={:.0f} infer={:.1f}ms device={} conn={} red={} bullet={:.1f} armors={} "
+        "[aim] fps={:.0f} infer={:.1f}ms device={} conn={} red={} bullet={:.1f} armors={} "
         "state={} detect={} fire={} yaw={:.2f} pitch={:.2f}",
         fps, infer_ms, yolo->device(), protocol, minipc.is_red(), minipc.bullet_speed(),
         armors.size(), backend.debug()["state"].get<std::string>(), command.control,

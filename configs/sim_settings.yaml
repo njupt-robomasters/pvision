@@ -18,7 +18,7 @@ fire_rate_hz: 10.0  # 开火指令有效且已批准时的拨弹频率，发/s
 source_hz: 249.1  # 相机采样帧率，fps；MV-CS016-10UC 在 1440×1080、Bayer RG 8 下的标称最高值
 camera_width_px: 1440  # 输出宽度，px
 camera_height_px: 1080  # 输出高度，px
-camera_hfov_deg: 43.23  # 水平视场角，deg；按全幅宽度和 sentry.yaml 中 fx=1817.31 px 换算
+camera_hfov_deg: 43.23  # 水平视场角，deg；按全幅宽度和 real.yaml 中 fx=1817.31 px 换算
 corner_noise_px: 0.0  # 装甲角点在图像横、纵方向的噪声标准差，px；0 表示无扰动
 
 # ---- 相机安装（真值，相对云台转轴中心）----

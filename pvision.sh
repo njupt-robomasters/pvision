@@ -109,11 +109,15 @@ cmd_run() {
     fi
 
     local ts; ts="$(date '+%Y-%m-%d %H:%M:%S')"
-    # 获取本机局域网 IP（取第一个非 127 的 IPv4）
-    local ip; ip="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | grep -v '^127\.' | head -1)"
+    # 本机全部局域网 IPv4：小电脑可能同时有有线与无线，逐个打印便于选对地址
+    local ips; ips="$(hostname -I 2>/dev/null | tr ' ' '\n' | grep -E '^[0-9]+(\.[0-9]+){3}$' | grep -v '^127\.')"
     echo "[$ts] [aim] 启动自瞄 + 调试台（Ctrl+C 停止）"
     echo "[$ts] [aim] 配置文件：$cfg"
-    echo "[$ts] [web] 调试台 http://${ip:-0.0.0.0}:8766/"
+    if [ -n "$ips" ]; then
+        while read -r ip; do echo "[$ts] [web] 调试台 http://$ip:8766/"; done <<< "$ips"
+    else
+        echo "[$ts] [web] 调试台 http://0.0.0.0:8766/"
+    fi
     # 自瞄进程：崩溃时打印简洁错误，不输出 core dump 路径
     (ulimit -c 0; exec "$AIM_BIN" "$cfg") &
     AIM_PID=$!
