@@ -691,8 +691,8 @@ function display() {
     const team = {red: '红方', blue: '蓝方'}[frame?.team_color] ?? '—';
     get('model-color').textContent = frame ? team : '—';
     get('model-armor').textContent = frame?.aim?.target ? `#${frame.aim.target}` : '—';
-    get('center').textContent = model ? `${model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ')} m` : '—';
-    get('heading').textContent = model ? `${model[3].toFixed(3)} rad` : '—';
+    // 中心距离：车体系里目标中心到相机的直线距离，比 XYZ 三个数好判断远近距离
+    get('center').textContent = model ? `${Math.hypot(model[0], model[1], model[2]).toFixed(2)} m` : '—';
     get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)} m` : '—';
     // 进度条按整段网页缓冲铺开，回看期间右端不动
     const buffer = active().frames, bufferEnd = buffer.at(-1)?.time ?? 0;
