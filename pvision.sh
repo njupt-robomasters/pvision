@@ -82,11 +82,11 @@ cmd_build() {
         ${OpenVINO_DIR:+-DOpenVINO_DIR="$OpenVINO_DIR"} \
         -DCMAKE_BUILD_TYPE=Release \
         -G Ninja
-    cmake --build "$BUILD" -j"$(nproc)" --target pvision
+    cmake --build "$BUILD" -j"$(nproc)" --target pvision pvision_sim
     echo "[build] 构建 Web 仿真..."
     python3 "$ROOT/web/build.py"
     echo "[build] 完成"
-    echo "[build] 二进制：$BUILD/pvision"
+    echo "[build] 二进制：$BUILD/pvision、$BUILD/pvision_sim"
 }
 
 cmd_run() {
@@ -183,6 +183,8 @@ cmd_install() {
 [Unit]
 Description=自瞄视觉 + Web 调试台
 After=network.target
+# 崩溃后无限次自动重启，不做启动次数限制
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -191,6 +193,9 @@ WorkingDirectory=$ROOT
 ExecStart=$SCRIPT run
 Restart=always
 RestartSec=3
+# 自瞄与调试台是脚本的子进程，一起收掉，避免重启时残留占用端口
+KillMode=mixed
+TimeoutStopSec=10
 StandardOutput=append:$LOG_DIR/vision.log
 StandardError=append:$LOG_DIR/vision.log
 
@@ -205,7 +210,7 @@ RULES
     sudo chmod 440 "$SUDOERS"
     sudo systemctl daemon-reload
     sudo systemctl enable --now "$SERVICE"
-    echo "[install] 完成：$SERVICE 已启动并设为开机自启"
+    echo "[install] 完成：$SERVICE 已启动；崩溃自动重启、开机自启均已开启（systemctl status $SERVICE 查看）"
 }
 
 cmd_uninstall() {

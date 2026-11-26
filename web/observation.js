@@ -396,6 +396,13 @@ function display() {
     get('team-enemy').textContent = colorName(enemyColor);
     const reported = source() === 'sim' ? frame?.bullet_speed : frame?.bullet_speed_reported;
     get('bullet-speed').textContent = Number.isFinite(reported) ? `${reported.toFixed(1)} m/s` : '未上报';
+    // 推理耗时：前端只显示前端耗时，后端显示前端 + 后端环路；仿真进程不做网络推理
+    const simSource = source() === 'sim';
+    const infer = simSource ? null : frame?.infer_ms;
+    const loop = simSource ? null : frame?.loop_ms;
+    get('infer-front').textContent = Number.isFinite(infer) ? infer.toFixed(1) : simSource ? '仿真无' : '未上报';
+    get('infer-total').textContent = Number.isFinite(loop) ? loop.toFixed(1) : simSource ? '仿真无' : '未上报';
+    get('infer-device').textContent = simSource ? '—' : (frame?.device ?? '未上报');
     const model = frame?.model;
     drawModel(get('model'), model, frame?.team_color);
     get('model-color').textContent = { red: '红方', blue: '蓝方' }[frame?.team_color] ?? '未上报';
@@ -414,6 +421,11 @@ function display() {
     displayLink(store.frames.at(-1) ?? null, sourceChoice === 'sim' ? 'sim' : 'car');
   } else if (page === 'frontend') {
     displayLive();
+    // 前端页只关心识别本身的耗时与设备
+    const liveFrame = live.frames.at(-1);
+    const armorText = liveFrame?.armor_num != null ? `${liveFrame.armor_num} 块装甲板` : '无观测';
+    const inferText = Number.isFinite(liveFrame?.infer_ms) ? `推理 ${liveFrame.infer_ms.toFixed(1)} ms` : '推理 —';
+    get('front-detections').textContent = `${armorText} · ${inferText} · ${liveFrame?.device ?? '—'}`;
   } else if (page === 'simulator') {
     const status = sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停');
     get('sim-unavailable').hidden = true;
