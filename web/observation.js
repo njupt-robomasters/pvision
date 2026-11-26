@@ -66,7 +66,7 @@ const canRig = () => consoleOpen() && !sim.rig_follow && !busy;
 const aimProfile = setupAimProfile(get('aim-profile'), 'car', 'aim');
 const systemPanel = setupSystem(get('system'));
 const frontendProfile = setupFrontendProfile(get('frontend-profile'));
-const showCalibration = setupCalibration(get('calibration'));
+const showCalibration = setupCalibration();
 const linkPanel = setupLink(get('link'));
 
 // 页头参数文件栏：实车与仿真各用自己目录下的文件，页面内按钮与页头按钮走同一套动作
@@ -120,7 +120,7 @@ function updatePanels() {
   aimProfile.show(page === 'aim' && ready);
   frontendProfile.show(page === 'frontend' && ready ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
   linkPanel.show(page === 'link' && ready, sourceChoice === 'sim' ? 'sim' : 'car');
-  showCalibration(page === 'calibration' ? 'live' : null);
+  showCalibration(page === 'frontend' ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
   systemPanel.show(page === 'system');
   configBar.setPage(page);
   configBar.refresh();
@@ -426,6 +426,9 @@ function display() {
     const armorText = liveFrame?.armor_num != null ? `${liveFrame.armor_num} 块装甲板` : '无观测';
     const inferText = Number.isFinite(liveFrame?.infer_ms) ? `推理 ${liveFrame.infer_ms.toFixed(1)} ms` : '推理 —';
     get('front-detections').textContent = `${armorText} · ${inferText} · ${liveFrame?.device ?? '—'}`;
+    // 标定卡在同一个页面内，实时画面也在这里绘制
+    drawLiveCanvas(get('cal-live'), liveImage?.time != null ? frameAtImageTime(visibleFrames()) : null, false, false);
+    get('cal-live-empty').hidden = Boolean(liveImage?.bitmap);
   } else if (page === 'simulator') {
     const status = sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停');
     get('sim-unavailable').hidden = true;
@@ -436,9 +439,6 @@ function display() {
       get('sim-camera-details').textContent = `${width} × ${height} px · 水平 ${hfov_deg}°`;
     }
     if (frames.length) displayFire(frames, frame, reviewing);
-  } else if (page === 'calibration') {
-    drawLiveCanvas(get('cal-live'), liveImage?.time != null ? frameAtImageTime(visibleFrames()) : null, false, false);
-    get('cal-live-empty').hidden = Boolean(liveImage?.bitmap);
   }
 }
 

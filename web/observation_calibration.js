@@ -3,9 +3,9 @@ import { request, post } from './workbench.js';
 // 标定选项卡：棋盘格抓拍 → 内参标定 → 手眼标定 → 写入配置文件
 // 抓拍来自实车 /api/live/capture（PNG），仿真源不支持
 
-export function setupCalibration(section) {
-  if (!section) return () => {};
-  const find = id => section.querySelector(`#${id}`);
+export function setupCalibration() {
+  // 标定卡片在「自瞄前端」页内，按 id 全局查找
+  const find = id => document.getElementById(id);
 
   let views = [], intrinsics = null, handeye = null;
   let busy = false;
@@ -243,7 +243,6 @@ export function setupCalibration(section) {
 
   let loaded = false;
   return (source) => {
-    section.hidden = !source;
     if (!source) return;
     if (!loaded) { loaded = true; loadState(); }
     // 实车源才能抓拍
