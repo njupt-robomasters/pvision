@@ -477,6 +477,7 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 
 /* 徽标状态：测试中绿色，未连接灰色 */
 .badge[data-state=active] { color: #147a53; background: #e2f3e9; }
+.badge[data-state=warn] { color: #7a5a06; background: #fdf8e6; }
 .badge[data-state=off] { color: var(--muted); background: #eef1ef; }
 
 

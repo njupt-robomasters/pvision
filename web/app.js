@@ -358,6 +358,58 @@ function displayFire(frames, frame, reviewing) {
 }
 
 // ---- 实车画面：按时间戳与遥测对齐 ----
+// 预测的整车：四块装甲板投影框 + 外轮廓，虚线区别于实测框，标距离与转速
+function drawPredicted(ctx, quads, scale, frame) {
+  const points = [];
+  ctx.save();
+  ctx.strokeStyle = 'rgba(214,150,30,.95)';
+  ctx.fillStyle = 'rgba(214,150,30,.10)';
+  ctx.lineWidth = 1.6;
+  ctx.setLineDash([6, 4]);
+  for (const quad of quads) {
+    if (!Array.isArray(quad) || quad.length < 3) continue;
+    if (quad.some(([x, y]) => Math.abs(x) > 6000 || Math.abs(y) > 6000)) continue;
+    ctx.beginPath();
+    quad.forEach(([x, y], index) => {
+      const px = x * scale, py = y * scale;
+      points.push([px, py]);
+      if (index) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    });
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  if (points.length >= 4) {
+    const hull = convexHull(points);
+    ctx.setLineDash([]); ctx.lineWidth = 2;
+    ctx.beginPath();
+    hull.forEach(([x, y], index) => { if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+    ctx.closePath(); ctx.stroke();
+    const aim = frame?.aim;
+    const parts = ['预测'];
+    if (Number.isFinite(aim?.distance_m)) parts.push(`${aim.distance_m.toFixed(1)} m`);
+    if (Number.isFinite(aim?.omega_apparent_rad_s)) parts.push(`${aim.omega_apparent_rad_s.toFixed(1)} rad/s`);
+    const top = hull.reduce((best, point) => (point[1] < best[1] ? point : best), hull[0]);
+    ctx.fillStyle = '#a86a10'; ctx.font = '600 13px sans-serif';
+    ctx.fillText(parts.join(' · '), top[0], Math.max(14, top[1] - 8));
+  }
+  ctx.restore();
+}
+
+// Andrew 单调链：把预测四块装甲板的角点取成整车外轮廓
+function convexHull(points) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (sorted.length < 3) return sorted;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const chain = list => {
+    const out = [];
+    for (const point of list) {
+      while (out.length >= 2 && cross(out.at(-2), out.at(-1), point) <= 0) out.pop();
+      out.push(point);
+    }
+    return out.slice(0, -1);
+  };
+  return [...chain(sorted), ...chain(sorted.slice().reverse())];
+}
+
 function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true) {
   const ctx = canvas.getContext('2d');
   const bitmap = liveImage?.bitmap;
@@ -370,10 +422,10 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true) {
     ctx.fillStyle = '#101418'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     return;
   }
-  if (!withBoxes || !frame?.armors?.length) return;
+  if (!withBoxes) return;
   const scale = liveImage.scale || 1;
   ctx.lineWidth = 2; ctx.font = '13px sans-serif';
-  for (const armor of frame.armors) {
+  for (const armor of frame?.armors ?? []) {
     const points = armor.points ?? [];
     if (points.length < 4) continue;
     ctx.strokeStyle = armor.color === 'red' ? '#ff6b6b' : '#4fc3f7';
@@ -385,8 +437,10 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true) {
     });
     ctx.closePath(); ctx.stroke();
     const [x, y] = points[0];
-    ctx.fillText(`${armor.name ?? ''} ${(armor.confidence ?? 0).toFixed(2)}`, x * scale, y * scale - 6);
+    const distance = Number.isFinite(armor.distance) ? ` ${armor.distance.toFixed(1)}m` : '';
+    ctx.fillText(`${armor.name ?? ''} ${(armor.confidence ?? 0).toFixed(2)}${distance}`, x * scale, y * scale - 6);
   }
+  if (frame?.predicted_armors?.length) drawPredicted(ctx, frame.predicted_armors, scale, frame);
 }
 
 // 实车画面随遥测一起推送：二进制帧带图像帧时刻，用来和数据对齐
@@ -471,15 +525,17 @@ function displayLive() {
   const imageFrame = frameAtImageTime(frames);
   const hasImage = Boolean(liveImage?.bitmap);
   const roi = frontendProfile.roi?.();
-  drawLiveCanvas(get('camera'), imageFrame ?? frame, false);
+  drawLiveCanvas(get('camera'), imageFrame ?? frame, true);
   // 勾选 ROI 后，识别画面直接显示送进网络的那块区域
   if (roi?.enabled && hasImage) drawRoiCanvas(get('front-camera'), imageFrame ?? frame);
   else drawLiveCanvas(get('front-camera'), imageFrame ?? frame, true);
   for (const id of ['camera-empty', 'front-camera-empty']) get(id).hidden = hasImage;
 
   const reviewing = selected !== null;
-  const state = `${reviewing ? '回看中 · ' : ''}${liveStatus[live.status] ?? '正在连接自瞄服务'}`;
-  setCameraState(state, live.status === 'live' ? 'active' : 'off');
+  // 徽标只报链路状态；帧率 / 推理 / 分辨率在左侧 HUD，延迟在页头「画面」徽标
+  const linkText = {live: '实时', stale: '数据中断', waiting: '等待数据', connecting: '连接中', offline: '车端断开'}[live.status] ?? '连接中';
+  setCameraState(`${reviewing ? '回看 · ' : ''}${linkText}`,
+    live.status === 'live' ? 'active' : live.status === 'offline' ? 'off' : 'warn');
   const hud = hudText(imageFrame ?? frame);
   paintHud('camera-hud', hud);
   paintHud('front-hud', hud);
@@ -534,8 +590,13 @@ function display() {
     if (gimbalTest.active()) get('curve-source').textContent = '云台测试 · 测试指令覆盖自瞄输出';
     const model = frame?.model;
     drawModel(get('model'), model, frame?.team_color);
-    get('model-color').textContent = { red: '红方', blue: '蓝方' }[frame?.team_color] ?? '未上报';
-    get('model-state').textContent = model ? '遥测估计' : '缺少状态';
+    // 徽标只显示有判断价值的状态：跟踪中 / 确认中 / 丢失 / 无遥测，颜色分绿黄红
+    const tracker = frame?.aim?.state;
+    const label = {lost: '丢失', detecting: '确认中', tracking: '跟踪中', temp_lost: '暂失', switching: '切换中'}[tracker]
+      ?? (model ? '有目标' : '无目标');
+    const level = !frame ? 'off' : tracker === 'tracking' ? 'active' : tracker === 'lost' ? 'off' : 'warn';
+    get('model-state').textContent = frame ? label : '无遥测';
+    get('model-state').dataset.state = level;
     get('center').textContent = model ? `${model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ')} m` : '—';
     get('heading').textContent = model ? `${model[3].toFixed(3)} rad` : '—';
     get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)} m` : '—';

@@ -297,6 +297,28 @@ int main(int argc, char * argv[])
         armor_list.push_back(armor_json(armor));
       }
       const auto ypr = tools::eulers(backend.solver().R_gimbal2world(), 2, 1, 0);
+      // 目标整车的预测几何：EKF 估计的四块装甲板按世界位姿投回图像，网页直接画框
+      json predicted = json::array();
+      const auto & target = backend.debug()["target"];
+      if (!target.is_null()) {
+        auto name = auto_aim::sentry;
+        for (size_t i = 0; i < auto_aim::ARMOR_NAMES.size(); i++) {
+          if (auto_aim::ARMOR_NAMES[i] == target["name"].get<std::string>()) {
+            name = static_cast<auto_aim::ArmorName>(i);
+          }
+        }
+        const auto type = name == auto_aim::one ? auto_aim::big : auto_aim::small;
+        for (const auto & plate : target["armors"]) {
+          const Eigen::Vector3d xyz{
+            plate[0].get<double>(), plate[1].get<double>(), plate[2].get<double>()};
+          const auto pixels =
+            backend.solver().reproject_armor(xyz, plate[3].get<double>(), type, name);
+          if (pixels.size() != 4) continue;
+          json quad = json::array();
+          for (const auto & p : pixels) quad.push_back({p.x, p.y});
+          predicted.push_back(quad);
+        }
+      }
       json frame = {
         {"type", "frame"},
         {"t", stamp},
@@ -315,6 +337,7 @@ int main(int argc, char * argv[])
         {"q_wxyz", {q.w(), q.x(), q.y(), q.z()}},
         {"gimbal_ypr_deg", {ypr[0] * RAD2DEG, ypr[1] * RAD2DEG, ypr[2] * RAD2DEG}},
         {"armors", armor_list},
+        {"predicted_armors", predicted},
         {"backend", backend.debug()},
         {"sent",
          {{"control", command.control},

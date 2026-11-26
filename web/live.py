@@ -318,6 +318,7 @@ class LiveLink:
                'pose_rad': [yaw, pitch], 'imu': {'q_wxyz': message['q_wxyz']},
                'setpoint_rad': [sent['yaw'], sent['pitch']] if sent['control'] else None}
         frame = {**fields, 'rig': rig, 'armors': message['armors'], 'armor_num': len(message['armors']),
+                 'predicted_armors': message.get('predicted_armors', []),
                  'image_size': message['image_size'], 'camera_t': message['t'],
                  'team_color': message['enemy_color'], 'color_source': message['color_source'],
                  'protocol_connected': message['protocol_connected'], 'link_hz': message.get('link_hz'),

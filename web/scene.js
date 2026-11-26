@@ -291,6 +291,10 @@ export function drawModel(canvas, model, teamColor, view = [0, 0]) {
   ctx.fillStyle = '#77968944'; ctx.beginPath(); ctx.ellipse(shadow[0], shadow[1], 128, 38, 0, 0, Math.PI * 2); ctx.fill();
   const faces = [];
   const colors = livery(teamColor);
-  robot(faces, [0, 0, model[2], ...model.slice(3)], colors.body, colors.lamp);
+  // EKF 的 z 以云台转轴为零点：实车帧直接给出 -0.5 m 量级（frames.py 未加 lift），仿真帧里已是加过 0.85 m 相机高度的离地高度。
+  // robot() 的车体固定落在离地 0.22 m 的 deck 上，装甲板/上机身按 plateZ 摆放，plateZ 一旦低于 deck 整车就倒过来。
+  // 卡片只按模型自身比例重建，装甲板中心取名义高度（deck 0.22 + 0.0725），车体立在网格上、车顶朝上。
+  // slice(3, 11) 丢掉第 11 项装甲板下边缘高度：仿真帧里它也带了相机高度，会把 deck 拉到地面以下。
+  robot(faces, [0, 0, .2925, ...model.slice(3, 11)], colors.body, colors.lamp);
   drawFaces(ctx, faces, points => points.map(project));
 }
