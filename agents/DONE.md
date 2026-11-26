@@ -187,3 +187,18 @@
 - [x] 网页构建输出目录 `build/web-sim` 改名 `build/web`。
 - [x] `install-deps` 增加 `python3-numpy`、`python3-opencv` 并在末尾检查；`serve.py` 缺依赖时提示具体命令。
 - [x] `pvision.sh build` 打印并行核心数，便于确认是否跑满 CPU。
+
+## 2026-11-27 联调链路：实车链路、叠加、标定页（远端 192.168.1.155 已验证）
+
+- [x] 实车链路线程退出：`live.py` 会话字典漏 `log` 键，`replay()` 抛 `KeyError`，表现为画面 404、下位机全「未上报」、帧率空白；补键并改 `session.get`。
+- [x] 曝光 / 增益 / ROI / 识别参数应用即生效：页面提交 `/api/params/live/...`，服务端只在 `source == 'real'` 时下发车端；改为非仿真一律下发，frontend 分区同时下发 `cmd=detector` 重建识别网络。实测 30→5→30 ms，亮度 6.03→1.28→6.33。
+- [x] 图像与标注时间对齐：遥测快照补 `start`，图像绝对时刻减 `start` 与帧时间同基准；实测差 8 ms。静态资源统一 `Cache-Control: no-store`，`web/build.py` 按 JS/CSS 内容生成 `?v=` 版本号，不再对着旧页面调 bug。
+- [x] 自瞄后端整车叠加：EKF 四块装甲板投影回图像（`predicted_armors`），薄描边 + 车心点，无连线、无画面文字；未亮装甲板改灰色。
+- [x] 自瞄前端只标最近一块装甲板，标名称 / 置信度 / PnP 距离；页头徽标只显示最近距离。
+- [x] 页头拆成「链路 / 往返 / 画面」三个独立徽标，延迟改 ping 往返 RTT（原读数是「距上一帧发出的时间」，会一直涨）。
+- [x] 推流帧率上限 30 → 60 fps（`pvision.cpp` clamp、`system.py` 校验、设置页选项）。
+- [x] EKF 模型卡倒置：把云台系 z（约 -0.38 m）当离地高度，车体与装甲板被摆到轮子下面；改按名义板高重建，仿真/实车一致。
+- [x] 状态徽标收敛：相机与 EKF 徽标正常时隐藏，异常才显示；去掉「装甲板灯色」一行。
+- [x] 棋盘格抓拍：恢复 `GET /api/live/capture`（车端 capture 命令回 PNG + 四元数），新增 `GET /api/calibration/detect` 实时找棋盘格；无棋盘格不入列表。
+- [x] 棋盘格单张预览接口 `GET /api/calibration/view/<index>`（半分辨率、画好角点，存内存）。
+- [x] 相机标定页改三栏：左抓拍列表、中实时画面、右回看；内参/外参矩阵改逐格输入并显示来源文件，改用页头「应用到内存」。
