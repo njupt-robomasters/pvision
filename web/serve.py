@@ -306,13 +306,16 @@ class Handler(SimpleHTTPRequestHandler):
             return self.sim_profile
         return self.car_profile
 
-    def push_car_config(self, profile, rebuild):
-        """把内存里生效的参数推给运行中的车端；车端没开就跳过，文件里的改动下次启动自然生效。"""
+    def push_car_config(self, profile, rebuild, detector=False):
+        """把内存里生效的参数推给运行中的车端；车端没开就跳过，文件里的改动下次启动自然生效。
+        detector=True 时用同一份合并文件让车端重建识别网络，前端页的相机与识别参数应用即生效。"""
         if self.live is None:
             return
         try:
-            self.live.remember('config', {'cmd': 'config', 'path': str(profile.write_merged()),
-                                          'rebuild': rebuild})
+            path = str(profile.write_merged())
+            self.live.remember('config', {'cmd': 'config', 'path': path, 'rebuild': rebuild})
+            if detector:
+                self.live.remember('detector', {'cmd': 'detector', 'path': path, 'camera': False})
         except RuntimeError:
             pass
 
@@ -359,7 +362,7 @@ class Handler(SimpleHTTPRequestHandler):
                     else:
                         self.simulation.reconfigure(True)
                 else:
-                    self.push_car_config(profile, True)
+                    self.push_car_config(profile, True, detector=True)
                 return self.send_json(200, profile.describe('backend'))
             return self.error(400, '未知操作')
         if action == 'apply':
@@ -370,7 +373,8 @@ class Handler(SimpleHTTPRequestHandler):
                 rebuild = needs_tracker_rebuild(before, after)
                 self.simulation.reconfigure(rebuild)
             else:
-                self.push_car_config(profile, needs_tracker_rebuild(before, after))
+                self.push_car_config(profile, needs_tracker_rebuild(before, after),
+                                     detector=section == 'frontend')
             return self.send_json(200, profile.describe(section))
         if action == 'save':
             profile.save(section)
