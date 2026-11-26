@@ -30,6 +30,7 @@ public:
   double bullet_speed() const;   // m/s
   bool connected() const;        // 100ms 内是否收到有效上行帧
   double rx_hz() const;          // 上行帧接收频率，Hz；断流 300ms 后报 0
+  void set_port(const std::string & port);  // 换串口设备，读线程自行关闭并重开
   double imu_yaw() const;        // 由四元数解出的 yaw，deg
   double imu_pitch() const;      // 由四元数解出的 pitch，deg
   double imu_roll() const;       // 由四元数解出的 roll，deg
@@ -63,6 +64,9 @@ private:
 
   std::vector<uint8_t> buffer_;
   std::string com_port_;
+  std::mutex port_mutex_;
+  std::string pending_port_;
+  std::atomic<bool> port_changed_{false};
 };
 
 }  // namespace io

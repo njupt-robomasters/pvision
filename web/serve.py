@@ -1,5 +1,6 @@
 import argparse
 import errno
+import glob
 import json
 import math
 import mimetypes
@@ -94,6 +95,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.handle_live_get(path[10:], url)
             if path.startswith('/api/params/'):
                 return self.handle_params_get(path[12:])
+            if path == '/api/link/ports':
+                return self.send_json(200, {'ports': serial_ports()})
             if path == '/api/calibration':
                 return self.send_json(200, self.calibration.describe())
             if path == '/api/system':
@@ -251,7 +254,8 @@ class Handler(SimpleHTTPRequestHandler):
         profile = self._profile_for(source)
         if section is None:
             return self.send_json(200, {'configs': list_configs(profile.source), 'default': read_default(profile.source),
-                                        'path': str(profile.path), 'models': model_choices()})
+                                        'path': str(profile.path), 'models': model_choices(),
+                                        'dirty': profile.dirty()})
         return self.send_json(200, profile.describe(section))
 
     def handle_params_post(self, endpoint):
@@ -326,6 +330,18 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Content-Length', len(preview))
         self.end_headers()
         self.wfile.write(preview)
+
+
+def serial_ports():
+    """下位机串口候选：udev 软链优先，其次常见 CDC / USB 串口节点。"""
+    ports, seen = [], set()
+    patterns = ('/dev/c_board', '/dev/ttyACM*', '/dev/ttyUSB*', '/dev/serial/by-id/*')
+    for pattern in patterns:
+        for path in sorted(glob.glob(pattern)):
+            if path not in seen:
+                seen.add(path)
+                ports.append(path)
+    return ports
 
 
 def main():

@@ -47,10 +47,6 @@ BACKEND_GROUPS = [
 ]
 
 FRONTEND_GROUPS = [
-    ('model', '识别模型', 'yolo.cpp', [
-        ('model_path', '模型文件', '', 'choice', None, None, 'assets/ 下的 OpenVINO 模型，V5/V8 按输出形状自动识别'),
-        ('device', '推理设备', '', 'choice:AUTO|GPU|CPU', None, None, 'AUTO：有 GPU 用 GPU，否则 CPU'),
-    ]),
     ('camera', '相机', 'hikrobot.cpp', [
         ('exposure_ms', '曝光', 'ms', 'float', 0.05, 50, '应用时重开相机，约 1 s 无画面'),
         ('gain', '增益', 'dB', 'float', 0, 24, ''),
@@ -61,6 +57,8 @@ FRONTEND_GROUPS = [
         ('roi_height', 'ROI 高', 'px', 'int', -1, 4000, '-1 表示到图像下边缘'),
     ]),
     ('detector', '识别网络', 'yolo.cpp', [
+        ('model_path', '模型文件', '', 'choice', None, None, 'assets/ 下的 OpenVINO 模型，V5/V8 按输出形状自动识别'),
+        ('device', '推理设备', '', 'choice:AUTO|GPU|CPU', None, None, 'AUTO：有 GPU 用 GPU，否则 CPU'),
         ('use_traditional', '传统灯条修正角点', '', 'bool', None, None, '用二值化灯条二次修正网络角点，仅不裁切 ROI 时生效'),
         ('model_confidence', '置信度下限', '', 'float', 0.05, 0.99, 'V5 为目标置信度，V8 为最大类别分'),
         ('threshold', '灯条二值化阈值', '', 'int', 0, 255, '传统修正的灰度阈值'),
@@ -70,7 +68,7 @@ FRONTEND_GROUPS = [
 # 下位机通信：串口链路与下位机上报的弹速区间
 LINK_GROUPS = [
     ('serial', '下位机串口', 'minipc_io.cpp', [
-        ('com_port', '串口设备', '', 'text', None, None, '默认 /dev/c_board（udev 软链）；保存后重启自瞄服务生效'),
+        ('com_port', '串口设备', '', 'text', None, None, '默认 /dev/c_board（udev 软链）；应用后立即重开串口'),
     ]),
     ('bullet', '弹速', 'backend.cpp', [
         ('bullet_speed_min', '有效下限', 'm/s', 'float', 1, 40, '上报弹速低于此值时按下限计算'),

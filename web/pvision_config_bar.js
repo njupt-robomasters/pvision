@@ -11,15 +11,19 @@ export function setupConfigBar({source, handlers, onChanged}) {
   const buttons = {apply: find('config-apply'), save: find('config-save'),
                    reload: find('config-reload'), default: find('config-default')};
   const status = find('config-status');
-  let busy = false, page = null, sourceName = null, path = null;
+  let busy = false, page = null, sourceName = null, path = null, fileDirty = false;
 
   const endpoint = () => `params/${source()}`;
   const label = value => String(value);
 
   function setStatus(text) { if (status) status.textContent = text; }
+  // 有未应用的改动才能「应用到内存」，内存与文件不一致才能「保存到文件」
   function refreshButtons() {
-    for (const key of ['save', 'reload', 'default']) buttons[key].disabled = busy || !path;
-    buttons.apply.disabled = busy || !path || !handlers[page];
+    const handler = handlers[page];
+    buttons.reload.disabled = busy || !path;
+    buttons.default.disabled = busy || !path;
+    buttons.save.disabled = busy || !path || !fileDirty;
+    buttons.apply.disabled = busy || !path || !handler || !handler.dirty?.();
     if (select) select.disabled = busy;
   }
 
@@ -45,7 +49,8 @@ export function setupConfigBar({source, handlers, onChanged}) {
         }
       }
       bar.title = `${meta.path} · 默认 ${meta.default ?? '—'}`;
-      setStatus(meta.dirty ? '有未保存的改动' : '');
+      fileDirty = Boolean(meta.dirty);
+      if (!fileDirty) setStatus('');
     } catch (error) {
       setStatus(`读取失败：${error.message}`);
     }
@@ -78,6 +83,7 @@ export function setupConfigBar({source, handlers, onChanged}) {
       setStatus(`操作失败：${error.message}`);
     }
     busy = false; refreshButtons();
+    await load();
   }
 
   if (select) {
@@ -90,7 +96,7 @@ export function setupConfigBar({source, handlers, onChanged}) {
     const handler = handlers[page];
     if (!handler) { setStatus('当前页没有可应用的参数'); return; }
     setStatus('');
-    handler.apply?.();
+    Promise.resolve(handler.apply?.()).then(load);
   };
   buttons.save.onclick = () => fileAction('save', '已保存到文件（同时生效）');
   buttons.reload.onclick = () => fileAction('reload', '已从文件重新加载');
@@ -98,6 +104,8 @@ export function setupConfigBar({source, handlers, onChanged}) {
 
   return {
     refresh: load,
+    // 表单输入后重算按钮状态：不重新拉接口，只按当前内存与表单差异判断
+    sync: refreshButtons,
     setPage(next) {
       page = next;
       refreshButtons();

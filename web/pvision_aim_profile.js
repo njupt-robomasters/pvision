@@ -40,7 +40,7 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
       const group = schemaData.find(g => g.id === groupId);
       if (!group) continue;
       const details = document.createElement('details');
-      details.id = `aim-${groupId}`; details.open = false;
+      details.id = `aim-${groupId}`; details.open = true;
       const summary = document.createElement('summary');
       summary.innerHTML = `<span>${group.title}</span><small>${group.origin}</small>`;
       const box = document.createElement('div'); box.className = 'fields';
@@ -122,7 +122,10 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
   if (find('import')) find('import').onclick = () => edit('import');
 
   // 页内按钮与页头共用配置文件栏走同一套动作
+  const dirty = () => [...inputs].some(([name, input]) => readInput(input) !== applied[name]);
+
   return {
+    dirty,
     apply: () => edit('apply'),
     save: () => edit('save'),
     reload: () => edit('reload'),

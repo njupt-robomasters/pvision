@@ -75,6 +75,18 @@ bool MinipcIO::connected() const
   return elapsed < 0.1;
 }
 
+// 只登记新端口，实际关闭与重开在读取线程里做，避免跨线程抢串口对象
+void MinipcIO::set_port(const std::string & port)
+{
+  if (port.empty()) return;
+  {
+    std::lock_guard<std::mutex> lock(port_mutex_);
+    if (port == com_port_) return;
+    pending_port_ = port;
+  }
+  port_changed_ = true;
+}
+
 double MinipcIO::rx_hz() const
 {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -194,6 +206,20 @@ void MinipcIO::read_thread()
   int error_count = 0;
 
   while (!quit_) {
+    if (port_changed_.exchange(false)) {
+      std::string next;
+      {
+        std::lock_guard<std::mutex> lock(port_mutex_);
+        next = pending_port_;
+        com_port_ = next;
+      }
+      try {
+        serial_.close();
+      } catch (...) {
+      }
+      tools::logger()->info("[Minipc] switching to {}", next);
+      continue;   // 下一轮 isOpen() 为假，走 reconnect() 用新端口打开
+    }
     if (!serial_.isOpen()) {
       reconnect();
       continue;
@@ -252,7 +278,7 @@ void MinipcIO::reconnect()
   std::this_thread::sleep_for(std::chrono::seconds(1));
   try {
     serial_.open();
-    tools::logger()->info("[Minipc] reconnected.");
+    tools::logger()->info("[Minipc] reconnected {} (CDC, A1 17B / A2 24B)", com_port_);
   } catch (const std::exception & e) {
     tools::logger()->debug("[Minipc] reconnect failed: {}", e.what());
   }

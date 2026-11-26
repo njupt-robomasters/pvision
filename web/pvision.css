@@ -409,3 +409,8 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 
 #link-imu { display: block; width: 100%; height: 260px; }
 #link-parameters details { margin: 8px 0; }
+
+/* 车端参数分组间距收紧：同样内容占更少纵向空间 */
+:is(#backend-parameters, #frontend-parameters, #link-parameters) details { margin: 6px 0; padding: 0 8px; }
+:is(#backend-parameters, #frontend-parameters, #link-parameters) summary { padding-block: 7px; }
+:is(#backend-parameters, #frontend-parameters, #link-parameters) details .fields { gap: 6px 10px; padding-bottom: 8px; }

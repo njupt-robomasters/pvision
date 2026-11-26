@@ -157,6 +157,8 @@ export function setupLink(section) {
         } else if (field.kind === 'text') {
           input = document.createElement('input');
           Object.assign(input, {type: 'text', name: field.name, spellcheck: false, required: true});
+          // 串口设备：给出实际枚举到的节点，可点选也可手输
+          if (field.name === 'com_port') attachPorts(input);
           label.append(`${field.label}`, input);
         } else {
           input = document.createElement('input');
@@ -169,6 +171,29 @@ export function setupLink(section) {
       }
       details.append(summary, box); host.append(details);
     }
+  }
+
+  // 串口候选：展开输入框时向后端要一次设备列表，挂到 datalist 上
+  let portsLoading = false;
+  async function loadPorts(list) {
+    if (portsLoading) return;
+    portsLoading = true;
+    try {
+      const data = await request('link/ports');
+      list.replaceChildren(...(data.ports ?? []).map(path => {
+        const option = document.createElement('option');
+        option.value = path;
+        return option;
+      }));
+    } catch {} finally { portsLoading = false; }
+  }
+  function attachPorts(input) {
+    const list = document.createElement('datalist');
+    list.id = 'link-port-options';
+    input.setAttribute('list', list.id);
+    input.autocomplete = 'off';
+    input.onfocus = () => loadPorts(list);
+    input.after(list);
   }
 
   const endpoint = source => `params/${source}/link`;
@@ -226,7 +251,10 @@ export function setupLink(section) {
   const reset = find('link-imu-reset');
   if (reset) reset.onclick = () => { Object.assign(view, DEFAULT_VIEW); };
 
+  const dirty = () => [...inputs].some(([name, input]) => readInput(input) !== applied[name]);
+
   return {
+    dirty,
     apply: () => edit('apply'),
     save: () => edit('save'),
     reload: () => edit('reload'),

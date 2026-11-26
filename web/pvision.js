@@ -83,6 +83,10 @@ const configBar = setupConfigBar({
   },
 });
 
+// 任何表单输入后重算页头按钮：没有新改动时「应用到内存」「保存到文件」置灰
+document.addEventListener('input', () => configBar.sync());
+document.addEventListener('change', () => configBar.sync());
+
 const turns = [...document.querySelectorAll('[data-turn]')];
 const drive = createDrive(get('pad'), vehicleKeys, canDrive, turns);
 const cameraStick = createDrive(get('rig-pad'), cameraKeys, canRig);

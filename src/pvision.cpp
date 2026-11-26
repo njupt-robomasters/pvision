@@ -146,7 +146,13 @@ int main(int argc, char * argv[])
           stream_quality = std::clamp(message.value("quality", 70), 20, 95);
           flow_enabled = message.value("flow", false);
         } else if (cmd == "config") {
-          backend.configure(message.at("path"), message.value("rebuild", false));
+          const auto path = message.at("path").get<std::string>();
+          backend.configure(path, message.value("rebuild", false));
+          // 串口设备改了就地重开，不必重启服务
+          const auto config = tools::load(path);
+          const auto port =
+            config["com_port"] ? config["com_port"].as<std::string>() : std::string("/dev/c_board");
+          minipc.set_port(port);
         } else if (cmd == "detector") {
           // 识别参数（模型、设备、阈值、ROI）；相机参数变化时同时重开相机
           auto next = std::make_unique<auto_aim::YOLO>(message.at("path").get<std::string>());

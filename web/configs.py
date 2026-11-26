@@ -149,6 +149,11 @@ class Profile:
         with self.lock:
             return {**self.file_values(section), **self.applied.get(section, {})}
 
+    def dirty(self):
+        """有已应用到内存但没写盘的分组。"""
+        with self.lock:
+            return any(self.applied.values())
+
     def describe(self, section):
         with self.lock:
             file_values = self.file_values(section)

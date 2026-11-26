@@ -152,7 +152,10 @@ export function setupFrontendProfile(container) {
   const roiToggle = inputs.get('use_roi');
   if (roiToggle) roiToggle.onchange = syncRoi;
 
+  const dirty = () => [...inputs].some(([name, input]) => readInput(input) !== applied[name]);
+
   return {
+    dirty,
     apply: () => editParams('apply'),
     save: () => editParams('save'),
     reload: () => editParams('reload'),
