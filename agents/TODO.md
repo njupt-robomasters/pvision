@@ -45,6 +45,9 @@
 - 识别算法全部在 C++：`pvision` 与 `pvision_sim` 已链接同一份 `tasks/auto_aim` 与 `tools`，继续往这个方向收，不再往 Python 放算法
 - 仿真物理引擎留在 Python：世界推进、弹丸、场景编排属于仿真独有，不搬 C++
 - 回看历史放网页端：服务端只回增量帧，不再为回看保留长历史
+- **算法常量单一来源**：装甲板 PnP 尺寸在 `tasks/auto_aim/armor_model.hpp`，仿真经 `pvision_sim` 的 `model` 命令读取；Python 不再抄一份
+- **构建统一**：`pvision`、`pvision_sim`、`libcamera_rig.so` 全部由 CMake 产出，`web/build.py` 只搬前端资源
+- **本机链路**：车端与网页走 Unix 域套接字 `/tmp/pvision.sock`（`debug_socket`），不监听 TCP 端口；`debug_link_test` 覆盖
 
 ## 平台线
 

@@ -26,6 +26,7 @@
 
 - `tools::DebugLink` 改为 Unix 域套接字（配置项 `debug_port` → `debug_socket`，默认 `/tmp/pvision.sock`），车端不再监听 9871 端口；`web/serve.py` 的 `--car-port` 相应改为 `--car-socket`。
 - 仿真辅助目标 `libcamera_rig.so` 改由 CMake 产出，`web/build.py` 只搬前端资源，不再直接调用 g++。
+- 装甲板 PnP 尺寸（灯条长 56 mm、大小装甲板宽、后仰 15°）收进 `tasks/auto_aim/armor_model.hpp`，`Solver` 与仿真合成检测共用一份；仿真通过 `pvision_sim` 的 `model` 命令读取，不再在 `web/sim/world.py` 另抄。
 - 仿真推理进程改由 CMake 产出 `pvision_sim`，与实车 `pvision` 链接同一份 `tasks/auto_aim` 与 `tools`。
 - 偏航与俯仰补偿统一为两点标定：各给近点、远点距离与补偿量，按目标水平距离线性插值。
 - 弹速只保留有效区间 20 ~ 25 m/s，上报值超限按端点钳位，取消备用弹速。
