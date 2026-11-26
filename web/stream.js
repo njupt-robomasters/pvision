@@ -18,9 +18,10 @@ export function createStream(handlers = {}) {
   // 画面到达时刻与服务器发出时刻：算到达帧率和端到端延迟
   const images = [];
   let clockOffset = null;  // 服务器墙上时钟 - 本机墙上时钟（秒），由 ping 往返估出来
+  let clockRtt = null;     // 最近一次 ping 的往返时间（秒），页面用它显示真实双向延迟
   let pingTimer = null;
 
-  // 一次 ping 给出偏差：请求与应答的中点当作服务器时刻对应的本机时刻
+  // 一次 ping 给出偏差：请求与应答的中点当作服务器时刻对应的本机时刻；同时记下往返时间
   async function syncClock() {
     const t0 = (performance.timeOrigin + performance.now()) / 1000;
     try {
@@ -28,6 +29,7 @@ export function createStream(handlers = {}) {
       if (Number.isFinite(data?.t)) {
         const t1 = (performance.timeOrigin + performance.now()) / 1000;
         clockOffset = data.t - (t0 + t1) / 2;
+        clockRtt = t1 - t0;
       }
     } catch {}
   }
@@ -146,16 +148,14 @@ export function createStream(handlers = {}) {
       const span = traffic.length ? Math.min(1000, now - traffic[0][0]) : 0;
       return {rate: span > 0 ? bytes / span * 1000 : 0, connected: socket?.readyState === WebSocket.OPEN};
     },
-    // 画面：到达帧率按最近 1 s 的帧间隔算；延迟 = 本机当前时刻 - 服务器发出时刻（两边时钟已对齐）
+    // 画面：到达帧率按最近 1 s 的帧间隔算；延迟显示 ping 往返时间（真实双向延迟）
     imageStats: () => {
       const now = performance.now();
       while (images.length && now - images[0][0] > 1000) images.shift();
       const span = images.length > 1 ? now - images[0][0] : 0;
       const fps = span > 0 ? (images.length - 1) / (span / 1000) : 0;
       const last = images.at(-1);
-      const latency = clockOffset == null || last?.[1] == null
-        ? null : (performance.timeOrigin + performance.now()) / 1000 + clockOffset - last[1];
-      return {fps, latency, recent: images.length > 0 && now - last[0] < 1000};
+      return {fps, rtt: clockRtt, recent: images.length > 0 && now - last[0] < 1000};
     },
     next: (source) => new Promise(resolve => firsts[source].push(resolve)),
   };

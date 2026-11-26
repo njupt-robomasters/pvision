@@ -72,12 +72,16 @@ json armor_json(const auto_aim::Armor & armor)
 {
   auto points = json::array();
   for (const auto & p : armor.points) points.push_back({p.x, p.y});
+  // 传统方法纠正成功时 points 是矫正后角点，points_raw 是网络原始角点，网页两者都画
+  auto points_raw = json::array();
+  for (const auto & p : armor.points_raw) points_raw.push_back({p.x, p.y});
   return {
     {"color", auto_aim::COLORS[armor.color]},
     {"name", auto_aim::ARMOR_NAMES[armor.name]},
     {"type", auto_aim::ARMOR_TYPES[armor.type]},
     {"confidence", armor.confidence},
     {"points", points},
+    {"points_raw", points_raw},
     // 静态 PnP，不依赖 IMU：相机光学系（x 右 y 下 z 前，m）与云台系角度（deg）
     {"xyz_camera", {armor.xyz_in_camera.x(), armor.xyz_in_camera.y(), armor.xyz_in_camera.z()}},
     {"distance", armor.xyz_in_camera.norm()},

@@ -213,7 +213,10 @@ std::list<Armor> YOLO::parse(
     // 兵种与大小装甲的关系见 armor_type_allowed()，长宽比只做一致性校验
     if (!armor_type_allowed(armor.name, armor.type) || !armor_ratio_consistent(armor.type, armor.ratio)) continue;
     // 传统方法二次矫正角点（在 ROI 图内进行，坐标已含偏移时先减回）
-    if (use_traditional_ && offset == cv::Point2f(0, 0)) detector_.detect(armor, bgr_img);
+    if (use_traditional_ && offset == cv::Point2f(0, 0)) {
+      const auto raw = armor.points;
+      if (detector_.detect(armor, bgr_img)) armor.points_raw = raw;
+    }
     armor.center_norm = {armor.center.x / bgr_img.cols, armor.center.y / bgr_img.rows};
     armors.push_back(armor);
   }

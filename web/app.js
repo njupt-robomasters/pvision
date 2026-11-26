@@ -329,20 +329,19 @@ function paintWireRate() {  const badge = get('wire-rate');
   paintImageRate(connected);
 }
 
-// 画面帧率与延迟：判断卡顿来自推流还是网络，数字掉下去就是链路或编码跟不上
+// 画面帧率与往返延迟：判断卡顿来自推流还是网络，数字掉下去就是链路或编码跟不上
 function paintImageRate(connected) {
   const badge = get('image-rate');
   if (!badge) return;
-  const {fps, latency, recent} = stream.imageStats();
+  const {fps, rtt, recent} = stream.imageStats();
   const show = connected && source() === 'live' && recent;
   badge.hidden = !show;
   if (!show) return;
-  const lag = latency != null ? ` · ${Math.round(latency * 1000)} ms` : '';
+  const lag = rtt != null ? ` · 往返 ${Math.round(rtt * 1000)} ms` : '';
   const text = `画面 ${fps.toFixed(0)} fps${lag}`;
   if (badge.textContent !== text) badge.textContent = text;
-  // 分级配色：正常绿，掉到 20 fps 以下或延迟超过 200 ms 转黄，10 fps 以下或 500 ms 以上才转红
-  const level = fps < 10 || (latency != null && latency > 0.5) ? 'off'
-    : fps < 20 || (latency != null && latency > 0.2) ? 'warn' : 'active';
+  // 只分绿红：画面掉到 10 fps 以下才算异常，其他情况一律绿色
+  const level = fps < 10 ? 'off' : 'active';
   if (badge.dataset.state !== level) badge.dataset.state = level;
 }
 
@@ -428,6 +427,18 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true) {
   for (const armor of frame?.armors ?? []) {
     const points = armor.points ?? [];
     if (points.length < 4) continue;
+    // 传统方法纠正前的网络角点：灰虚线画在下面，对比矫正后角点偏了多少
+    const raw = armor.points_raw ?? [];
+    if (raw.length >= 4) {
+      ctx.save();
+      ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(160,160,160,.9)';
+      ctx.beginPath();
+      raw.forEach(([x, y], index) => {
+        const px = x * scale, py = y * scale;
+        if (index === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      });
+      ctx.closePath(); ctx.stroke(); ctx.restore();
+    }
     ctx.strokeStyle = armor.color === 'red' ? '#ff6b6b' : '#4fc3f7';
     ctx.fillStyle = ctx.strokeStyle;
     ctx.beginPath();
@@ -535,7 +546,7 @@ function displayLive() {
   // 徽标只报链路状态；帧率 / 推理 / 分辨率在左侧 HUD，延迟在页头「画面」徽标
   const linkText = {live: '实时', stale: '数据中断', waiting: '等待数据', connecting: '连接中', offline: '车端断开'}[live.status] ?? '连接中';
   setCameraState(`${reviewing ? '回看 · ' : ''}${linkText}`,
-    live.status === 'live' ? 'active' : live.status === 'offline' ? 'off' : 'warn');
+    live.status === 'live' ? 'active' : live.status === 'offline' ? 'off' : '');
   const hud = hudText(imageFrame ?? frame);
   paintHud('camera-hud', hud);
   paintHud('front-hud', hud);
