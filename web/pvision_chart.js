@@ -59,6 +59,8 @@ export function drawSeries(canvas, frames, selected, series, scales = null) {
   let hasData = false;
   for (const [index, unit] of units.entries()) {
     const lines = series.filter(line => (line.unit ?? '') === unit).map(line => ({...line, values: frames.map(line.read)}));
+    // 高帧率历史（30 s × 250 Hz）逐点描边会拖慢重绘，按步长抽稀到 700 点以内再画
+    const stride = Math.max(1, Math.ceil(frames.length / 700));
     const bands = scales ? (separateSpeed ? 2 : 1) : units.length;
     const band = scales ? Number(separateSpeed && unit === 'm/s') : index;
     const top = band * bottom / bands + 20, base = (band + 1) * bottom / bands - 5;
@@ -87,7 +89,10 @@ export function drawSeries(canvas, frames, selected, series, scales = null) {
     for (const {color, values, dash = []} of lines) {
       ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.setLineDash(dash);
       let previous = false;
+      const last = values.length - 1;
       values.forEach((value, sample) => {
+        // 只在步长整数倍和最后一帧落点，末点保证曲线连到最新样本
+        if (sample !== last && sample % stride !== 0) return;
         if (!Number.isFinite(value)) { previous = false; return; }
         const x = horizontal(frames[sample].time), y = vertical(value);
         if (previous) ctx.lineTo(x, y);
