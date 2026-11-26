@@ -153,7 +153,7 @@ function updatePanels() {
   aimProfile.show(page === 'aim' && ready);
   frontendProfile.show(page === 'frontend' && ready ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
   linkPanel.show(page === 'link' && ready, sourceChoice === 'sim' ? 'sim' : 'car');
-  showCalibration(page === 'frontend' ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
+  showCalibration(page === 'camera-cal' ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
   systemPanel.show(page === 'system');
   configBar.setPage(page);
   configBar.refresh();
@@ -441,7 +441,8 @@ function display() {
     const armorText = liveFrame?.armor_num != null ? `${liveFrame.armor_num} 块装甲板` : '无观测';
     const inferText = Number.isFinite(liveFrame?.infer_ms) ? `推理 ${liveFrame.infer_ms.toFixed(1)} ms` : '推理 —';
     get('front-detections').textContent = `${armorText} · ${inferText} · ${liveFrame?.device ?? '—'}`;
-    // 标定卡在同一个页面内，实时画面也在这里绘制
+  } else if (page === 'camera-cal') {
+    // 相机标定页：标定卡与实时画面都在这里绘制，方便对准棋盘格
     drawLiveCanvas(get('cal-live'), liveImage?.time != null ? frameAtImageTime(visibleFrames()) : null, false, false);
     get('cal-live-empty').hidden = Boolean(liveImage?.bitmap);
   } else if (page === 'simulator') {

@@ -4,7 +4,7 @@ import { request, post } from './workbench.js';
 // 抓拍来自实车 /api/live/capture（PNG），仿真源不支持
 
 export function setupCalibration() {
-  // 标定卡片在「自瞄前端」页内，按 id 全局查找
+  // 标定卡片在「相机标定」页内，按 id 全局查找
   const find = id => document.getElementById(id);
 
   let views = [], intrinsics = null, handeye = null;
