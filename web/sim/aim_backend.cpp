@@ -18,6 +18,7 @@
 #include <string>
 
 #include "spdlog/sinks/stdout_color_sinks.h"
+#include "tasks/auto_aim/armor_model.hpp"
 #include "tasks/auto_aim/backend.hpp"
 #include "tools/logger.hpp"
 
@@ -94,6 +95,14 @@ int main()
         }
         session.image_size = {width, height};
         std::cout << R"({"ok":true})" << std::endl;
+      } else if (action == "model") {
+        // 仿真合成检测的装甲板尺寸；与 Solver 共用 armor_model.hpp，不另抄一份
+        std::cout << nlohmann::json{{"lightbar_length", auto_aim::LIGHTBAR_LENGTH},
+                                    {"small_armor_width", auto_aim::SMALL_ARMOR_WIDTH},
+                                    {"big_armor_width", auto_aim::BIG_ARMOR_WIDTH},
+                                    {"armor_tilt_rad", auto_aim::ARMOR_TILT_RAD}}
+                       .dump()
+                  << std::endl;
       } else if (action == "reset") {
         if (!session.backend) throw std::invalid_argument("尚未加载配置");
         session.backend->reset();

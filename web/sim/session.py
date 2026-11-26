@@ -107,7 +107,7 @@ class Simulation:
         shots = {'fired': 0, 'hits': [], 'misses': []}
         if dt is not None:
             shots['hits'], shots['misses'] = self.shots.advance(
-                dt, plate_frames(self.world.pose, self.settings), self.settings, self.elapsed)
+                dt, plate_frames(self.world.pose, self.settings, self.world.model), self.settings, self.elapsed)
             if aim['shoot'] and self.fire_approved:
                 muzzle = (0.0, 0.0, lift)
                 shots['fired'] = self.shots.fire(self.elapsed, muzzle, rig['pose_rad'], self.settings)

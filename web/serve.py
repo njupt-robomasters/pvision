@@ -382,7 +382,7 @@ def main():
             sim_profile = Profile('sim', options.sim_config)
             settings = load_defaults(options.sim_settings)
             backend = AimBackend(BUILD / 'pvision_sim')
-            simulation = Simulation(FlatWorld(), settings, sim_profile, backend)
+            simulation = Simulation(FlatWorld(backend.model()), settings, sim_profile, backend)
         if not options.sim_only:
             live_link = LiveLink(options.car_socket)
         handler = partial(Handler, simulation=simulation, live=live_link,

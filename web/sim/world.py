@@ -5,11 +5,8 @@ import random
 CAMERA_HEIGHT = 0.85
 FLAT = {"id": "flat", "bounds": [0, 10, -4, 4], "units": "m", "axes": "forward,left,up"}
 START = (5.3, 0.0, 0.272, 0.22)
-# 小装甲灯条端点：间距 135 mm、灯条长 56 mm，与 tasks/auto_aim/solver.cpp:14-16 的 PnP 模型一致
-LIGHTBAR_HALF_SPAN = 0.0675
-LIGHTBAR_HALF_LENGTH = 0.028
-# 装甲板上沿向车体中心后仰 15°，与 Solver::reproject_armor（solver.cpp:143）的假设一致
-ARMOR_TILT = math.radians(15)
+# 装甲板尺寸不在这里写死：世界模型用后端 model 命令返回的 tasks/auto_aim/armor_model.hpp，
+# 与 Solver 的 PnP 模型同一份，改动两处不会漂移。
 # 受击面按小装甲模块外形估算：宽 140 mm、高 125 mm；模块中心离下边缘半个高度
 PLATE_HALF_WIDTH = 0.070
 PLATE_HALF_HEIGHT = 0.0625
@@ -63,7 +60,9 @@ def dot(first, second):
 class FlatWorld:
     arena = FLAT
 
-    def __init__(self):
+    def __init__(self, model):
+        # model 来自后端 model 命令（armor_model.hpp）：灯条长、装甲板宽、后仰角
+        self.model = model
         self.reset()
 
     def reset(self):
@@ -113,7 +112,7 @@ class FlatWorld:
         pos_x, pos_y, _, yaw = self.pose
         pose = (pos_x, pos_y, settings['edge_x_m'] + PLATE_HALF_HEIGHT, yaw)
         self.pose = pose
-        detections = plate_pixels(pose, camera, settings)
+        detections = plate_pixels(pose, camera, settings, self.model)
         noise = settings['corner_noise_px']
         if noise:
             for detection in detections:
@@ -138,9 +137,10 @@ def plate_geometry(settings, plate):
     return radius, offset_forward, offset_left, height_delta
 
 
-def plate_frames(pose, settings):
+def plate_frames(pose, settings, model):
     """Return each plate's center, horizontal tangent (toward the viewer's left) and tilted up axis."""
     pos_x, pos_y, height, yaw = pose
+    tilt = model['armor_tilt_rad']
     frames = []
     for plate in range(4):
         angle = yaw + plate * math.pi / 2
@@ -150,26 +150,28 @@ def plate_frames(pose, settings):
                   pos_y - radius * sine + offset_forward * math.sin(yaw) + offset_left * math.cos(yaw),
                   height + height_delta)
         tangent = (-sine, cosine, 0.0)
-        up = (math.sin(ARMOR_TILT) * cosine, math.sin(ARMOR_TILT) * sine, math.cos(ARMOR_TILT))
-        normal = (-math.cos(ARMOR_TILT) * cosine, -math.cos(ARMOR_TILT) * sine, math.sin(ARMOR_TILT))
+        up = (math.sin(tilt) * cosine, math.sin(tilt) * sine, math.cos(tilt))
+        normal = (-math.cos(tilt) * cosine, -math.cos(tilt) * sine, math.sin(tilt))
         frames.append({'id': plate, 'center': center, 'tangent': tangent, 'up': up, 'normal': normal})
     return frames
 
 
-def plate_pixels(pose, camera, settings):
+def plate_pixels(pose, camera, settings, model):
     """Project the light-bar endpoints of every plate facing the camera.
 
     Corners follow the detector order: top-left, top-right, bottom-right, bottom-left in the image.
     """
+    half_span = model['small_armor_width'] / 2
+    half_length = model['lightbar_length'] / 2
     detected = []
     origin = camera['position']
-    for plate in plate_frames(pose, settings):
+    for plate in plate_frames(pose, settings, model):
         center, tangent, up, normal = plate['center'], plate['tangent'], plate['up'], plate['normal']
         if dot(normal, [center[axis] - origin[axis] for axis in range(3)]) >= 0:
             continue
         corners = []
-        for side, lift in ((LIGHTBAR_HALF_SPAN, LIGHTBAR_HALF_LENGTH), (-LIGHTBAR_HALF_SPAN, LIGHTBAR_HALF_LENGTH),
-                           (-LIGHTBAR_HALF_SPAN, -LIGHTBAR_HALF_LENGTH), (LIGHTBAR_HALF_SPAN, -LIGHTBAR_HALF_LENGTH)):
+        for side, lift in ((half_span, half_length), (-half_span, half_length),
+                           (-half_span, -half_length), (half_span, -half_length)):
             point = [center[axis] + side * tangent[axis] + lift * up[axis] - origin[axis] for axis in range(3)]
             forward, left, top = (dot(point, axis) for axis in camera['basis'])
             if forward <= .01:

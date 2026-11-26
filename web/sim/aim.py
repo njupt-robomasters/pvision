@@ -56,6 +56,10 @@ class AimBackend:
     def reset(self):
         self.send('reset')
 
+    def model(self):
+        """装甲板 PnP 尺寸（灯条长、板宽、后仰角），与 Solver 同源，仿真合成检测用。"""
+        return self.send('model')
+
     def frame(self, timestamp, quaternion, bullet_speed, team_color, detections):
         fields = [timestamp, *quaternion, bullet_speed, int(team_color == 'blue'), len(detections)]
         for detection in detections:

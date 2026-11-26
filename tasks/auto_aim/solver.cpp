@@ -6,15 +6,13 @@
 
 #include <vector>
 
+#include "armor_model.hpp"
+
 #include "tools/logger.hpp"
 #include "tools/math_tools.hpp"
 
 namespace auto_aim
 {
-constexpr double LIGHTBAR_LENGTH = 56e-3;     // m
-constexpr double BIG_ARMOR_WIDTH = 230e-3;    // m
-constexpr double SMALL_ARMOR_WIDTH = 135e-3;  // m
-
 const std::vector<cv::Point3f> BIG_ARMOR_POINTS{
   {0, BIG_ARMOR_WIDTH / 2, LIGHTBAR_LENGTH / 2},
   {0, -BIG_ARMOR_WIDTH / 2, LIGHTBAR_LENGTH / 2},
@@ -140,7 +138,7 @@ std::vector<cv::Point2f> Solver::reproject_armor(
   auto sin_yaw = std::sin(yaw);
   auto cos_yaw = std::cos(yaw);
 
-  auto pitch = (name == ArmorName::outpost) ? -15.0 * CV_PI / 180.0 : 15.0 * CV_PI / 180.0;
+  auto pitch = (name == ArmorName::outpost) ? OUTPOST_ARMOR_TILT_RAD : ARMOR_TILT_RAD;
   auto sin_pitch = std::sin(pitch);
   auto cos_pitch = std::cos(pitch);
 
