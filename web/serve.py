@@ -358,7 +358,7 @@ class Handler(SimpleHTTPRequestHandler):
                         self.simulation.set_settings(read_settings(profile.path))
                     else:
                         self.simulation.reconfigure(True)
-                elif source == 'real':
+                else:
                     self.push_car_config(profile, True)
                 return self.send_json(200, profile.describe('backend'))
             return self.error(400, '未知操作')
@@ -369,7 +369,7 @@ class Handler(SimpleHTTPRequestHandler):
             if source == 'sim' and self.simulation:
                 rebuild = needs_tracker_rebuild(before, after)
                 self.simulation.reconfigure(rebuild)
-            elif source == 'real':
+            else:
                 self.push_car_config(profile, needs_tracker_rebuild(before, after))
             return self.send_json(200, profile.describe(section))
         if action == 'save':
