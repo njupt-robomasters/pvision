@@ -17,6 +17,8 @@ IDLE_S = 5.0
 WINDOW_SECONDS = 30.0
 HISTORY_SAMPLES = 8192
 STALE_S = 1.0
+IMAGE_SAMPLES = 900      # 导出用画面缓冲：约 10 fps × 90 s
+IMAGE_MIN_GAP_S = 0.1
 
 
 class LiveLink:
@@ -33,11 +35,13 @@ class LiveLink:
         self.start = None
         self.latest = {}
         self.image = None  # (帧时刻 s, JPEG bytes, 缩放)
+        # 最近画面：诊断导出时一起打包；只留 10 fps，再密对分析没有帮助
+        self.images = deque(maxlen=IMAGE_SAMPLES)
         self.captures = {}
         self.acks = {}
         self.next_id = 1
         # 网页会话状态：重连时重发；画面推流参数来自系统设置（configs/system.yaml）
-        self.session = {'stream': {'cmd': 'stream', 'image': False, **(stream or {'fps': 30, 'scale': 0.5, 'quality': 70}), 'flow': False},
+        self.session = {'stream': {'cmd': 'stream', 'image': False, **(stream or {'fps': 30, 'scale': 0.5, 'bitrate': 2000}), 'flow': False},
                         'enemy_color': None, 'config': None, 'detector': None, 'log': None}
         self.image_wanted_until = 0.0
         self.flow_wanted_until = 0.0
@@ -204,7 +208,7 @@ class LiveLink:
         with self.lock:
             self.session['stream'] = {**self.session['stream'], 'cmd': 'stream',
                                       'fps': float(stream['fps']), 'scale': float(stream['scale']),
-                                      'quality': int(stream['quality'])}
+                                      'bitrate': int(stream['bitrate'])}
             message = {**self.session['stream'], 'image': self.image_wanted_until > time.monotonic()}
         try:
             self.send(message, wait=False)
@@ -301,6 +305,9 @@ class LiveLink:
             elif kind == 'image':
                 with self.lock:
                     self.image = (message['t'], payload, message.get('scale', 1.0))
+                    last = self.images[-1][0] if self.images else None
+                    if last is None or message['t'] - last >= IMAGE_MIN_GAP_S:
+                        self.images.append((message['t'], payload))
             elif kind == 'capture':
                 with self.lock:
                     self.captures[message['id']] = {'png': payload, 'q_wxyz': message['q_wxyz']}

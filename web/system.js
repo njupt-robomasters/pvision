@@ -60,9 +60,8 @@ export function setupSystem(section) {
   function setText(id, text) { const el = find(id); if (el) el.textContent = text; }
 
   // ---- 画面与日志 ----
-  const PREF_FIELDS = [['fps', 'pref-fps'], ['scale', 'pref-scale'], ['quality', 'pref-quality'],
-                       ['level', 'pref-level'], ['keep_days', 'pref-keep'], ['max_mb', 'pref-max'],
-                       ['keep_files', 'pref-keep-files']];
+  const PREF_FIELDS = [['fps', 'pref-fps'], ['scale', 'pref-scale'], ['bitrate', 'pref-bitrate'],
+                       ['level', 'pref-level'], ['max_mb', 'pref-max']];
   let prefsFilled = false;
 
   function fillPrefs(prefs) {
@@ -87,10 +86,11 @@ export function setupSystem(section) {
     if (statusEl) statusEl.textContent = '正在应用…';
     try {
       const result = await post('system/prefs', {
-        stream: {fps: number('pref-fps'), scale: number('pref-scale'), quality: number('pref-quality')},
-        log: {level: find('pref-level').value, keep_days: number('pref-keep'), max_mb: number('pref-max')},
-        export: {seconds: Number(document.querySelector('#diag-seconds')?.value ?? 60),
-                 keep_files: number('pref-keep-files')},
+        stream: {fps: number('pref-fps'), scale: number('pref-scale'), bitrate: number('pref-bitrate')},
+        log: {level: find('pref-level').value, max_mb: number('pref-max')},
+        export: {seconds: Number(document.querySelector('#view-window')?.value ?? 60),
+                 max_mb: number('pref-export-max'),
+                 images: Boolean(find('pref-export-images')?.checked)},
       });
       if (statusEl) statusEl.textContent = `已应用${result?.removed ? `，回收 ${result.removed} 份旧日志` : ''}`;
       loadStatus();

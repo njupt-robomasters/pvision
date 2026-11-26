@@ -181,7 +181,7 @@ export function setupLink(section) {
       const paths = data.ports ?? [];
       if (!hint) return;
       if (!paths.length) { hint.textContent = '未探测到串口，可直接填写设备路径'; return; }
-      hint.replaceChildren(document.createTextNode('本机串口：'));
+      hint.replaceChildren(document.createTextNode('本机串口，点击即填入：'));
       for (const path of paths) {
         const chip = document.createElement('button');
         chip.type = 'button'; chip.className = 'port-chip'; chip.textContent = path;

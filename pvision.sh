@@ -136,10 +136,12 @@ cmd_run() {
     echo "[$ts] [aim] 配置文件：$cfg"
     # 调试台的访问地址由 serve.py 绑定端口后逐块网卡打印
     # 自瞄进程：崩溃时打印简洁错误，不输出 core dump 路径
-    (ulimit -c 0; exec "$AIM_BIN" "$cfg") &
+    # 日志统一放 logs/ 下各自的 .log：自瞄、调试台各一份，和 systemd 托管的 vision.log 同目录，AI 一次读全
+    (ulimit -c 0; exec "$AIM_BIN" "$cfg") >> "$LOG_DIR/pvision.log" 2>&1 &
     AIM_PID=$!
-    python3 "$WEB_SERVE" &
+    python3 "$WEB_SERVE" >> "$LOG_DIR/web.log" 2>&1 &
     WEB_PID=$!
+    echo "[aim] 日志：$LOG_DIR/pvision.log、$LOG_DIR/web.log" 
     # 先解除 trap，避免第二次 Ctrl+C 重入导致反复打印；子进程有 3 s 时间正常退出，否则强杀
     cleanup() {
         trap - INT TERM

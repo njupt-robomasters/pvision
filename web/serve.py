@@ -207,7 +207,12 @@ class Handler(SimpleHTTPRequestHandler):
                     raise RuntimeError('车端调试链路未启动')
                 prefs = read_prefs()
                 seconds = payload.get('seconds', prefs['export']['seconds'])
-                info = diagnostics.save(self.live, self.car_profile, seconds, prefs)
+                # 备注并进上下文：读包的人先看到「这次在看什么」
+                context = dict(payload.get('context') or {})
+                note = str(payload.get('note') or '').strip()
+                if note:
+                    context['note'] = note[:200]
+                info = diagnostics.save(self.live, self.car_profile, seconds, prefs, context=context)
                 info['removed'] = diagnostics.sweep(prefs)
                 return self.send_json(200, info)
             if path == '/api/diagnostics/remove':

@@ -5,7 +5,8 @@ import { request, post } from './workbench.js';
 
 const fmt = info => `${info.name} · ${info.mb} MB`;
 
-export function setupDiagnostics({ seconds, save, status, files, refresh }) {
+export function setupDiagnostics({ seconds, save, status, files, refresh, note = () => null, context = () => ({}) }) {
+  // seconds() 返回要导出的秒数，取当前曲线窗口
   const state = { files: [], prefs: { seconds: 60, keep_files: 10 }, busy: false };
 
   function render() {
@@ -42,7 +43,6 @@ export function setupDiagnostics({ seconds, save, status, files, refresh }) {
       const data = await request('diagnostics');
       state.files = data.files ?? [];
       state.prefs = data.prefs ?? state.prefs;
-      if (seconds()) seconds().value = String(state.prefs.seconds);
       const button = save();
       if (button) button.disabled = false;
       render();
@@ -57,7 +57,7 @@ export function setupDiagnostics({ seconds, save, status, files, refresh }) {
     if (button) button.disabled = true;
     if (output) output.textContent = '正在导出…';
     try {
-      const info = await post('diagnostics/save', {seconds: Number(seconds()?.value ?? state.prefs.seconds)});
+      const info = await post('diagnostics/save', {seconds: seconds(), note: note()?.value ?? '', context: context()});
       if (output) {
         // 存好就能直接下载：链接跟着状态文字走，不用去系统页找
         output.replaceChildren(`${fmt(info)} · ${info.frames ?? '—'} 帧 · `);

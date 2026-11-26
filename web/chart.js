@@ -1,14 +1,15 @@
 const LEFT = 54;
 const RIGHT = 19;
 
+// 排列顺序：先转速，再速度，最后位置
 export const channels = {
-  x_m: { label: 'X · 前向位置', unit: 'm' },
-  y_m: { label: 'Y · 左向位置', unit: 'm' },
-  z_m: { label: 'Z · 高度', unit: 'm' },
   spin_rad_s: { label: 'ω · 转速', unit: 'rad/s' },
   vx_m_s: { label: 'Vx · 前向速度', unit: 'm/s' },
   vy_m_s: { label: 'Vy · 左向速度', unit: 'm/s' },
   planar_m_s: { label: '|Vxy| · 平面速率', unit: 'm/s' },
+  x_m: { label: 'X · 前向位置', unit: 'm' },
+  y_m: { label: 'Y · 左向位置', unit: 'm' },
+  z_m: { label: 'Z · 高度', unit: 'm' },
 };
 
 export function channelValue(frame, metric) {
@@ -72,10 +73,13 @@ export function drawSeries(canvas, frames, selected, series, scales = null, view
     const top = band * bottom / bands + 20, base = (band + 1) * bottom / bands - 5;
     const rightAxis = scales && unit === 'rad/s';
     const textX = rightAxis ? right + 8 : LEFT - 8;
+    // 纵轴只按当前可见的时间段取范围：横向缩放后曲线自动铺满，不用手动调 Y
     let minimum = Infinity, maximum = -Infinity;
-    for (const {values} of lines) for (const value of values) if (Number.isFinite(value)) {
+    for (const {values} of lines) values.forEach((value, sample) => {
+      const time = frames[sample]?.time;
+      if (!Number.isFinite(value) || time < start - 1e-9 || time > end + 1e-9) return;
       minimum = Math.min(minimum, value); maximum = Math.max(maximum, value);
-    }
+    });
     ctx.textAlign = rightAxis ? 'left' : 'right';
     ctx.fillStyle = '#537365'; ctx.fillText(unit, textX, top - 6);
     if (!Number.isFinite(minimum)) continue;
@@ -117,23 +121,43 @@ export function drawSeries(canvas, frames, selected, series, scales = null, view
   return hasData;
 }
 
+// single=true 时通道互斥：点了这个就取消别的，同一 group 的多条曲线一起显示
 export function historyPlot({canvas, picker, readings, clock, empty, specs, visibleFrames, seek,
-                             scaleControls = [], view = null, sync: notify = () => {}}) {
+                             scaleControls = [], view = null, sync: notify = () => {},
+                             onControl = () => {}, single = false}) {
   let hoverX = null, state, active = [], yZoom = 1, dragging = false;
   const buttons = [], values = new Map();
   const scales = scaleControls.length ? {} : null;
   const pickFrame = (clientX, frames) => chartSample(canvas, clientX, frames, scales ? LEFT : RIGHT, view);
   for (const control of scaleControls) control.onchange = () => { scales[control.dataset.scale] = Number(control.value); render(); };
+  // 每个 group 一个按钮：single 模式下按钮代表同组的多条曲线（如偏航的反馈 + 设定）
+  const groups = new Map();
   for (const spec of specs) {
-    const button = document.createElement('button');
-    button.dataset.key = spec.key; button.textContent = `${spec.label} (${spec.unit})`;
-    button.style.setProperty('--trace', spec.color); button.setAttribute('aria-pressed', String(!!spec.initial));
-    button.onclick = () => { button.setAttribute('aria-pressed', String(button.getAttribute('aria-pressed') !== 'true')); rebuild(); };
-    picker.append(button); buttons.push(button);
+    const group = spec.group ?? spec.key;
+    const existing = single && groups.get(group);
+    if (existing) { existing.specs.push(spec); }
+    else {
+      const button = document.createElement('button');
+      button.dataset.key = group; button.textContent = `${spec.groupLabel ?? spec.label} (${spec.unit})`;
+      button.style.setProperty('--trace', spec.color); button.setAttribute('aria-pressed', String(!!spec.initial));
+      button.onclick = () => {
+        const on = button.getAttribute('aria-pressed') !== 'true';
+        if (single) {
+          // 互斥：只留这一组
+          for (const [key, entry] of groups) entry.button.setAttribute('aria-pressed', String(on && key === group));
+        } else {
+          button.setAttribute('aria-pressed', String(on));
+        }
+        rebuild();
+      };
+      picker.append(button); buttons.push(button);
+      groups.set(group, {button, specs: [spec]});
+    }
     const item = document.createElement('span'); item.style.setProperty('--trace', spec.color); values.set(spec.key, item);
   }
   function rebuild() {
-    active = specs.filter((spec, index) => buttons[index].getAttribute('aria-pressed') === 'true');
+    const chosen = new Set([...groups].filter(([, entry]) => entry.button.getAttribute('aria-pressed') === 'true').map(([key]) => key));
+    active = specs.filter(spec => chosen.has(spec.group ?? spec.key));
     readings.replaceChildren(...active.map(spec => values.get(spec.key)));
     const units = new Set(active.map(spec => spec.unit));
     for (const control of scaleControls) control.disabled = !units.has(control.dataset.scale);
@@ -192,11 +216,16 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
   };
   canvas.onpointerup = canvas.onpointercancel = () => { dragging = false; };
   canvas.onpointerleave = () => { if (!dragging) { hoverX = null; render(); } };
-  // 滚轮缩 X，Shift+滚轮缩当前图的 Y，双击复位
+  // 滚轮：暂停中滚轮缩放——图内缩 X（三图同步），纵轴刻度区缩本图 Y；
+  // 非暂停状态一滚就回到实时，回看时不用去够按钮
   canvas.onwheel = event => {
     if (!state?.frames?.length) return;
     event.preventDefault();
-    if (event.shiftKey) {
+    if (!onControl()) return;
+    const rect = canvas.getBoundingClientRect();
+    const gutter = canvas.clientWidth - (scales ? LEFT : RIGHT);
+    const x = event.clientX - rect.left;
+    if (x < LEFT || x > gutter) {
       yZoom = Math.max(0.15, Math.min(20, yZoom * Math.pow(1.12, -event.deltaY / 100)));
       render();
     } else {
@@ -205,9 +234,10 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
   };
   canvas.ondblclick = () => {
     if (view) { view.t0 = null; view.t1 = null; }
-    yZoom = 1; notify();
+    yZoom = 1; notify(); render();
   };
   rebuild();
   return {draw(next) { state = next; render(); }, clearHover() { hoverX = null; }, sync() { render(); },
+          // 双击和「自适应」都走这里：清掉 X 窗口与本图 Y 缩放
           reset() { if (view) { view.t0 = null; view.t1 = null; } yZoom = 1; hoverX = null; render(); }};
 }

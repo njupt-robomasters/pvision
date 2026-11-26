@@ -143,8 +143,8 @@ int main(int argc, char * argv[])
   // 网页调试台的会话状态，断开连接后恢复默认
   std::optional<auto_aim::Color> web_enemy;
   bool stream_image = false, flow_enabled = false;
-  double stream_fps = 10, stream_scale = 0.5;
-  int stream_quality = 70;
+  double stream_fps = 10, stream_scale = 0.5, stream_bitrate = 2000;  // bitrate 单位 kbps
+  int stream_quality = 80;  // 由目标码率自适应出来，网页不再直接给质量
   bool capture_pending = false;
   json capture_request;
   GimbalTest test;
@@ -174,7 +174,8 @@ int main(int argc, char * argv[])
           stream_image = message.at("image").get<bool>();
           stream_fps = std::clamp(message.value("fps", 10.0), 1.0, 60.0);
           stream_scale = std::clamp(message.value("scale", 0.5), 0.1, 1.0);
-          stream_quality = std::clamp(message.value("quality", 70), 20, 95);
+          // 目标码率：质量由每帧字节预算自适应，网页只需要说想要多少带宽
+          stream_bitrate = std::clamp(message.value("bitrate", 2000.0), 100.0, 20000.0);
           flow_enabled = message.value("flow", false);
         } else if (cmd == "log") {
           // 系统设置下发日志级别：立即改 spdlog 级别，文件与控制台同时生效
@@ -372,7 +373,15 @@ int main(int argc, char * argv[])
         last_image = now;
         cv::Mat small;
         cv::resize(img, small, {}, stream_scale, stream_scale, cv::INTER_AREA);
-        link.send({{"type", "image"}, {"t", stamp}, {"scale", stream_scale}}, encode(small, ".jpg", stream_quality));
+        auto bytes = encode(small, ".jpg", stream_quality);
+        // 按目标码率调 JPEG 质量：下一帧生效，波动在一两帧内收敛，不用网页手工试质量
+        const double budget = stream_bitrate * 1000.0 / 8.0 / std::max(1.0, stream_fps);
+        if (static_cast<double>(bytes.size()) > budget * 1.1) {
+          stream_quality = std::max(30, stream_quality - 4);
+        } else if (static_cast<double>(bytes.size()) < budget * 0.7) {
+          stream_quality = std::min(95, stream_quality + 2);
+        }
+        link.send({{"type", "image"}, {"t", stamp}, {"scale", stream_scale}}, bytes);
       }
       if (capture_pending && !img.empty()) {
         // 标定抓拍：原图无损 PNG + 同帧四元数

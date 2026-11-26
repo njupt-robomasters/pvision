@@ -64,6 +64,8 @@ useRealtime(stream);
 // 历史只在网页端积累：回看时停止记录、时间轴固定；打开网页与回到实时都从当前时刻重新记录
 const HISTORY_SECONDS = 60;   // 250 Hz 下约 40 MB
 let selected = null, ready = false, busy = false, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
+// 曲线两种状态：实时跟随最新帧；暂停后窗口钉在 pausedAt，可自由缩放
+let paused = false, pausedAt = null;
 let gimbalTest = null;   // 云台响应测试面板，模块底部创建
 let delayTest = null;    // IMU 与视觉延迟，同一页的第二张卡
 let consoleExpanded = false;
@@ -84,7 +86,7 @@ for (const button of document.querySelectorAll('[data-source]')) {
     sourceChoice = button.dataset.source;
     for (const other of document.querySelectorAll('[data-source]'))
       other.setAttribute('aria-pressed', String(other === button));
-    selected = null; clearHover(); resetPlots(); updatePanels(); display();
+    selected = null; paused = false; pausedAt = null; clearHover(); resetPlots(); updatePanels(); display();
     // 换数据源才需要重读参数栏；切页签不重读，避免每次点页签都刷一次
     configBar.refresh();
   };
@@ -104,8 +106,15 @@ const calibrationPage = setupCalibration({ready: liveReady});
 const linkPanel = setupLink(get('link'));
 // 诊断导出：自瞄后端页保存，系统设置页下载与清理
 const diagnosticsPanel = setupDiagnostics({
-  seconds: () => get('diag-seconds'), save: () => get('diag-save'), status: () => get('diag-status'),
-  files: () => get('diag-files'), refresh: () => get('diag-refresh'),
+  // 导出时长与曲线窗口一致：看的是哪一段，存的就是哪一段
+  seconds: () => Number(currentWindow()), save: () => get('diag-save'), status: () => get('diag-status'),
+  files: () => get('diag-files'), refresh: () => get('diag-refresh'), note: () => get('diag-note'),
+  // 页面上下文：让之后读包的人（或 AI）知道当时在看什么
+  context: () => ({
+    page: activePage(), source: source(), window_s: Number(currentWindow()),
+    paused, review_time_s: paused ? Number((pausedAt ?? 0).toFixed(3)) : null,
+    channels: [...document.querySelectorAll('.picker button[aria-pressed="true"]')].map(button => button.textContent),
+  }),
 });
 
 // 页头参数文件栏：实车与仿真各用自己目录下的文件，页面内按钮与页头按钮走同一套动作
@@ -131,10 +140,18 @@ const palette = ['#1766a1', '#13755b', '#985113', '#8240a0', '#ae4051', '#586099
 // 三张图共用一个时间窗：缩放、拖动与回放光标同步
 const plotView = {t0: null, t1: null};
 function syncPlots() { [prediction, rigPlot, firePlot].forEach(plot => plot.sync?.()); }
-const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek, view: plotView, sync: syncPlots, scaleControls: [...get('diagnostics').querySelectorAll('[data-scale]')],
+// 图表滚轮：暂停中返回 true（交给图表缩放），否则先回到实时并吞掉这一滚
+function chartWheel() {
+  if (paused) return true;
+  resumeLive();
+  display();
+  return false;
+}
+const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek, view: plotView, sync: syncPlots, onControl: chartWheel, scaleControls: [...get('diagnostics').querySelectorAll('[data-scale]')],
+  single: true,
   specs: Object.entries(channels).map(([key, spec], index) => ({...spec, key, color: palette[index], initial: key === 'spin_rad_s', read: frame => channelValue(frame, key)}))});
-const rigPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels, visibleFrames, seek, view: plotView, sync: syncPlots});
-const firePlot = historyPlot({canvas: get('fire-chart'), picker: get('fire-traces'), readings: get('fire-readings'), clock: get('fire-time'), empty: get('fire-empty'), visibleFrames, seek, specs: fireChannels, view: plotView, sync: syncPlots});
+const rigPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels, visibleFrames, seek, view: plotView, sync: syncPlots, onControl: chartWheel, single: true});
+const firePlot = historyPlot({canvas: get('fire-chart'), picker: get('fire-traces'), readings: get('fire-readings'), clock: get('fire-time'), empty: get('fire-empty'), visibleFrames, seek, specs: fireChannels, view: plotView, sync: syncPlots, onControl: chartWheel});
 const clearHover = () => [prediction, rigPlot, firePlot].forEach(plot => plot.clearHover());
 const resetPlots = () => [prediction, rigPlot, firePlot].forEach(plot => plot.reset?.());
 const panel = get('quick-console');
@@ -183,9 +200,6 @@ const TAB_KEY = 'potential.tab.v1';
 const selectTab = tabs(get('workspace-tabs'), id => {
   get('page-title').textContent = get(id)?.textContent ?? id;
   try { localStorage.setItem(TAB_KEY, id); } catch {}
-  // 地址栏带上页签（用页面的 id，如 #camera-cal）：分享链接、脚本截图都能直接落到具体页面
-  const section = get('workspace-tabs').querySelector(`[aria-controls][aria-selected="true"]`)?.getAttribute('aria-controls');
-  if (section && location.hash.slice(1) !== section) history.replaceState(null, '', `#${section}`);
   selected = null; clearControls(); clearHover(); updatePanels(); layoutConsole(); display();
 });
 // 刷新后回到上次停留的页签；第一次打开落在自瞄前端
@@ -203,7 +217,7 @@ const viewPreferences = {};
 try {
   const saved = JSON.parse(localStorage.getItem(viewKey));
   for (const key of Object.values(windowKeys)) {
-    if (['10', '30', '60'].includes(saved?.[key])) viewPreferences[key] = saved[key];
+    if (['10', '30', '60', '120'].includes(saved?.[key])) viewPreferences[key] = saved[key];
   }
 } catch {}
 const currentWindow = () => viewPreferences[windowKeys[source()]] ?? '30';
@@ -213,9 +227,10 @@ function visibleFrames() {
   const frames = active().frames;
   if (!frames.length) return frames;
   const span = Number(currentWindow());
-  // 回看时窗口跟着选中的帧走，右侧留一成余量，光标不贴边
+  // 暂停后窗口右端钉在暂停时刻，回看时跟着光标走，右侧留一成余量
   const cursor = selected === null ? null : frames.find(frame => frame.id >= selected);
-  const end = cursor ? cursor.time + span * 0.1 : frames.at(-1).time;
+  const end = paused && pausedAt != null ? Math.min(pausedAt, frames.at(-1).time)
+    : cursor ? Math.min(cursor.time + span * 0.1, frames.at(-1).time) : frames.at(-1).time;
   const start = end - span;
   const from = frames.findIndex(frame => frame.time >= start - 1e-8);
   const to = frames.findIndex(frame => frame.time > end + 1e-8);
@@ -237,21 +252,30 @@ function applySnapshot(store, info) {
   if (reset) {
     // 换了一轮数据：丢掉旧缓冲，从服务端最新一帧往后记
     store.frames = [];
-    if (active() === store) selected = null;
+    if (active() === store) { selected = null; paused = false; pausedAt = null; }
   }
   // 换了一轮只留服务端这一帧：相机预览与 3D 场地立刻有画面，缓冲从这一帧往后记
   const fresh = reset ? incoming.slice(-1) : incoming;
   // 最新帧单独存一份：回看不记录时，相机预览与状态栏仍要显示实时画面
   store.newest = fresh.at(-1) ?? store.newest ?? null;
-  // 回看中不记录：缓冲和时间轴都固定，回到实时再从头记
-  if (active() !== store || selected === null) {
-    store.frames.push(...fresh);
-    const cutoff = (store.frames.at(-1)?.time ?? 0) - HISTORY_SECONDS;
-    const first = store.frames.findIndex(frame => frame.time >= cutoff);
-    if (first > 0) store.frames.splice(0, first);
-  }
+  // 暂停期间照常记录：恢复实时后曲线连续，不留空洞
+  store.frames.push(...fresh);
+  const cutoff = (store.frames.at(-1)?.time ?? 0) - HISTORY_SECONDS;
+  const first = store.frames.findIndex(frame => frame.time >= cutoff);
+  if (first > 0) store.frames.splice(0, first);
 }
 
+function pauseHere() {
+  if (paused) return;
+  const frames = active().frames;
+  paused = true;
+  pausedAt = frames.at(-1)?.time ?? null;
+  selected = frames.at(-1)?.id ?? null;
+}
+function resumeLive() {
+  paused = false; pausedAt = null; selected = null;
+  clearHover(); resetPlots();
+}
 function sample() {
   const store = active();
   if (selected !== null) return store.frames.find((frame) => frame.id >= selected);
@@ -470,9 +494,14 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true, single
       if (index === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     });
     ctx.closePath(); ctx.stroke();
-    const [x, y] = points[0];
-    // 后端画面只标名称与置信度，距离和曲线在页面其他卡片里看
-    ctx.fillText(`${armor.name ?? ''} ${(armor.confidence ?? 0).toFixed(2)}`, x * scale, y * scale - 6);
+    // 后端只画框；编号、置信度、PnP 距离只在识别画面里标，用于诊断
+    if (single) {
+      const [x, y] = points[0];
+      const parts = [armor.name ?? ''];
+      if (Number.isFinite(armor.confidence)) parts.push(armor.confidence.toFixed(2));
+      if (Number.isFinite(armor.distance)) parts.push(`${armor.distance.toFixed(2)} m`);
+      ctx.fillText(parts.join(' ').trim(), x * scale, y * scale - 6);
+    }
   }
   if (!single && frame?.predicted_armors?.length) drawPredicted(ctx, frame.predicted_armors, scale, frame);
 }
@@ -610,7 +639,7 @@ function display() {
   }
   const isSim = page === 'simulator';
   const frames = visibleFrames(), frame = sample();
-  const reviewing = selected !== null;
+  const reviewing = paused;
   const plotState = {frames, selected: frame, reviewing};
   // 云台响应测试与当前页签无关：切到别的页面仍继续记录；两个测试只吃实车数据
   const testFrame = live.newest ?? live.frames.at(-1) ?? null;
@@ -668,7 +697,13 @@ function display() {
     const base = buffer[0]?.time ?? 0;
     get('timeline').setAttribute('aria-valuetext', `${(Number(get('timeline').value) - base).toFixed(3)} s`);
     get('time').textContent = frame ? `${(frame.time - base).toFixed(2)} / ${(bufferEnd - base).toFixed(2)} s` : '—';
-    get('timeline').disabled = busy || frames.length < 2; get('return-live').disabled = busy || !reviewing;
+    get('timeline').disabled = busy || frames.length < 2;
+    const playPause = get('play-pause');
+    playPause.disabled = busy || !active().frames.length;
+    playPause.textContent = paused ? '继续' : '暂停';
+    playPause.setAttribute('aria-pressed', String(paused));
+    playPause.title = paused ? '继续跟随最新帧' : '暂停：窗口钉在当前时刻，滚轮可缩放';
+    get('return-live').disabled = busy || (!paused && selected === null);
   } else if (page === 'link') {
     // 下位机通信：IMU 姿态取当前数据源的帧（仿真取虚拟云台，实车取下位机上报）
     const store = sourceChoice === 'sim' ? sim : live;
@@ -835,11 +870,13 @@ get('rig-follow').onclick = async () => {
 get('start').onclick = () => change(sim.running ? 'pause' : 'start');
 get('reset').onclick = () => change('reset');
 get('clear-shots').onclick = () => change('clear-shots');
-// 回到实时：清空网页缓冲、从这一刻重新记录，进度条重开
-get('return-live').onclick = () => {
-  const store = active();
-  store.frames = []; stream.reset(source()); selected = null; clearHover(); resetPlots(); display();
+// 暂停=窗口钉在最后一帧、可自由缩放；再次点击继续跟随
+get('play-pause').onclick = () => {
+  if (paused) resumeLive(); else pauseHere();
+  display();
 };
+// 回到实时：跟最新帧、清掉缩放与回看光标
+get('return-live').onclick = () => { resumeLive(); display(); };
 get('approve-fire').onclick = async () => {
   await change('approve-fire', {enabled: !sim.fire_approved});
   get('approve-fire').setAttribute('aria-pressed', String(Boolean(sim.fire_approved)));
@@ -850,6 +887,7 @@ gimbalTest = setupGimbalTest({ready: liveReady});
 delayTest = setupDelayTest();
 get('gt-clear').onclick = () => gimbalTest.reset();
 
+// 拖动只是一次回看：不改变暂停状态，滚轮一滚就回到实时
 function seek(id) {
   if (busy) return;
   selected = id; clearHover(); display();

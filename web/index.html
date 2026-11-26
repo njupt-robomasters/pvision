@@ -33,7 +33,7 @@
           <div id="camera-empty" class="placeholder empty-state" hidden><b>等待画面</b></div></div>
       </section>
       <aside class="rail"><section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
-          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>目标颜色</dt><dd id="model-color">—</dd></div><div><dt>装甲板编号</dt><dd id="model-armor">—</dd></div><div><dt>中心 XYZ</dt><dd id="center">—</dd></div><div><dt>朝向</dt><dd id="heading">—</dd></div><div><dt>双半径</dt><dd id="radius">—</dd></div></dl>
+          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>目标颜色</dt><dd id="model-color">—</dd></div><div><dt>机器人编号</dt><dd id="model-armor">—</dd></div><div><dt>中心 XYZ</dt><dd id="center">—</dd></div><div><dt>朝向</dt><dd id="heading">—</dd></div><div><dt>双半径</dt><dd id="radius">—</dd></div></dl>
         </section></aside>
     </div>
     <div class="analysis-layout">
@@ -44,10 +44,9 @@
         </form>
       </aside>
       <div class="curve-stack" id="curves">
-      <section id="transport" class="card"><div class="time-info"><h2><label for="timeline">回放时间轴</label></h2><output id="time">—</output><label>回看窗口 <select id="view-window"><option value="10">10 s</option><option value="30" selected>30 s</option><option value="60">60 s</option></select></label></div>
-        <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled><button id="return-live" disabled>回到实时</button>
-          <span class="diag-tools"><label>保存最近<select id="diag-seconds"><option value="30">30 s</option><option value="60" selected>60 s</option><option value="120">120 s</option><option value="300">300 s</option></select></label><button id="diag-save" type="button" disabled>保存诊断</button></span>
-        </div>
+      <section id="transport" class="card"><div class="time-info"><h2><label for="timeline">回放时间轴</label></h2><output id="time">—</output><label>窗口 <select id="view-window"><option value="10">10 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">120 s</option></select></label><button id="play-pause" type="button" aria-pressed="false" disabled>暂停</button><button id="return-live" type="button" disabled>回到实时</button></div>
+        <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled></div>
+        <div class="timeline-tools"><span class="field-note">滚轮在图内缩 X（三图同步），在纵轴刻度区缩该图 Y；拖动=回看；双击复位。</span><input id="diag-note" type="text" maxlength="120" placeholder="备注：这次在看什么（可选）"><button id="diag-save" type="button" disabled>保存诊断（当前窗口）</button></div>
         <output id="diag-status" role="status"></output>
       </section>
       <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动预测</h2><div class="axis-scales"><label>左轴 · 位置 <select data-scale="m" aria-label="位置轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label><label>右轴 · 转速 <select data-scale="rad/s" aria-label="转速轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label></div></div><div id="metric" class="picker" role="group" aria-label="预测通道"></div>
@@ -345,15 +344,15 @@
           <form id="sys-prefs" class="fields" novalidate>
             <label>推流帧率<select id="pref-fps"><option value="10">10 fps</option><option value="15">15 fps</option><option value="20">20 fps</option><option value="25">25 fps</option><option value="30">30 fps</option><option value="40">40 fps</option><option value="50">50 fps</option><option value="60">60 fps（上限）</option></select></label>
             <label>缩放比例<select id="pref-scale"><option value="0.3">0.30（最省带宽）</option><option value="0.5">0.50</option><option value="0.75">0.75</option><option value="1">1.00（原尺寸）</option></select></label>
-            <label>画面质量<select id="pref-quality"><option value="40">低 · 40</option><option value="55">中低 · 55</option><option value="70">中 · 70</option><option value="85">高 · 85</option><option value="95">最高 · 95</option></select></label>
+            <label>目标码率<select id="pref-bitrate"><option value="500">500 kbps（省流量）</option><option value="1000">1 Mbps</option><option value="2000">2 Mbps</option><option value="4000">4 Mbps</option><option value="8000">8 Mbps</option></select></label>
             <label>日志级别<select id="pref-level"><option value="debug">调试 debug</option><option value="info">常规 info</option><option value="warn">警告 warn</option><option value="error">仅错误 error</option></select></label>
-            <label>日志保留天数<select id="pref-keep"><option value="1">1 天</option><option value="3">3 天</option><option value="7">7 天</option><option value="30">30 天</option><option value="0">不按天数删</option></select></label>
+            
             <label>日志总量上限<select id="pref-max"><option value="50">50 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="1000">1 GB</option><option value="0">不按体积删</option></select></label>
-            <label>诊断文件保留份数<select id="pref-keep-files"><option value="3">3 份</option><option value="10">10 份</option><option value="20">20 份</option><option value="50">50 份</option><option value="0">不删</option></select></label>
+            <label>导出总量上限<select id="pref-export-max"><option value="50">50 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="2000">2 GB</option><option value="0">不按体积删</option></select></label><label class="check"><input id="pref-export-images" type="checkbox" checked> 诊断包带画面帧</label>
           </form>
           <div class="sys-buttons"><button id="sys-prefs-apply" class="primary">应用</button></div>
           <output id="sys-prefs-status" role="status"></output>
-          <p class="field-note">推流帧率、缩放与画质应用后立刻按新参数出图；日志级别同时下发给车端。回收规则在每次应用和每次启动时执行。</p>
+          <p class="field-note">码率按每帧字节预算在车端自适应 JPEG 质量，缩放先决定分辨率：0.5 缩放 + 2 Mbps 在 WiFi 下最稳。日志与诊断包各自按总量回收，不分日期。</p>
         </section>
         <section class="card sys-prefs-card">
           <div class="title"><h2>诊断文件</h2><button id="diag-refresh" type="button">刷新列表</button></div>
@@ -395,5 +394,28 @@
       </div></div>
       <div class="console-foot"><output id="rig-status" role="status"></output></div>
   </aside>
+  <script>
+  /* 第一帧就用上次停留（或 URL hash 指定）的页签：默认页先渲染再跳过去会闪一下 */
+  (function () {
+    try {
+      var nav = document.getElementById('workspace-tabs');
+      var hash = location.hash.slice(1);
+      var target = hash && nav.querySelector('[aria-controls="' + hash + '"]');
+      if (!target) {
+        var saved = localStorage.getItem('potential.tab.v1');
+        target = saved && document.getElementById(saved);
+      }
+      if (!target || target.getAttribute('role') !== 'tab') return;
+      Array.prototype.forEach.call(nav.querySelectorAll('[role=tab]'), function (button) {
+        var on = button === target;
+        button.setAttribute('aria-selected', String(on));
+        button.tabIndex = on ? 0 : -1;
+        document.getElementById(button.getAttribute('aria-controls')).hidden = !on;
+      });
+      var title = document.getElementById('page-title');
+      if (title) title.textContent = target.textContent;
+    } catch (error) {}
+  })();
+  </script>
 </body>
 </html>

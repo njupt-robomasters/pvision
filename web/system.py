@@ -18,9 +18,9 @@ LOG_DIR = ROOT / 'logs'
 SERVICES = {'vision': 'aim'}
 
 # 系统设置：画面推流与日志。数值范围见 validate_prefs，越界直接拒绝并给出可用区间
-STREAM_DEFAULTS = {'fps': 30, 'scale': 0.5, 'quality': 70}
-LOG_DEFAULTS = {'level': 'info', 'keep_days': 7, 'max_mb': 200}
-EXPORT_DEFAULTS = {'seconds': 60, 'keep_files': 10}
+STREAM_DEFAULTS = {'fps': 30, 'scale': 0.5, 'bitrate': 2000}
+LOG_DEFAULTS = {'level': 'info', 'max_mb': 200}
+EXPORT_DEFAULTS = {'seconds': 60, 'max_mb': 200, 'images': True}
 LOG_LEVELS = ('trace', 'debug', 'info', 'warn', 'error')
 PREF_TEMPLATE = """\
 # 系统设置（网页「系统设置」页读写）。点「应用」后画面参数立即生效，日志级别立即下发车端。
@@ -30,20 +30,20 @@ stream:
   fps: {fps}
   # 缩放比例，画面宽度 = 相机宽度 × scale；带宽紧张时调小
   scale: {scale}
-  # JPEG 质量，20~95
-  quality: {quality}
+  # 目标码率 kbps：车端按每帧字节预算自适应 JPEG 质量，网页只设想要的带宽
+  bitrate: {bitrate}
 log:
   # 车端日志级别 trace | debug | info | warn | error
   level: {level}
-  # logs/ 保留天数，超过即删除
-  keep_days: {keep_days}
-  # logs/ 总体积上限 MB，超出后从最旧的日志删起
+  # logs/*.log 总量上限 MB，超出后从最旧的日志删起；0 表示不删
   max_mb: {max_mb}
 export:
-  # 「保存诊断」默认导出的最近秒数，页面上的选择会覆盖它
+  # 「保存诊断」默认导出的秒数，页面上的选择会覆盖它
   seconds: {seconds}
-  # logs/diag-*.jsonl 保留份数，超出后从最旧的删起；0 表示不删
-  keep_files: {keep_files}
+  # logs/diag-*.zip 总量上限 MB，超出后从最旧的删起；0 表示不删
+  max_mb: {max_mb}
+  # 是否把最近的画面帧一起打进诊断包
+  images: {images}
 """
 ACTIONS = {
     'restart': ['systemctl', 'restart', 'aim'],
@@ -138,32 +138,32 @@ def validate_prefs(payload):
     log = payload.get('log') or {}
     fps = _number(stream, 'fps', prefs['stream']['fps'])
     scale = _number(stream, 'scale', prefs['stream']['scale'])
-    quality = _number(stream, 'quality', prefs['stream']['quality'])
-    keep_days = _number(log, 'keep_days', prefs['log']['keep_days'])
+    bitrate = _number(stream, 'bitrate', prefs['stream']['bitrate'])
     max_mb = _number(log, 'max_mb', prefs['log']['max_mb'])
     level = log.get('level', prefs['log']['level'])
     export = payload.get('export') or {}
     seconds = _number(export, 'seconds', prefs['export']['seconds'])
-    keep_files = _number(export, 'keep_files', prefs['export']['keep_files'])
+    export_mb = _number(export, 'max_mb', prefs['export']['max_mb'])
+    images = export.get('images', prefs['export']['images'])
     if not 1 <= fps <= 60:
         raise ValueError('推流帧率须在 1~60 fps')
     if not 0.1 <= scale <= 1:
         raise ValueError('缩放比例须在 0.1~1')
-    if not 20 <= quality <= 95:
-        raise ValueError('画面质量须在 20~95')
+    if not 100 <= bitrate <= 20000:
+        raise ValueError('目标码率须在 100~20000 kbps')
     if level not in LOG_LEVELS:
         raise ValueError('日志级别须为 ' + ' / '.join(LOG_LEVELS))
-    if not 0 <= keep_days <= 365:
-        raise ValueError('日志保留天数须在 0~365，0 表示不按天数删除')
     if not 0 <= max_mb <= 20000:
         raise ValueError('日志总量上限须在 0~20000 MB，0 表示不按体积删除')
     if not 5 <= seconds <= 600:
         raise ValueError('诊断导出秒数须在 5~600')
-    if not 0 <= keep_files <= 200:
-        raise ValueError('诊断文件保留份数须在 0~200，0 表示不删除')
-    return {'stream': {'fps': fps, 'scale': round(scale, 2), 'quality': int(quality)},
-            'log': {'level': level, 'keep_days': int(keep_days), 'max_mb': int(max_mb)},
-            'export': {'seconds': int(seconds), 'keep_files': int(keep_files)}}
+    if not 0 <= export_mb <= 20000:
+        raise ValueError('导出总量上限须在 0~20000 MB，0 表示不按体积删除')
+    if not isinstance(images, bool):
+        raise ValueError('画面开关须为布尔值')
+    return {'stream': {'fps': fps, 'scale': round(scale, 2), 'bitrate': int(bitrate)},
+            'log': {'level': level, 'max_mb': int(max_mb)},
+            'export': {'seconds': int(seconds), 'max_mb': int(export_mb), 'images': images}}
 
 
 def _number(section, key, default):
@@ -180,24 +180,14 @@ def write_prefs(prefs):
 
 
 def sweep_logs(prefs=None):
-    """按保留天数与总体积回收 logs/：先删过期文件，再从严删到体积以内。返回删除个数。"""
+    """logs/*.log 超过总量上限时从最旧的删起。返回删除个数。"""
     prefs = prefs or read_prefs()
-    keep_days, max_mb = prefs['log']['keep_days'], prefs['log']['max_mb']
+    max_mb = prefs['log']['max_mb']
     try:
         files = sorted((p for p in LOG_DIR.glob('*.log') if p.is_file()), key=lambda p: p.stat().st_mtime)
     except OSError:
         return 0
     removed = 0
-    if keep_days > 0:
-        cutoff = time.time() - keep_days * 86400
-        for path in list(files):
-            try:
-                if path.stat().st_mtime < cutoff:
-                    path.unlink()
-                    files.remove(path)
-                    removed += 1
-            except OSError:
-                pass
     if max_mb > 0:
         limit = max_mb * 1024 * 1024
         total = sum(p.stat().st_size for p in files if p.exists())
