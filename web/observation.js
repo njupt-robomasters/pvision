@@ -32,6 +32,8 @@ const degrees = angle => angle * 180 / Math.PI;
 let lastRig = '0,0', rigSent = 0;
 let liveImage = null, liveImageFetching = false;
 const liveStatus = { connecting: '正在连接自瞄服务', waiting: '已连接，等待数据', stale: '超过 1 s 未收到', live: '实车数据中', offline: '自瞄服务未启动' };
+// 回看时冻结窗口右端：时间轴不再随新帧滚动，回到实时后跳到最新窗口
+let frozenEnd = null;
 let selected = null, ready = false, busy = false, defaults, environmentDefaults, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 let consoleExpanded = false;
 const SCATTER_FADE_S = 6;
@@ -50,7 +52,7 @@ for (const button of document.querySelectorAll('[data-source]')) {
     sourceChoice = button.dataset.source;
     for (const other of document.querySelectorAll('[data-source]'))
       other.setAttribute('aria-pressed', String(other === button));
-    selected = null; clearHover(); updatePanels(); display();
+    selected = null; frozenEnd = null; clearHover(); updatePanels(); display();
   };
 }
 const active = () => stores[source()];
@@ -110,7 +112,7 @@ function updatePanels() {
 const selectTab = tabs(get('workspace-tabs'), id => {
   get('page-title').textContent = get(id)?.textContent ?? id;
   try { history.replaceState(null, '', `#${get(id)?.id ?? id}`); } catch {}
-  clearControls(); clearHover(); updatePanels(); layoutConsole(); display();
+  selected = null; frozenEnd = null; clearControls(); clearHover(); updatePanels(); layoutConsole(); display();
 });
 function clearControls() { drive.clear(); cameraStick.clear(); }
 
@@ -126,9 +128,12 @@ try {
 const currentWindow = () => viewPreferences[windowKeys[source()]] ?? '30';
 function visibleFrames() {
   const frames = active().frames;
-  const start = (frames.at(-1)?.time ?? 0) - Number(currentWindow());
-  const index = frames.findIndex(frame => frame.time >= start - 1e-8);
-  return index > 0 ? frames.slice(index) : frames;
+  if (!frames.length) return frames;
+  const end = frozenEnd ?? frames.at(-1).time;
+  const start = end - Number(currentWindow());
+  const from = frames.findIndex(frame => frame.time >= start - 1e-8);
+  const to = frozenEnd === null ? frames.length : frames.findIndex(frame => frame.time > frozenEnd + 1e-8);
+  return frames.slice(Math.max(from, 0), to < 0 ? frames.length : to);
 }
 get('view-window').onchange = () => {
   viewPreferences[windowKeys[source()]] = get('view-window').value;
@@ -139,15 +144,19 @@ get('view-window').onchange = () => {
 
 async function sync(store) {
   const prefix = store === sim ? 'sim/session' : 'live/telemetry';
-  const next = await request(`${prefix}?epoch=${store.epoch ?? -1}&since=${store.frames.at(-1)?.id ?? -1}`);
+  const span = Number(currentWindow());
+  const next = await request(`${prefix}?epoch=${store.epoch ?? -1}&since=${store.frames.at(-1)?.id ?? -1}&window=${span}`);
   const { frames: incoming, ...info } = next;
   if (store.epoch !== info.epoch) {
     store.frames = [];
-    if (active() === store) selected = null;
+    if (active() === store) { selected = null; frozenEnd = null; }
   }
   Object.assign(store, info);
   store.frames.push(...incoming);
-  const cutoff = (store.frames.at(-1)?.time ?? 0) - (info.history_s ?? 30);
+  // 只留当前窗口；回看时额外保留冻结窗口，避免拖动过程中历史帧被挤掉（上限两倍窗口）
+  const latest = store.frames.at(-1)?.time ?? 0;
+  const anchor = active() === store && frozenEnd !== null ? Math.min(frozenEnd, latest) : latest;
+  const cutoff = Math.max(anchor - span, latest - span * 2);
   const first = store.frames.findIndex((frame) => frame.time >= cutoff - 1e-8);
   if (first > 0) store.frames.splice(0, first);
   const capacity = info.history_samples ?? 4096;
@@ -246,7 +255,8 @@ function displayFire(frames, frame, reviewing) {
   shownEvents = key;
   get('fire-events').replaceChildren(...events.map(([item, text]) => {
     const button = document.createElement('button');
-    button.type = 'button'; button.textContent = `${item.time.toFixed(2)} s · ${text}`;
+    const base = frames[0]?.time ?? 0;
+    button.type = 'button'; button.textContent = `${(item.time - base).toFixed(2)} s · ${text}`;
     button.onclick = () => seek(item.id);
     return button;
   }));
@@ -377,8 +387,9 @@ function display() {
     get('heading').textContent = model ? model[3].toFixed(3) : '—';
     get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)}` : '—';
     get('timeline').min = frames[0]?.time ?? 0; get('timeline').max = frames.at(-1)?.time ?? 0; get('timeline').value = frame?.time ?? get('timeline').max;
-    get('timeline').setAttribute('aria-valuetext', `${Number(get('timeline').value).toFixed(3)} s`);
-    get('time').textContent = frame ? `${frame.time.toFixed(2)} / ${frames.at(-1).time.toFixed(2)} s` : '—';
+    const base = frames[0]?.time ?? 0;
+    get('timeline').setAttribute('aria-valuetext', `${(Number(get('timeline').value) - base).toFixed(3)} s`);
+    get('time').textContent = frame ? `${(frame.time - base).toFixed(2)} / ${(frames.at(-1).time - base).toFixed(2)} s` : '—';
     get('timeline').disabled = busy || frames.length < 2; get('return-live').disabled = busy || !reviewing;
   } else if (page === 'frontend') {
     displayLive();
@@ -535,7 +546,7 @@ get('rig-follow').onclick = async () => {
 get('start').onclick = () => change(sim.running ? 'pause' : 'start');
 get('reset').onclick = () => change('reset');
 get('clear-shots').onclick = () => change('clear-shots');
-get('return-live').onclick = () => { selected = null; clearHover(); display(); };
+get('return-live').onclick = () => { selected = null; frozenEnd = null; clearHover(); display(); };
 get('approve-fire').onclick = async () => {
   await change('approve-fire', {enabled: !sim.fire_approved});
   get('approve-fire').setAttribute('aria-pressed', String(Boolean(sim.fire_approved)));
@@ -589,7 +600,11 @@ async function stopGimbalTest() {
 if (gtStart) gtStart.onclick = startGimbalTest;
 if (gtStop) gtStop.onclick = stopGimbalTest;
 
-function seek(id) { if (!busy) { selected = id; clearHover(); display(); } }
+function seek(id) {
+  if (busy) return;
+  if (selected === null) frozenEnd = active().frames.at(-1)?.time ?? null;
+  selected = id; clearHover(); display();
+}
 get('timeline').oninput = (event) => {
   const frames = visibleFrames();
   if (frames.length) seek(nearestSample(frames, event.target.valueAsNumber).id);

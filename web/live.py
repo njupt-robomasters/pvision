@@ -13,8 +13,8 @@ from collections import deque
 from frames import backend_fields
 
 IDLE_S = 5.0
-HISTORY_SECONDS = 60
-HISTORY_SAMPLES = 16384
+WINDOW_SECONDS = 30.0
+HISTORY_SAMPLES = 8192
 STALE_S = 1.0
 
 
@@ -25,6 +25,7 @@ class LiveLink:
         self.socket = None
         self.wanted_until = 0.0
         self.history = deque(maxlen=HISTORY_SAMPLES)
+        self.window_s = WINDOW_SECONDS
         self.epoch = time.time_ns() // 1_000_000
         self.frame_id = 0
         self.received = None
@@ -74,13 +75,18 @@ class LiveLink:
                 return 'offline' if self.error else 'connecting'
             return 'waiting' if age is None else 'stale' if age > STALE_S else 'live'
 
-    def snapshot(self, epoch, since):
+    def snapshot(self, epoch, since, window=WINDOW_SECONDS):
+        window = max(5.0, min(120.0, float(window)))
         self.touch()
         self.sync_stream()
         with self.lock:
+            if abs(window - self.window_s) > 1e-9:
+                self.window_s = window
+                while len(self.history) > 1 and self.history[-1]['time'] - self.history[0]['time'] > self.window_s:
+                    self.history.popleft()
             frames = [frame for frame in self.history if epoch != self.epoch or frame['id'] > since]
             return {'epoch': self.epoch, 'status': self.status(), 'error': self.error, 'frames': frames,
-                    'latest': self.latest, 'history_s': HISTORY_SECONDS, 'history_samples': HISTORY_SAMPLES,
+                    'latest': self.latest, 'history_s': self.window_s, 'history_samples': HISTORY_SAMPLES,
                     'enemy_override': self.session['enemy_color']}
 
     def latest_image(self):
@@ -245,7 +251,7 @@ class LiveLink:
             self.latest = {key: frame[key] for key in ('fps', 'infer_ms', 'loop_ms', 'device', 'config_path',
                                                        'protocol_connected', 'is_red', 'team_color', 'color_source',
                                                        'bullet_speed_reported', 'image_size')}
-            while frame['time'] - self.history[0]['time'] > HISTORY_SECONDS:
+            while len(self.history) > 1 and frame['time'] - self.history[0]['time'] > self.window_s:
                 self.history.popleft()
 
 

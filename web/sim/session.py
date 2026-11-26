@@ -10,8 +10,8 @@ from sim.rig import VirtualRig
 from sim.settings import CAMERA_FIELDS, validate
 from sim.world import CAMERA_HEIGHT, PLATE_HALF_HEIGHT, camera_model, plate_frames
 
-HISTORY_SECONDS = 60
-HISTORY_SAMPLES = 16384
+WINDOW_SECONDS = 30.0
+HISTORY_SAMPLES = 8192
 LEASE = 0.35
 
 
@@ -27,6 +27,7 @@ class Simulation:
         self.rig = VirtualRig()
         self.shots = Shots()
         self.history = deque(maxlen=HISTORY_SAMPLES)
+        self.window_s = WINDOW_SECONDS
         self.condition = threading.Condition()
         self.running = False
         self.closed = False
@@ -112,7 +113,11 @@ class Simulation:
             'detections': detections, 'armor_num': len(detections), 'prediction': fields['prediction'],
             'metrics': {'speed_m_s': speed, 'spin_rad_s': turn, 'detections': len(detections)},
         })
-        while self.history[-1]['time'] - self.history[0]['time'] > HISTORY_SECONDS + 1e-8:
+        self.trim()
+
+    def trim(self):
+        """只保留最近一个回放窗口，避免历史帧长期占用内存。"""
+        while len(self.history) > 1 and self.history[-1]['time'] - self.history[0]['time'] > self.window_s + 1e-8:
             self.history.popleft()
 
     @property
@@ -232,8 +237,12 @@ class Simulation:
             self.condition.notify()
             return self.epoch
 
-    def snapshot(self, epoch, since):
+    def snapshot(self, epoch, since, window=WINDOW_SECONDS):
+        window = max(5.0, min(120.0, float(window)))
         with self.condition:
+            if abs(window - self.window_s) > 1e-9:
+                self.window_s = window
+                self.trim()
             frames = [frame for frame in self.history if epoch != self.epoch or frame['id'] > since]
             return {'epoch': self.epoch, 'running': self.running, 'mode': self.mode,
                     'translate': self.translate, 'rotate': self.rotate, 'frames': frames,
@@ -241,7 +250,7 @@ class Simulation:
                     'rig_follow': self.rig_follow, 'fire_approved': self.fire_approved,
                     'test': self.test and {key: self.test[key] for key in ('mode', 'axis')},
                     'shots': {'totals': dict(self.shots.totals), 'impacts': list(self.shots.impacts)},
-                    'history_s': HISTORY_SECONDS, 'history_samples': HISTORY_SAMPLES,
+                    'history_s': self.window_s, 'history_samples': HISTORY_SAMPLES,
                     'settings': self.settings, 'error': self.error}
 
     def close(self):

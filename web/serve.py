@@ -147,10 +147,11 @@ class Handler(SimpleHTTPRequestHandler):
         if self.simulation is None:
             return self.error(503, '仿真服务未启动')
         if endpoint == 'session':
-            query = parse_qs(url.query, max_num_fields=2)
+            query = parse_qs(url.query, max_num_fields=3)
             epoch = int(query.get('epoch', [-1])[0])
             since = int(query.get('since', [-1])[0])
-            return self.send_json(200, self.simulation.snapshot(epoch, since))
+            window = float(query.get('window', [30])[0])
+            return self.send_json(200, self.simulation.snapshot(epoch, since, window))
         if endpoint == 'settings':
             # fields: 名称 → [下限, 上限]，None 表示不限；前端据此设置 input 的 min/max
             bounds = {name: list(limit) for name, limit in FIELDS.items()}
@@ -173,10 +174,11 @@ class Handler(SimpleHTTPRequestHandler):
         if self.live is None:
             return self.error(503, '实车链路未启动')
         if endpoint == 'telemetry':
-            query = parse_qs(url.query, max_num_fields=2)
+            query = parse_qs(url.query, max_num_fields=3)
             epoch = int(query.get('epoch', [-1])[0])
             since = int(query.get('since', [-1])[0])
-            return self.send_json(200, self.live.snapshot(epoch, since))
+            window = float(query.get('window', [30])[0])
+            return self.send_json(200, self.live.snapshot(epoch, since, window))
         if endpoint == 'image':
             result = self.live.latest_image()
             if result is None:

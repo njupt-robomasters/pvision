@@ -50,9 +50,10 @@ export function drawSeries(canvas, frames, selected, series, scales = null) {
   const bottom = height - 25, right = width - (scales ? LEFT : RIGHT);
   const start = frames[0]?.time ?? 0, end = frames.at(-1)?.time ?? 0;
   const horizontal = (time) => LEFT + (right - LEFT) * (time - start) / (end - start || 1);
+  // 横轴按窗口内相对时间标注，窗口固定时时间轴不再滚动
   ctx.font = '11px Consolas, monospace'; ctx.fillStyle = '#537365';
-  ctx.fillText(`${start.toFixed(1)} s`, LEFT, height - 6);
-  ctx.textAlign = 'right'; ctx.fillText(`${end.toFixed(1)} s`, right, height - 6); ctx.textAlign = 'left';
+  ctx.fillText('0.0 s', LEFT, height - 6);
+  ctx.textAlign = 'right'; ctx.fillText(`${(end - start).toFixed(1)} s`, right, height - 6); ctx.textAlign = 'left';
   const units = [...new Set(series.map(line => line.unit ?? ''))];
   const separateSpeed = scales && units.includes('m/s') && units.length > 1;
   let hasData = false;
@@ -133,7 +134,8 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
     const frame = hoverX !== null && frames.length ? pickFrame(hoverX, frames) : selected;
     empty.hidden = drawSeries(canvas, frames, frame, active, scales);
     empty.textContent = active.length ? emptyText : '请选择通道';
-    clock.textContent = frame ? `${hoverX !== null ? '悬停' : reviewing ? '回看' : '实时'} · ${frame.time.toFixed(3)} s` : '暂无样本';
+    const base = frames[0]?.time ?? 0;
+    clock.textContent = frame ? `${hoverX !== null ? '悬停' : reviewing ? '回看' : '实时'} · ${(frame.time - base).toFixed(3)} s` : '暂无样本';
     for (const spec of active) {
       const value = spec.read(frame);
       values.get(spec.key).textContent = `${spec.label} ${Number.isFinite(value) ? value.toFixed(spec.digits ?? 3) + (spec.unit === '°' ? '' : ' ') + spec.unit : spec.missing ?? '—'}`;
