@@ -358,13 +358,13 @@ function displayFire(frames, frame, reviewing) {
 
 // ---- 实车画面：按时间戳与遥测对齐 ----
 // 预测的整车：四块装甲板投影框 + 外轮廓，虚线区别于实测框，标距离与转速
-function drawPredicted(ctx, quads, scale, frame) {
+// EKF 预测的整车：四块装甲板按投影位置薄描边，中间不连线，避免画面杂乱
+function drawPredicted(ctx, quads, scale) {
   const points = [];
   ctx.save();
-  ctx.strokeStyle = 'rgba(214,150,30,.95)';
-  ctx.fillStyle = 'rgba(214,150,30,.10)';
-  ctx.lineWidth = 1.6;
-  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = 'rgba(96,128,120,.9)';
+  ctx.fillStyle = 'rgba(96,128,120,.10)';
+  ctx.lineWidth = 1.4;
   for (const quad of quads) {
     if (!Array.isArray(quad) || quad.length < 3) continue;
     if (quad.some(([x, y]) => Math.abs(x) > 6000 || Math.abs(y) > 6000)) continue;
@@ -376,40 +376,29 @@ function drawPredicted(ctx, quads, scale, frame) {
     });
     ctx.closePath(); ctx.fill(); ctx.stroke();
   }
+  // 四板中心一个实心点，标出整车位置，不画连线
   if (points.length >= 4) {
-    const hull = convexHull(points);
-    ctx.setLineDash([]); ctx.lineWidth = 2;
-    ctx.beginPath();
-    hull.forEach(([x, y], index) => { if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-    ctx.closePath(); ctx.stroke();
-    const aim = frame?.aim;
-    const parts = ['预测'];
-    if (Number.isFinite(aim?.distance_m)) parts.push(`${aim.distance_m.toFixed(1)} m`);
-    if (Number.isFinite(aim?.omega_apparent_rad_s)) parts.push(`${aim.omega_apparent_rad_s.toFixed(1)} rad/s`);
-    const top = hull.reduce((best, point) => (point[1] < best[1] ? point : best), hull[0]);
-    ctx.fillStyle = '#a86a10'; ctx.font = '600 13px sans-serif';
-    ctx.fillText(parts.join(' · '), top[0], Math.max(14, top[1] - 8));
+    const cx = points.reduce((sum, point) => sum + point[0], 0) / points.length;
+    const cy = points.reduce((sum, point) => sum + point[1], 0) / points.length;
+    ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(96,128,120,.85)'; ctx.fill();
   }
   ctx.restore();
 }
 
-// Andrew 单调链：把预测四块装甲板的角点取成整车外轮廓
-function convexHull(points) {
-  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  if (sorted.length < 3) return sorted;
-  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const chain = list => {
-    const out = [];
-    for (const point of list) {
-      while (out.length >= 2 && cross(out.at(-2), out.at(-1), point) <= 0) out.pop();
-      out.push(point);
-    }
-    return out.slice(0, -1);
-  };
-  return [...chain(sorted), ...chain(sorted.slice().reverse())];
+// 前端页只标一块装甲板：取 PnP 距离最近的那块，距离没解出来时退回置信度最高
+function primaryArmor(frame) {
+  const list = frame?.armors ?? [];
+  if (!list.length) return null;
+  return list.reduce((best, armor) => {
+    const da = Number.isFinite(armor.distance) ? armor.distance : Infinity;
+    const db = Number.isFinite(best.distance) ? best.distance : Infinity;
+    if (da !== db) return da < db ? armor : best;
+    return (armor.confidence ?? 0) > (best.confidence ?? 0) ? armor : best;
+  });
 }
 
-function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true) {
+function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true, single = false) {
   const ctx = canvas.getContext('2d');
   const bitmap = liveImage?.bitmap;
   if (bitmap) {
@@ -424,7 +413,8 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true) {
   if (!withBoxes) return;
   const scale = liveImage.scale || 1;
   ctx.lineWidth = 2; ctx.font = '13px sans-serif';
-  for (const armor of frame?.armors ?? []) {
+  const armors = single ? [primaryArmor(frame)].filter(Boolean) : (frame?.armors ?? []);
+  for (const armor of armors) {
     const points = armor.points ?? [];
     if (points.length < 4) continue;
     // 传统方法纠正前的网络角点：灰虚线画在下面，对比矫正后角点偏了多少
@@ -448,17 +438,17 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true) {
     });
     ctx.closePath(); ctx.stroke();
     const [x, y] = points[0];
-    const distance = Number.isFinite(armor.distance) ? ` ${armor.distance.toFixed(1)}m` : '';
-    ctx.fillText(`${armor.name ?? ''} ${(armor.confidence ?? 0).toFixed(2)}${distance}`, x * scale, y * scale - 6);
+    // 后端画面只标名称与置信度，距离和曲线在页面其他卡片里看
+    ctx.fillText(`${armor.name ?? ''} ${(armor.confidence ?? 0).toFixed(2)}`, x * scale, y * scale - 6);
   }
-  if (frame?.predicted_armors?.length) drawPredicted(ctx, frame.predicted_armors, scale, frame);
+  if (!single && frame?.predicted_armors?.length) drawPredicted(ctx, frame.predicted_armors, scale, frame);
 }
 
 // 实车画面随遥测一起推送：二进制帧带图像帧时刻，用来和数据对齐
 let imageSequence = 0;
 
 // ROI：识别画面直接画裁剪结果，检测框同步平移到裁剪坐标系
-function drawRoiCanvas(canvas, frame) {
+function drawRoiCanvas(canvas, frame, single = false) {
   const roi = frontendProfile.roi?.();
   const bitmap = liveImage?.bitmap;
   if (!roi?.enabled || !bitmap) return;
@@ -472,9 +462,10 @@ function drawRoiCanvas(canvas, frame) {
   }
   const ctx = canvas.getContext('2d');
   ctx.drawImage(bitmap, x, y, width, height, 0, 0, canvas.width, canvas.height);
-  if (!frame?.armors?.length) return;
+  const armors = single ? [primaryArmor(frame)].filter(Boolean) : (frame?.armors ?? []);
+  if (!armors.length) return;
   ctx.lineWidth = 2; ctx.font = '13px sans-serif';
-  for (const armor of frame.armors) {
+  for (const armor of armors) {
     const points = armor.points ?? [];
     if (points.length < 4) continue;
     ctx.strokeStyle = armor.color === 'red' ? '#ff6b6b' : '#4fc3f7';
@@ -485,11 +476,13 @@ function drawRoiCanvas(canvas, frame) {
       if (index === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
     });
     ctx.closePath(); ctx.stroke();
-    // PnP 解算结果：至少把距离标出来，判断远近和误差一目了然
+    // 前端页标名称、置信度与 PnP 距离：这三个数看图看不出来
     const [fx, fy] = points[0];
-    const distance = Number.isFinite(armor.distance) ? `${armor.distance.toFixed(2)} m` : '';
+    const parts = [armor.name ?? ''];
+    if (Number.isFinite(armor.confidence)) parts.push(armor.confidence.toFixed(2));
+    if (Number.isFinite(armor.distance)) parts.push(`${armor.distance.toFixed(2)} m`);
     ctx.fillStyle = ctx.strokeStyle;
-    ctx.fillText(`${armor.name ?? ''} ${distance}`.trim(), fx * scale - x, fy * scale - y - 6);
+    ctx.fillText(parts.join(' ').trim(), fx * scale - x, fy * scale - y - 6);
   }
 }
 
@@ -542,25 +535,27 @@ function displayLive() {
   const hasImage = Boolean(liveImage?.bitmap);
   const roi = frontendProfile.roi?.();
   drawLiveCanvas(get('camera'), imageFrame ?? frame, true);
-  // 勾选 ROI 后，识别画面直接显示送进网络的那块区域
-  if (roi?.enabled && hasImage) drawRoiCanvas(get('front-camera'), imageFrame ?? frame);
-  else drawLiveCanvas(get('front-camera'), imageFrame ?? frame, true);
+  // 勾选 ROI 后，识别画面直接显示送进网络的那块区域；前端页只标一块，后端页看整车
+  if (roi?.enabled && hasImage) drawRoiCanvas(get('front-camera'), imageFrame ?? frame, true);
+  else drawLiveCanvas(get('front-camera'), imageFrame ?? frame, true, true, true);
   for (const id of ['camera-empty', 'front-camera-empty']) get(id).hidden = hasImage;
 
   const reviewing = selected !== null;
-  // 徽标只报链路状态；帧率 / 推理 / 分辨率在左侧 HUD，延迟在页头「画面」徽标
-  const linkText = {live: '实时', stale: '数据中断', waiting: '等待数据', connecting: '连接中', offline: '车端断开'}[live.status] ?? '连接中';
-  setCameraState(`${reviewing ? '回看 · ' : ''}${linkText}`,
-    live.status === 'live' ? 'active' : live.status === 'offline' ? 'off' : '');
+  // 数据正常时只显示数字，链路异常时才占用徽标
+  const showState = reviewing || live.status !== 'live';
+  const badge = get('camera-state');
+  if (badge) badge.hidden = !showState;
+  if (showState) {
+    const linkText = {stale: '数据中断', waiting: '等待数据', connecting: '连接中', offline: '车端断开'}[live.status] ?? '实时';
+    setCameraState(`${reviewing ? '回看 · ' : ''}${linkText}`, live.status === 'offline' ? 'off' : '');
+  }
   const hud = hudText(imageFrame ?? frame);
   paintHud('camera-hud', hud);
   paintHud('front-hud', hud);
-  // PnP 解算：前端页至少把最近一块的距离显示出来
+  // 前端页徽标只放 PnP 距离，块数画面里看得见，推理时间 HUD 里已经有了
   const nearest = (imageFrame?.armors ?? []).reduce(
     (min, armor) => (Number.isFinite(armor.distance) ? Math.min(min, armor.distance) : min), Infinity);
-  get('front-detections').textContent = imageFrame?.armor_num != null
-    ? `${imageFrame.armor_num} 块装甲板${Number.isFinite(nearest) ? ` · 最近 ${nearest.toFixed(2)} m` : ''}`
-    : '无观测';
+  get('front-detections').textContent = Number.isFinite(nearest) ? `最近 ${nearest.toFixed(2)} m` : '无观测';
   get('curve-source').textContent = '实车 · 有效指令 / IMU 反馈';
 }
 
@@ -616,8 +611,13 @@ function display() {
     const label = {lost: '丢失', detecting: '确认中', tracking: '跟踪中', temp_lost: '暂失', switching: '切换中'}[tracker]
       ?? (model ? '有目标' : '无目标');
     const level = !frame ? 'off' : tracker === 'tracking' ? 'active' : tracker === 'lost' ? 'off' : 'warn';
-    get('model-state').textContent = frame ? label : '无遥测';
-    get('model-state').dataset.state = level;
+    // 跟踪正常时不占徽标，只在确认中 / 丢失 / 无遥测时提示
+    const stateBadge = get('model-state');
+    if (stateBadge) {
+      stateBadge.hidden = level === 'active';
+      stateBadge.textContent = frame ? label : '无遥测';
+      stateBadge.dataset.state = level;
+    }
     get('center').textContent = model ? `${model.slice(0, 3).map((value) => value.toFixed(2)).join(' / ')} m` : '—';
     get('heading').textContent = model ? `${model[3].toFixed(3)} rad` : '—';
     get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)} m` : '—';

@@ -92,6 +92,7 @@ class LiveLink:
             return {'epoch': self.epoch, 'status': self.status(), 'error': self.error, 'frames': frames,
                     'latest': self.latest, 'latest_id': self.history[-1]['id'] if self.history else -1,
                     'history_s': self.window_s, 'history_samples': HISTORY_SAMPLES,
+                    'start': self.start,
                     'enemy_override': self.session['enemy_color']}
 
     # ---- 延迟标定：画面运动与 IMU ----

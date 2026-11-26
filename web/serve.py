@@ -53,6 +53,13 @@ class Handler(SimpleHTTPRequestHandler):
         self.calibration = calibration
         super().__init__(*args, directory=BUILD / 'web', **kwargs)
 
+    def end_headers(self):
+        # 静态资源也禁缓存：迭代快，浏览器拿着旧 JS 会让人对着旧页面调 bug
+        buffered = b''.join(getattr(self, '_headers_buffer', ()) or ())
+        if b'Cache-Control' not in buffered:
+            self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+
     def log_request(self, code='-', size='-'):
         path = urlsplit(self.path).path
         quiet = {'/api/sim/session', '/api/live/telemetry', '/api/live/image'}
