@@ -1,6 +1,6 @@
 # Web 调试 + 仿真平台
 
-2026-11-25 建立。正式规划在 `docs/roadmap.md`（人看）；本文件记录需求原话、调研结论和开工前要确认的事项。
+2026-11-25 建立。正式规划在 `agents/reference/roadmap.md`（人看）；本文件记录需求原话、调研结论和开工前要确认的事项。
 
 ## 用户需求（按原话整理）
 
@@ -24,8 +24,8 @@
 - MPC 已有：`tasks/auto_aim/planner/`（tinympc，100 步 × 0.01 s），`use_mpc: false`；实测高速不开火，怀疑 `fire_thresh: 0.003` 过严
 - 现有遥测：每帧 JSON 经 UDP 发出（`tools/plotter.cpp`），可以作为 Web 网关的第一个数据源
 - 参数只在构造时读，热更新需要把参数改成每帧读取的快照
-- 主循环单线程，没有分段计时；图像与 IMU 没有按时间戳对齐（见 `agents/docs/pipeline.md`）
-- 平台相关的移植点见 `agents/docs/platform.md`
+- 主循环单线程，没有分段计时；图像与 IMU 没有按时间戳对齐（见 `agents/02-full_pipeline/pipeline.md`）
+- 平台相关的移植点见 `agents/01-web_sim_platform/platform.md`
 
 ## 关键取舍（已写进 roadmap）
 

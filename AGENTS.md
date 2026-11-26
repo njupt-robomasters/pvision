@@ -31,13 +31,13 @@ sp_cdc 是哨兵自瞄视觉项目，基于同济 SuperPower 开源 sp_vision_25
 ## 工作与协作
 
 - 开始任务先检查 Git 状态和相关 diff，保留用户及其他工具的修改
-- 先读 `agents/README.md`、`agents/TODO.md`，再按任务读取其中索引的 `agents/docs/` 和任务记录
+- 先读 `agents/README.md`、`agents/TODO.md`，再按任务读取其中索引的任务目录和记录
 - AI 的调研、脚本、测试源码和记录放在 `agents/tasks/NN-名称/`；相似任务合并到已有目录
-- 临时输出放在 `agents/tmp/<任务名>/`，不入库，**随时可能被清空**；需要长期保留的结论写进任务 README 或 `agents/docs/`
+- 临时输出放在 `agents/tmp/<任务名>/`，不入库，**随时可能被清空**；需要长期保留的结论写进对应任务目录（`agents/01-*`、`agents/02-*`），外部原文放 `agents/reference/`
 - 帮用户编译或运行项目时，用项目约定的位置：构建目录 `build/`，运行日志 `logs/`，录像 `records/`
 - 修改后做格式检查、真实编译和必要测试，报告实际结果；测试失败贴出输出；本机缺依赖无法编译时直接说明，并给出在小电脑上验证的命令
 - 车上运行、改串口协议、改开火相关参数、删除文件、对外发布前，须说明并获用户同意
-- 人看的文档（`README.md`、`CHANGELOG.md`、`docs/`）随代码同一提交更新；仅 agents 记录的提交以 `agents:` 开头
+- 人看的文档只有 `README.md`、`CHANGELOG.md`，随代码同一提交更新；其余记录、规划与参考原文都在 `agents/` 下，仅这类记录的提交以 `agents:` 开头
 
 ## 代码约定
 
@@ -48,11 +48,11 @@ sp_cdc 是哨兵自瞄视觉项目，基于同济 SuperPower 开源 sp_vision_25
 - 类型用 `PascalCase`；函数、变量、文件用 `snake_case`；常量用 `UPPER_SNAKE_CASE`；私有成员加尾随下划线 `name_`
 - 参数在构造函数里从 yaml 读取（`tools::load`、`tools::read`），启动时校验范围，非法值直接抛异常；新参数写进对应的 `configs/*.yaml` 并加中文注释（含义、单位、方向）
 - 日志统一用 `tools::logger()`；实时环路里避免写盘、`imshow` 和阻塞调用
-- 角度在内部用 rad，日志和协议用 deg；pitch 符号以 `docs/protocol.md` 为准
+- 角度在内部用 rad，日志和协议用 deg；pitch 符号以 `agents/reference/protocol.md` 为准
 - 安全优先：开火、云台控制相关的输出必须经过 `io::sanitize()`（`io/command.hpp`）或等价检查
 - 删除重复实现和过时代码，不为假设需求加兜底和兼容包装
 
 ## 文档入口
 
-- 人看：`README.md`（上手）、`CHANGELOG.md`（改动记录）、`docs/protocol.md`（协议）、`docs/roadmap.md`（Web + 仿真规划）、`docs/deployment_notes.md`（上车检查）
-- AI：`agents/README.md`（需求理解、目录、任务索引）、`agents/TODO.md`（已确认决定与待办）、`agents/docs/`（长期知识）
+- 人看：`README.md`（上手）、`CHANGELOG.md`（改动记录）
+- AI：`agents/README.md`（需求理解、目录、任务索引）、`agents/TODO.md`（已确认决定与待办）、`agents/DONE.md`（已完成）、`agents/reference/`（协议原文、部署说明、路线图）

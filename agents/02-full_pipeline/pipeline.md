@@ -21,7 +21,7 @@
 | 模块 | 文件 | 关键参数（`configs/real.yaml`） |
 |---|---|---|
 | 相机 | `io/camera.cpp`、`io/hikrobot/` | `exposure_ms`、`gain`、`rotate_180`；白平衡固定 OFF |
-| 通信 | `io/minipc/`，协议 `docs/protocol.md` | `com_port`；超时 100 ms 判断 `conn` |
+| 通信 | `io/minipc/`，协议 `agents/reference/protocol.md` | `com_port`；超时 100 ms 判断 `conn` |
 | 识别 | `tasks/auto_aim/yolo.cpp`、`yolos/yolov5.cpp` | `yolo_name`、`yolov5_model_path`、`yolov5_color_order`、`device`、`min_confidence`、ROI |
 | 解算 | `tasks/auto_aim/solver.cpp` | 内参、`R/t_camera2gimbal`、`R_gimbal2imubody` |
 | 追踪 | `tasks/auto_aim/tracker.cpp`、`target.cpp` | `min_detect_count`、`max_temp_lost_count`、`outpost_max_temp_lost_count` |
@@ -35,4 +35,4 @@
 - 参数只在构造时读一次；改参数需要重启（热更新属于平台线 Phase 1）
 - 内部角度用 rad；协议和日志用 deg。A1 的 pitch 向下为正，与视觉内部一致，直接发送
 - 前哨站 leaving 角写死为 30°（`tasks/auto_aim/aimer.cpp:286`）；`OUTPOST_RADIUS = 0.2765`（`target.hpp:19`）
-- 外参：相机与炮口同高，单独补 `t_z` 会打高（`docs/ai_changes.md` 2026-11-23）
+- 外参：相机与炮口同高，单独补 `t_z` 会打高（`agents/reference/ai_changes.md` 2026-11-23）

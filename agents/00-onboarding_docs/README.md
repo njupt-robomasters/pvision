@@ -5,7 +5,7 @@
 ## 产出
 
 - `README.md` 重写：环境安装、构建、运行/停止、自启动、调参、分步调试、已知问题
-- `CHANGELOG.md`：补了“11/20 之前相对上游的移植改动”一节；标注 11/20 那节的“下行/上行”叫法与 `docs/protocol.md` 相反；标出内参重投影误差两处数值不一致
+- `CHANGELOG.md`：补了“11/20 之前相对上游的移植改动”一节；标注 11/20 那节的“下行/上行”叫法与 `agents/reference/protocol.md` 相反；标出内参重投影误差两处数值不一致
 - `autostart.sh`：路径从写死的 `~/Desktop/sp_vision_25/` 改为脚本所在目录
 - `src/sentry_minipc.cpp` 顶部的协议注释从旧 A5 改为 A1/A2
 
@@ -37,4 +37,4 @@ diff -rq --strip-trailing-cr --exclude=.git agents/tmp/upstream/sp_vision_25 .
 ## 遗留
 
 - 内参重投影误差 0.39 px 还是 0.1833 px，需要找原始标定输出确认
-- `docs/ai_changes.md` 里 `.154` 的提交号（`cc82e3b` 等）不在本仓库的历史里，无法在这里复核
+- `agents/reference/ai_changes.md` 里 `.154` 的提交号（`cc82e3b` 等）不在本仓库的历史里，无法在这里复核

@@ -6,7 +6,7 @@
 ## 已确认的决定（2026-11-26 用户答复）
 
 - 相机：保留海康 MVS + USB 免驱相机；删除迈德威视
-- 通信：只留 CDC（`io/minipc`，协议见 `users/minipc_protocol.md`）；两台车都走 CDC；删除 cboard/gimbal/mavlink/ros2/dm_imu/socketcan 及原作者全部其他主程序
+- 通信：只留 CDC（`io/minipc`，协议见 `agents/reference/minipc_protocol.md`）；两台车都走 CDC；删除 cboard/gimbal/mavlink/ros2/dm_imu/socketcan 及原作者全部其他主程序
 - 能量机关 `tasks/auto_buff`：保留代码和模型，不编进主程序（库与 auto_buff_test 仍编译）
 - 识别：只保留 yolov5 解析器 + 传统灯条修正；另新增深大 V8（21 通道）解析器（用户追加要求）
 - 推理设备：配置 `device` 默认 `AUTO`（OpenVINO 自动选 GPU，无则 CPU），设置页可手动 CPU/GPU

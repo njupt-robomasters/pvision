@@ -69,7 +69,7 @@ FRONTEND_GROUPS = [
 # 下位机通信：串口链路与下位机上报的弹速区间
 LINK_GROUPS = [
     ('serial', '下位机串口', 'minipc_io.cpp', [
-        ('com_port', '串口设备', '', 'text', None, None, '默认 /dev/c_board（udev 软链）；应用后立即重开串口'),
+        ('com_port', '串口设备', '', 'text', None, None, '默认 /dev/ttyACM0（下位机 CDC 串口）；候选为本机实测串口，可手输；应用后立即重开串口'),
     ]),
     ('bullet', '弹速', 'backend.cpp', [
         ('bullet_speed_min', '有效下限', 'm/s', 'float', 1, 40, '上报弹速低于此值时按下限计算'),

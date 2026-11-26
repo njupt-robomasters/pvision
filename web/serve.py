@@ -108,7 +108,9 @@ class Handler(SimpleHTTPRequestHandler):
             if path == '/api/link/ports':
                 return self.send_json(200, {'ports': serial_ports()})
             if path == '/api/calibration':
-                return self.send_json(200, self.calibration.describe())
+                state = self.calibration.describe()
+                state['current'] = calibration_current(self.car_profile)
+                return self.send_json(200, state)
             if path == '/api/system':
                 return self.send_json(200, sys_describe())
             return super().do_GET()
@@ -135,6 +137,9 @@ class Handler(SimpleHTTPRequestHandler):
                 payload = self.read_body()
                 self.calibration.remove(int(payload['index']))
                 return self.send_json(200, {})
+            if path == '/api/calibration/clear':
+                self.calibration.clear()
+                return self.send_json(200, {})
             if path == '/api/calibration/calibrate':
                 result = self.calibration.calibrate()
                 return self.send_json(200, result)
@@ -144,7 +149,7 @@ class Handler(SimpleHTTPRequestHandler):
                     payload['camera_matrix'], payload['distort_coeffs'], payload['R_gimbal2imubody']))
             if path == '/api/calibration/write':
                 payload = self.read_body()
-                profile = self._profile_for(payload.get('source', 'car'))
+                profile = self._profile_for(payload.get('source', 'real'))
                 profile.write_keys(payload['values'])
                 return self.send_json(200, {})
             if path == '/api/system/action':
@@ -327,7 +332,7 @@ class Handler(SimpleHTTPRequestHandler):
                         self.simulation.set_settings(read_settings(profile.path))
                     else:
                         self.simulation.reconfigure(True)
-                elif source == 'car':
+                elif source == 'real':
                     self.push_car_config(profile, True)
                 return self.send_json(200, profile.describe('backend'))
             return self.error(400, '未知操作')
@@ -338,7 +343,7 @@ class Handler(SimpleHTTPRequestHandler):
             if source == 'sim' and self.simulation:
                 rebuild = needs_tracker_rebuild(before, after)
                 self.simulation.reconfigure(rebuild)
-            elif source == 'car':
+            elif source == 'real':
                 self.push_car_config(profile, needs_tracker_rebuild(before, after))
             return self.send_json(200, profile.describe(section))
         if action == 'save':
@@ -383,6 +388,7 @@ class Stream:
     """
 
     PUSH_S = 0.04  # 25 Hz，与页面前台刷新同量级
+    MAX_FRAMES_PER_PUSH = 40  # 一次推送最多带的帧数，网页慢时丢弃积压而不是无限排队
 
     def __init__(self, handler):
         self.handler = handler
@@ -473,6 +479,12 @@ class Stream:
                 continue
             cursor['epoch'] = snapshot['epoch']
             cursor['since'] = snapshot['latest_id']
+            # 网页渲染慢时积压只会越滚越大：一次最多给 40 帧，超出就只发最近的，
+            # 曲线略有断点也比发送缓冲无限堆积、整页越来越卡强
+            frames = snapshot.get('frames') or []
+            if len(frames) > MAX_FRAMES_PER_PUSH:
+                snapshot['frames'] = frames[-MAX_FRAMES_PER_PUSH:]
+                snapshot['dropped'] = len(frames) - MAX_FRAMES_PER_PUSH
             self.send({'type': name, 'data': snapshot})
         if self.watches['image'] and self.handler.live is not None:
             self.push_image()
@@ -503,6 +515,19 @@ class Stream:
             self.connection.sendall(close())
         except OSError:
             pass
+
+
+def calibration_current(profile):
+    """当前配置里的内外参：标定页据此把新结果与旧值并排显示，写入前先看差多少。"""
+    if profile is None:
+        return {}
+    try:
+        values = load_map(profile.path)
+    except (ValueError, OSError):
+        return {}
+    keys = ('camera_matrix', 'distort_coeffs', 'image_width', 'image_height',
+            'R_camera2gimbal', 't_camera2gimbal')
+    return {key: values[key] for key in keys if key in values}
 
 
 def live_command(handler, path, payload):
@@ -564,8 +589,8 @@ def serial_ports(sysfs='/sys', devices='/dev'):
 def main():
     parser = argparse.ArgumentParser(description='sp_cdc 网页调试台')
     parser.add_argument('--port', type=int, default=8766)
-    parser.add_argument('--sim-config', default=None, help='仿真初始配置（默认取 configs/system.yaml 的 sim）')
-    parser.add_argument('--car-config', default=None, help='实车初始配置（默认取 configs/system.yaml 的 real）')
+    parser.add_argument('--sim-config', default=None, help='仿真初始配置（默认取 configs/defaults.yaml 的 sim）')
+    parser.add_argument('--car-config', default=None, help='实车初始配置（默认取 configs/defaults.yaml 的 real）')
     parser.add_argument('--car-socket', default='/tmp/pvision.sock', help='车端 DebugLink 的 Unix 域套接字路径')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--sim-only', action='store_true', help='只启仿真，不连车端')

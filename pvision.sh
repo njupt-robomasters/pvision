@@ -25,7 +25,7 @@ SUDOERS="/etc/sudoers.d/aim"
 UNIT="/etc/systemd/system/$SERVICE.service"
 
 get_default_config() {
-    local registry="$ROOT/configs/system.yaml"
+    local registry="$ROOT/configs/defaults.yaml"
     local value=""
     if [[ -f "$registry" ]]; then
         value=$(sed -n 's/^real:[[:space:]]*//p' "$registry" | head -1)

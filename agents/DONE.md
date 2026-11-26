@@ -124,4 +124,37 @@
 - 遥测改由网页同端口的 WebSocket（`/ws`）推送：服务端 25 Hz 推仿真帧与实车遥测，实车画面按二进制帧推，仿真与实车实时命令走同一连接；参数文件、标定、系统操作仍是 HTTP。
 - 网页不再轮询 `/api/sim/session`、`/api/live/telemetry`、`/api/live/image`；`web/pvision_stream.js` 负责连接、重连与订阅。
 - 删除已无入口的 `web/sim/camera_rig.cpp`、`web/response.html/js`、`web/rig.html/js/css`。
-- 去掉 `sentry` 旧命名：`configs/real.yaml`、`tasks/auto_aim/backend.hpp`、`docs/roadmap.md`、`docs/deployment_notes.md`、`agents/docs/pipeline.md`、`agents/docs/spin_tracking.md` 里的 `sentry_minipc` / `sentry.yaml` 改为现行文件名。
+- 去掉 `sentry` 旧命名：`configs/real.yaml`、`tasks/auto_aim/backend.hpp`、`agents/reference/roadmap.md`、`agents/reference/deployment_notes.md`、`agents/02-full_pipeline/pipeline.md`、`agents/02-full_pipeline/spin_tracking.md` 里的 `sentry_minipc` / `sentry.yaml` 改为现行文件名。
+
+## 配置、串口与仿真预览（2026-11-27）
+
+- 参数文件统一：`real.yaml` 与 `sim.yaml` 都是完整配置（识别、相机内外参、仿真环境参数俱全），参数下拉列出 `configs/` 下所有完整配置，选中即能用。
+- 删除 `configs/calibration.yaml`（无引用）与 `configs/camera.yaml`；`camera_test` 直接读 `configs/real.yaml`，海康相机参数只在这两份配置里。
+- 默认登记表改名 `configs/defaults.yaml`（原 `system.yaml`），网页、`pvision.sh`、README 同步。
+- 下位机串口默认值改为 `/dev/ttyACM0`（CDC 串口 0 号），参数提示同步。
+- 仿真设置页去掉「仿真参数文件：…」与「仅当前会话」两种说法，参数统一由页头管理。
+- 串口候选改为读 sysfs 实测：只列驱动属于 CDC / USB 转串口芯片、`/dev` 节点真实存在的 tty，不打开设备（避免 DTR 复位下位机）。
+- 仿真页未点开始也有画面：订阅首帧带当前一帧，网页换轮时保留它。
+
+## 云台页、延迟卡与标定页重做（2026-11-27）
+
+- 云台页整页满宽，参数左、曲线右，按钮单独一行靠左、状态在右；曲线常驻记录指令角与实际角（最近 60 s），不测的时候也在画。
+- IMU 与视觉延迟卡加实时画面：画面角速度方向与大小画成箭头，画面角速度与 IMU 偏航角速度画成双线曲线；画面复用已收到的同一帧，不额外订阅。
+- 相机标定页重排：抓拍在上（左参数与列表、右实时画面与上次抓拍角点图），内参外参并排；结果表按「项目 / 本次求解 / 当前配置」三列给出新旧对比，写在写入按钮之前。
+- 抓拍不再落盘：只留内存里的角点与四元数，刷新或重启即清空；「清空」同时清服务端。
+- 质量汇总加姿态覆盖：按每张抓拍的四元数算云台偏航、俯仰的标准差，与板心覆盖半径并列显示。
+- 相机画面空状态统一为「等待画面」，占位文字压在画面上，不再另起一块把卡片撑高。
+
+## 前端模块与接口改名（2026-11-27）
+
+- 网页模块去掉 `pvision_` 前缀：`app.js`、`app.css`、`stream.js`、`scene.js`、`chart.js`、`drive.js`、`rig_chart.js`、`settings.js`、`panel.js`、`aim_profile.js`、`fire_chart.js`、`calibration.js`、`system.js`、`config_bar.js`、`frontend_profile.js`、`gimbal_test.js`、`delay_test.js`、`link.js`；`build.py` 同步并在构建时清掉改名残留。
+- 接口数据源改名 `car` → `real`，与配置文件一致：`/api/params/real/...`、`calibration/write` 的 `source`。
+- 页头加实时链路徽标：显示网页与后端之间的实时带宽，断开时显示「链路 未连接」。
+
+## 界面与手机适配（2026-11-27）
+
+- 字号整体上调：正文 15 px、标签与说明 13 px、输入与按钮 14 px、参数栏下拉 14 px 加粗，长文件名省略不换行。
+- 自瞄前端：勾选项（启用 ROI 裁剪、传统灯条修正角点）统一排到分组最后一行并占满整行。
+- 启用 ROI 裁剪后在识别画面上画出裁剪框，并新增「ROI 裁剪预览」卡显示真正送进网络的裁剪结果与像素尺寸。
+- 手机适配：760 px 及以下全部单列、左对齐，参数栏纵向排列、按钮均分两行，页签横向可滚动；390×844 实测无横向溢出（`scrollWidth == innerWidth`）。
+- 固定 1280×900 与 390×844 截图核对云台页、标定页、前端页、仿真页，控制台无异常事件。

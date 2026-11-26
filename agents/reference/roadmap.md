@@ -140,7 +140,7 @@
 | 0.3 | 图像–IMU 对齐：`MinipcIO` 增加四元数队列和 `imu_at(t)`，参考 `io/cboard.hpp:38` | 云台快速摆动时，静止靶的 `armor_x/y` 抖动变小 |
 | 0.4 | 主循环分段计时，写进 `aim.csv` 和 1 Hz 日志 | 得到各阶段耗时分布 |
 | 0.5 | 静止靶 offset：近、中、远三个距离各打一组，填 `near/far` | 三个距离的落点都在装甲板内 |
-| 0.6 | 第二台车：独立的 yaml + 内参/手眼重新标定 + 协议确认 | 按 `docs/deployment_notes.md` §4 逐项通过 |
+| 0.6 | 第二台车：独立的 yaml + 内参/手眼重新标定 + 协议确认 | 按 `agents/reference/deployment_notes.md` §4 逐项通过 |
 | 0.7 | 赛前冻结：打 tag，记录参数快照和模型版本 | 能一条命令回到这个版本 |
 
 ### Phase 1 底座（约 2 周）

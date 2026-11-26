@@ -93,7 +93,7 @@ bash pvision.sh stop
 
 ### 参数管理
 
-车端参数按数据源分目录：实车在 `configs/real/`，仿真在 `configs/sim/`，默认项登记在 `configs/system.yaml`。
+实车与仿真共用一套配置格式：`real.yaml`、`sim.yaml` 都是完整配置，默认项登记在 `configs/defaults.yaml`。
 页面「应用到内存」把参数交给对应对象重新构造，「保存到文件」才写回 yaml 并保留注释。
 
 ---
@@ -102,13 +102,13 @@ bash pvision.sh stop
 
 | 文件 | 用途 |
 |---|---|
-| `configs/system.yaml` | 默认配置登记表：实车、仿真各指向一个配置文件 |
+| `configs/defaults.yaml` | 默认配置登记表：实车、仿真各指向一个配置文件 |
 | `configs/real.yaml` | 实车参数：识别、跟踪、瞄准、开火、相机标定、串口，外加仿真环境参数（实车不读） |
 | `configs/sim.yaml` | 仿真源默认参数：与 `real.yaml` 同构，可单独调仿真 |
-| `configs/camera.yaml` | 相机单独调试（`camera_test`）用的局部参数，不进网页参数下拉 |
+
 
 两份完整配置都带仿真环境参数（场景、相机安装、虚拟云台、弹丸物理），车端按名取键、不读这一段；
-网页参数下拉列出 `configs/` 下所有完整配置，默认项登记在 `configs/system.yaml`。
+网页参数下拉列出 `configs/` 下所有完整配置，默认项登记在 `configs/defaults.yaml`。相机单独调试（`camera_test`）直接读 `configs/real.yaml`，没有单独的相机配置。
 
 启动时校验参数范围，非法值直接抛异常退出，不会带着错参数跑。
 
@@ -126,7 +126,7 @@ bash pvision.sh stop
 | `configs/` | 运行配置 |
 | `tests/` | 离线测试（不需要相机与串口） |
 | `assets/` | OpenVINO 模型 |
-| `docs/` | 协议、部署说明、路线图 |
+| `agents/reference/` | 协议原文、部署说明、路线图、上游对照 |
 
 ---
 
@@ -142,9 +142,9 @@ ctest --test-dir build --output-on-failure
 
 ## 文档
 
-- [docs/protocol.md](docs/protocol.md)：与下位机的 CDC 协议
-- [docs/deployment_notes.md](docs/deployment_notes.md)：上车检查清单
-- [docs/roadmap.md](docs/roadmap.md)：Web 与仿真规划
+- [agents/reference/protocol.md](agents/reference/protocol.md)：与下位机的 CDC 协议
+- [agents/reference/deployment_notes.md](agents/reference/deployment_notes.md)：上车检查清单
+- [agents/reference/roadmap.md](agents/reference/roadmap.md)：Web 与仿真规划
 - [CHANGELOG.md](CHANGELOG.md)：改动记录
 
 ---

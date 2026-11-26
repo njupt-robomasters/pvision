@@ -48,7 +48,7 @@ max_side_ratio: 1.5
 max_rectangular_error: 25  # deg
 
 #####-----下位机 CDC-----#####
-com_port: "/dev/c_board"  # 串口设备；udev 规则见 README
+com_port: "/dev/ttyACM0"  # 下位机 CDC 串口；有 udev 软链时也可写 /dev/c_board
 
 #####-----网页调试台-----#####
 debug_socket: "/tmp/pvision.sock"  # 本机 Unix 域套接字，不开网络端口；web/serve.py 连接它读取遥测和下发调参

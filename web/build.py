@@ -12,15 +12,16 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     # C++ 目标（pvision、pvision_sim、libcamera_rig.so）统一由 CMake 构建，这里只搬前端资源
 
-    for name in ('index.html', 'workbench.js', 'pvision.css', 'pvision.js', 'pvision_stream.js',
-                 'pvision_scene.js', 'pvision_chart.js', 'pvision_drive.js',
-                 'pvision_rig_chart.js', 'pvision_settings.js', 'pvision_panel.js',
-                 'pvision_aim_profile.js', 'pvision_fire_chart.js',
-                 'pvision_calibration.js', 'pvision_system.js', 'pvision_config_bar.js',
-                 'pvision_frontend_profile.js', 'pvision_gimbal_test.js', 'pvision_delay_test.js', 'pvision_link.js'):
+    names = ('index.html', 'workbench.js', 'app.css', 'app.js', 'stream.js',
+             'scene.js', 'chart.js', 'drive.js', 'rig_chart.js', 'settings.js', 'panel.js',
+             'aim_profile.js', 'fire_chart.js', 'calibration.js', 'system.js', 'config_bar.js',
+             'frontend_profile.js', 'gimbal_test.js', 'delay_test.js', 'link.js')
+    for name in names:
         copyfile(SOURCE / name, OUTPUT / name)
-    for name in ('scene.json', 'viewer.js', 'pvision_rig_profile.js'):
-        (OUTPUT / name).unlink(missing_ok=True)
+    # 删掉改名前的残留：旧文件留在构建目录会让页面加载到两份同名模块
+    for path in OUTPUT.iterdir():
+        if path.is_file() and path.name not in names:
+            path.unlink()
     print(f'Web 仿真已构建 · {OUTPUT}')
 
 

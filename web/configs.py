@@ -1,7 +1,7 @@
 """车端配置文件的选择、默认指针、已应用改动和带注释写回。
 
 每个数据源（实车、仿真）各有一个 Profile：选用的 configs/*.yaml 和网页已应用但未保存的改动。
-可选的配置文件是 configs/ 下带全部三组参数的完整配置，默认项登记在 configs/system.yaml。
+可选的配置文件是 configs/ 下带全部三组参数的完整配置，默认项登记在 configs/defaults.yaml。
 状态保存在服务进程内存，所有浏览器看到同一份；服务重启后回到文件内容。
 """
 import json
@@ -18,7 +18,7 @@ from sim.settings import SIM_KEYS, read_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIGS = ROOT / 'configs'
-SYSTEM = CONFIGS / 'system.yaml'  # 默认配置登记表：real / sim 各指向一个配置文件
+DEFAULTS = CONFIGS / 'defaults.yaml'  # 默认配置登记表：real / sim 各指向一个配置文件
 SOURCES = ('real', 'sim')
 ASSETS = ROOT / 'assets'
 TOP_KEY = re.compile(r'^(?P<key>[A-Za-z_][A-Za-z0-9_]*):(?:[^#]*?)(?P<comment>\s+#.*)?$')
@@ -104,7 +104,7 @@ def model_choices():
 
 def read_registry():
     try:
-        values = load_map(SYSTEM)
+        values = load_map(DEFAULTS)
     except (FileNotFoundError, ValueError):
         values = {}
     return {source: str(values.get(source) or f'configs/{source}.yaml') for source in SOURCES}
@@ -121,7 +121,7 @@ def write_default(source, path):
     lines = ['# 默认配置登记表：`pvision.sh run`、网页「设为默认」读写本文件',
              '# 实车默认取 real，仿真默认取 sim；两行都相对仓库根目录']
     lines += [f'{key}: {values[key]}' for key in order]
-    write_text(SYSTEM, '\n'.join(lines) + '\n')
+    write_text(DEFAULTS, '\n'.join(lines) + '\n')
 
 
 def resolve(name):
