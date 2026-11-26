@@ -438,11 +438,28 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
   background: radial-gradient(circle, #2f5a4f 0 30%, transparent 31%), radial-gradient(circle, #1e3a33 0 62%, transparent 63%); }
 .empty-state b { color: #e9f3ee; font-size: 16px; font-weight: 600; letter-spacing: .06em; }
 .empty-state p { margin: 0; font-size: 12.5px; line-height: 1.6; color: #8fa79e; }
+/* 三档语义：绿=正常等待、黄=缺数据或要操作、红=链路断开或出错；未标注按黄处理 */
+.empty-state[data-state=ok]::before { border-color: #4c9a7c;
+  background: radial-gradient(circle, #3f8a6c 0 30%, transparent 31%), radial-gradient(circle, #24503f 0 62%, transparent 63%); }
+.empty-state[data-state=ok] b { color: #d8ecdf; }
+.empty-state[data-state=warn]::before { border-color: #a8873a;
+  background: radial-gradient(circle, #9a7a2c 0 30%, transparent 31%), radial-gradient(circle, #463a17 0 62%, transparent 63%); }
+.empty-state[data-state=warn] b { color: #f6e7bd; }
+.empty-state[data-state=error]::before { border-color: #a94b41;
+  background: radial-gradient(circle, #9c443a 0 30%, transparent 31%), radial-gradient(circle, #4b221e 0 62%, transparent 63%); }
+.empty-state[data-state=error] b { color: #f9d9d3; }
+.empty-state[data-state=error] p { color: #c99a92; }
 /* 曲线卡片底部是白底，空状态用浅色 */
 .plot > .empty-state { position: absolute; inset: 0; justify-content: center; text-align: center;
   background: linear-gradient(180deg, #fbfcfb 0%, #f4f8f5 100%); color: var(--muted); }
 .plot > .empty-state::before { border-color: #c9d8d0; background: radial-gradient(circle, #cfdcd5 0 30%, transparent 31%), radial-gradient(circle, #e6eee9 0 62%, transparent 63%); }
 .plot > .empty-state b { color: var(--pine); font-size: 15px; }
+.plot > .empty-state[data-state=ok]::before { border-color: #7fbfa2; background: radial-gradient(circle, #9fd3b8 0 30%, transparent 31%), radial-gradient(circle, #e3f2e9 0 62%, transparent 63%); }
+.plot > .empty-state[data-state=ok] b { color: #147a53; }
+.plot > .empty-state[data-state=warn]::before { border-color: #d6bc7e; background: radial-gradient(circle, #e5cf9a 0 30%, transparent 31%), radial-gradient(circle, #faf2dd 0 62%, transparent 63%); }
+.plot > .empty-state[data-state=warn] b { color: #7a5a06; }
+.plot > .empty-state[data-state=error]::before { border-color: #d9a49c; background: radial-gradient(circle, #e8b6ae 0 30%, transparent 31%), radial-gradient(circle, #fbeae7 0 62%, transparent 63%); }
+.plot > .empty-state[data-state=error] b { color: #a3392d; }
 
 /* ---- 云台测试与延迟标定：左边参数与按钮、右边曲线，分析在下方 ---- */
 .rig-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-bottom: 16px; }

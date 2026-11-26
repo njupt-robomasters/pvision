@@ -58,25 +58,39 @@ min_detect_count: 5  # 连续识别多少帧后进入 tracking，帧
 max_temp_lost_count: 25  # tracking 中丢失后继续预测的帧数，帧
 outpost_max_temp_lost_count: 75  # 前哨站的暂失保留帧数，帧
 
-#####-----aimer参数-----#####
-min_spin_speed: 2  # rad/s，|ω| 不超过此值按平动选板
+#####-----瞄准补偿（两点标定）-----#####
 yaw_offset:  # 偏航补偿两点标定：近点、远点各一个补偿量，deg，左正；按目标水平距离线性插值
   near: {distance: 2.0, offset: 0.0}
   far: {distance: 5.0, offset: 0.0}
 pitch_offset:  # 俯仰补偿两点标定：deg，正值抬高枪口；按目标水平距离线性插值
   near: {distance: 2.0, offset: 0.0}
   far: {distance: 5.0, offset: 0.0}
+
+#####-----选板-----#####
+min_spin_speed: 2  # rad/s，|ω| 不超过此值按平动选板
 comming_angle: 60  # 小陀螺来板角，deg
 leaving_angle: 20  # 小陀螺离板角，deg
+
+#####-----延迟补偿-----#####
 decision_speed: 10  # rad/s，apparent_speed_threshold 缺省时的高速判定
 apparent_speed_threshold: 2.0  # 视在角速度超过此值用高速延迟，rad/s
 high_speed_delay_time: 0.026  # 高速延迟补偿，s
 low_speed_delay_time: 0.015  # 低速延迟补偿，s
 
-#####-----shooter参数-----#####
+#####-----开火判定-----#####
 first_tolerance: 5  # 近距离开火容差，deg
 second_tolerance: 2  # 远距离开火容差，deg
 judge_distance: 3  # 近远距离分界，m
+
+#####-----MPC 规划-----#####
+use_mpc: false  # true 时由 MPC 规划云台轨迹和开火，替代 Aimer + Shooter
+fire_thresh: 0.003  # MPC 开火阈值：预测跟踪误差，rad
+max_yaw_acc: 50  # rad/s²
+Q_yaw: [9e6, 0]
+R_yaw: [1]
+max_pitch_acc: 100  # rad/s²
+Q_pitch: [9e6, 0]
+R_pitch: [1]
 
 #####-----弹速-----#####
 bullet_speed_min: 20  # 上报弹速有效区间下限，m/s
@@ -95,16 +109,6 @@ distort_coeffs: [-0.09533323401817745, 0.20810137615013916, 0.000465645909776345
 # 标定板同竖直摆放时的偏角: yaw123.89 pitch14.05 roll-0.86 degree
 R_camera2gimbal: [0.0055913923812118682, 0.051434847985449894, 0.9986606995090741, -0.99997138335561453, -0.0048017002019935529, 0.0058460366941000541, 0.0050959592912341312, -0.99866480867600615, 0.051406527902769783]
 t_camera2gimbal: [0.19272353960482996, 0.060533270539357788, 0.0098124520663501105]
-
-#####-----planner(MPC)-----#####
-use_mpc: false  # true 时由 MPC 规划云台轨迹和开火，替代 Aimer + Shooter
-fire_thresh: 0.003  # MPC 开火阈值：预测跟踪误差，rad
-max_yaw_acc: 50  # rad/s²
-Q_yaw: [9e6, 0]
-R_yaw: [1]
-max_pitch_acc: 100  # rad/s²
-Q_pitch: [9e6, 0]
-R_pitch: [1]
 
 #####-----仿真环境参数（仿真源读取；实车按名取键，不读这一段）-----#####
 # 仿真源启动时读取；网页改的只在当前会话生效，页头「保存到文件」写回当前所选文件

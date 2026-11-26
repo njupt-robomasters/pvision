@@ -7,6 +7,7 @@ import { setupAimProfile } from './aim_profile.js';
 import { setupSystem } from './system.js';
 import { setupDiagnostics } from './diagnostics.js';
 import { setupConfigBar } from './config_bar.js';
+import { setEmpty } from './empty.js';
 import { setupFrontendProfile } from './frontend_profile.js';
 import { setupCalibration } from './calibration.js';
 import { setupLink, displayLink } from './link.js';
@@ -352,6 +353,7 @@ function drawDelayPreview() {
     ctx.fillStyle = '#101418';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
+  setEmpty(get('delay-camera-empty'), live.status === 'live' ? 'ok' : live.status === 'offline' ? 'error' : 'warn');
   get('delay-camera-empty').hidden = Boolean(bitmap);
   delayTest.overlay(live.newest ?? null);
 }
@@ -603,7 +605,13 @@ function displayLive() {
   // 勾选 ROI 后，识别画面直接显示送进网络的那块区域；前端页只标一块，后端页看整车
   if (roi?.enabled && hasImage) drawRoiCanvas(get('front-camera'), imageFrame ?? frame, true);
   else drawLiveCanvas(get('front-camera'), imageFrame ?? frame, true, true, true);
-  for (const id of ['camera-empty', 'front-camera-empty']) get(id).hidden = hasImage;
+  for (const id of ['camera-empty', 'front-camera-empty']) {
+    const empty = get(id);
+    setEmpty(empty, live.status === 'offline' ? 'error' : live.status === 'live' ? 'ok' : 'warn',
+      live.status === 'offline' ? '车端未连接' : '等待画面',
+      live.status === 'offline' ? '检查车端 pvision 是否在跑、网线是否插好' : '');
+    empty.hidden = hasImage;
+  }
 
   const reviewing = selected !== null;
   // 数据正常时只显示数字，链路异常时才占用徽标
@@ -656,6 +664,7 @@ function display() {
     if (frames.length) displayFire(frames, frame, reviewing);
     if (source() === 'sim') {
       if (frame) paintCamera('camera', frame);
+      setEmpty(get('camera-empty'), sim.running ? 'ok' : 'warn', '等待画面', sim.running ? '' : '仿真已暂停，点「开始」继续');
       get('camera-empty').hidden = Boolean(frame);
       const simStatus = sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停');
       setCameraState(simStatus, sim.running ? 'active' : 'off');
@@ -721,11 +730,14 @@ function display() {
     // 相机标定页：标定卡与实时画面都在这里绘制，方便对准棋盘格
     const hasImage = Boolean(liveImage?.bitmap);
     drawLiveCanvas(get('cal-live'), hasImage ? frameAtImageTime(visibleFrames()) : null, false, false);
+    setEmpty(get('cal-live-empty'), live.status === 'live' ? 'ok' : 'error',
+      live.status === 'live' ? '等待画面' : '车端未连接');
     get('cal-live-empty').hidden = hasImage;
   } else if (page === 'simulator') {
     const status = sim.error || (reviewing ? `回看中 · 仿真${sim.running ? '仍在运行' : '已暂停'}` : sim.running ? `实时仿真 · ${sim.fps} Hz` : '仿真已暂停');
     get('sim-unavailable').hidden = true;
     displayArena();
+    setEmpty(get('sim-camera-empty'), sim.running ? 'ok' : 'warn', '等待画面', sim.running ? '' : '仿真已暂停，点「开始」继续');
     get('sim-camera-empty').hidden = Boolean(frame);
     if (frame) {
       paintCamera('sim-camera', frame);

@@ -1,4 +1,5 @@
 import { post } from './workbench.js';
+import { setEmpty } from './empty.js';
 
 // IMU 与视觉延迟：车端逐帧算画面角增量，网页取一段时间内的画面角速度与 IMU 偏航角速度做互相关
 // 采集与拟合都在服务端（web/live.py 的 start_delay / delay_fit），这里管开始、停止、展示、写盘
@@ -154,6 +155,7 @@ export function setupDelayTest() {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const usable = series.filter(point => point.flow != null || point.imu != null);
+    if (empty) setEmpty(empty, online ? 'ok' : 'error', online ? '等待采样' : '车端未连接');
     if (usable.length < 2) { if (empty) empty.hidden = false; return; }
     if (empty) empty.hidden = true;
     const start = series[0].t, end = series.at(-1).t;

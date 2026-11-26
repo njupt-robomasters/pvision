@@ -1,4 +1,5 @@
 import { request, post } from './workbench.js';
+import { setEmpty } from './empty.js';
 
 // 下位机通信：参数面板（串口、弹速区间）+ IMU 三欧拉角可视化 + 上报数据
 
@@ -295,6 +296,8 @@ export function displayLink(frame, sourceName) {
   // 没姿态时用统一的空状态盖住画布，画布本身不再写提示文字
   const empty = document.getElementById('link-imu-empty');
   if (empty) {
+    setEmpty(empty, quaternion ? 'ok' : sourceName === null ? 'error' : 'warn',
+      sourceName === null ? '车端未连接' : '等待姿态');
     empty.hidden = Boolean(quaternion);
     for (const item of empty.querySelectorAll('[data-step]')) {
       const ok = item.dataset.step === 'link' ? sourceName !== null : Boolean(quaternion);

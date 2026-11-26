@@ -1,4 +1,5 @@
 import { post } from './workbench.js';
+import { setEmpty } from './empty.js';
 
 // 云台响应测试：叠加阶跃或正弦，记录指令角与实际角，测完自动给出指标
 // 数据来自遥测帧 rig.setpoint_rad（测试指令）与 rig.pose_rad（云台实际角）
@@ -302,6 +303,7 @@ export function setupGimbalTest({ready}) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
+    if (empty) setEmpty(empty, online ? 'ok' : 'error', online ? '等待采样' : '车端未连接');
     if (samples.length < 2) { if (empty) empty.hidden = false; return; }
     if (empty) empty.hidden = true;
 
