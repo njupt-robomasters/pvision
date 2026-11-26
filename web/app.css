@@ -570,3 +570,10 @@ h3 { font-size: 14.5px; }
 .feed > .placeholder { position: absolute; inset: 0; background: #101418; }
 /* 延迟预览按列宽收着放，不占满整个卡片高度 */
 .delay-preview { max-width: 460px; }
+
+/* 单张棋盘格抓拍预览 */
+.view-dialog { border: 0; border-radius: 10px; padding: 0; max-width: min(94vw, 1100px); width: max-content; background: #fff; box-shadow: 0 18px 60px #0004; }
+.view-dialog::backdrop { background: #101418aa; }
+.view-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 650; }
+.view-dialog-head button { min-height: 28px; padding: 3px 10px; }
+.view-dialog img { display: block; width: 100%; height: auto; }

@@ -485,6 +485,11 @@ function drawRoiCanvas(canvas, frame) {
       if (index === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
     });
     ctx.closePath(); ctx.stroke();
+    // PnP 解算结果：至少把距离标出来，判断远近和误差一目了然
+    const [fx, fy] = points[0];
+    const distance = Number.isFinite(armor.distance) ? `${armor.distance.toFixed(2)} m` : '';
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.fillText(`${armor.name ?? ''} ${distance}`.trim(), fx * scale - x, fy * scale - y - 6);
   }
 }
 
@@ -550,7 +555,12 @@ function displayLive() {
   const hud = hudText(imageFrame ?? frame);
   paintHud('camera-hud', hud);
   paintHud('front-hud', hud);
-  get('front-detections').textContent = imageFrame?.armor_num != null ? `${imageFrame.armor_num} 块装甲板` : '无观测';
+  // PnP 解算：前端页至少把最近一块的距离显示出来
+  const nearest = (imageFrame?.armors ?? []).reduce(
+    (min, armor) => (Number.isFinite(armor.distance) ? Math.min(min, armor.distance) : min), Infinity);
+  get('front-detections').textContent = imageFrame?.armor_num != null
+    ? `${imageFrame.armor_num} 块装甲板${Number.isFinite(nearest) ? ` · 最近 ${nearest.toFixed(2)} m` : ''}`
+    : '无观测';
   get('curve-source').textContent = '实车 · 有效指令 / IMU 反馈';
 }
 

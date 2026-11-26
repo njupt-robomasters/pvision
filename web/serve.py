@@ -113,6 +113,12 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.handle_params_get(path[12:])
             if path == '/api/link/ports':
                 return self.send_json(200, {'ports': serial_ports()})
+            if path.startswith('/api/calibration/view/'):
+                # 单张抓拍的预览 JPEG：画好角点，页面点开看角点提得准不准
+                data = self.calibration.preview(int(path.rsplit('/', 1)[1]))
+                if data is None:
+                    return self.error(404, '没有这张抓拍')
+                return self.send_binary('image/jpeg', data)
             if path == '/api/calibration':
                 state = self.calibration.describe()
                 state['current'] = calibration_current(self.car_profile)

@@ -157,7 +157,17 @@ class Calibration:
             preview = image.copy()
             cv2.drawChessboardCorners(preview, size, corners if ok else np.empty((0, 1, 2), np.float32), ok)
             preview = cv2.resize(preview, None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
-            return {'index': index, 'ok': bool(ok)}, cv2.imencode('.jpg', preview, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+            # 预览图留在内存里，页面可以随时打开某一查看角点提得准不准
+            view['preview'] = cv2.imencode('.jpg', preview, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
+            return {'index': index, 'ok': bool(ok)}, view['preview']
+
+    def preview(self, index):
+        """取某一涨抓拍的预览 JPEG（半分辨率、画好角点）；没有这张返回 None。"""
+        with self.lock:
+            for view in self.views:
+                if view['index'] == index:
+                    return view.get('preview')
+        return None
 
     def project_error(self, view, intrinsics):
         """用给定内参把棋盘格重投影回图上，返回均方根误差（px）；没有内参或 PnP 失败返回 None。"""

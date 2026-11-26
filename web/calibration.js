@@ -109,10 +109,13 @@ export function setupCalibration({ready}) {
         : '未检测到角点';
       const label = document.createElement('span');
       label.textContent = view.ok && view.error_px != null ? `#${view.index} ${view.error_px.toFixed(2)} px` : `#${view.index}`;
+      const preview = document.createElement('button');
+      preview.type = 'button'; preview.textContent = '预览'; preview.title = '查看这张棋盘格照片与检测到的角点';
+      preview.onclick = () => openView(view.index);
       const remove = document.createElement('button');
       remove.type = 'button'; remove.textContent = '×'; remove.title = '删除这一张';
       remove.onclick = () => removeView(view.index);
-      item.append(label, remove);
+      item.append(label, preview, remove);
       list.append(item);
     }
     refreshButtons();
@@ -332,6 +335,24 @@ export function setupCalibration({ready}) {
       setText('cal-status', `清空失败：${error.message}`);
     }
     busy = false; refreshButtons();
+  }
+
+  // ---- 单张抓拍预览：服务端保存了画好角点的半分辨率图 ----
+  function openView(index) {
+    const dialog = find('cal-view-dialog');
+    const image = find('cal-view-image');
+    if (!dialog || !image) return;
+    setText('cal-view-title', `#${index} 棋盘格角点`);
+    image.src = `api/calibration/view/${index}?t=${Date.now()}`;
+    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+  }
+
+  const viewDialog = find('cal-view-dialog');
+  if (viewDialog) {
+    const close = find('cal-view-close');
+    if (close) close.onclick = () => viewDialog.close();
+    // 点黑色遮罩关闭；点图片和标题栏不关
+    viewDialog.addEventListener('click', event => { if (event.target === viewDialog) viewDialog.close(); });
   }
 
   if (find('cal-capture')) find('cal-capture').onclick = capture;
