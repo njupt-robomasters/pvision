@@ -1,3 +1,5 @@
+import hashlib
+import re
 import subprocess
 from pathlib import Path
 from shutil import copyfile
@@ -23,7 +25,16 @@ def main():
     for path in OUTPUT.iterdir():
         if path.is_file() and path.name not in names:
             path.unlink()
-    print(f'Web 页面已构建 · {OUTPUT}')
+    # 版本号跟着 JS / CSS 内容走：代码一改 URL 就变，浏览器不会继续用旧缓存
+    digest = hashlib.sha1()
+    for name in sorted(names):
+        if name.endswith(('.js', '.css')):
+            digest.update((SOURCE / name).read_bytes())
+    version = digest.hexdigest()[:8]
+    index = OUTPUT / 'index.html'
+    index.write_text(re.sub(r'\?v=[\w]+', f'?v={version}', index.read_text(encoding='utf-8')),
+                     encoding='utf-8')
+    print(f'Web 页面已构建 · {OUTPUT} · v={version}')
 
 
 if __name__ == '__main__':

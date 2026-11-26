@@ -7,7 +7,7 @@ export function setupCalibration({ready}) {
   const find = id => document.getElementById(id);
 
   let views = [], quality = {}, intrinsics = null, handeye = null, current = {};
-  let busy = false;
+  let busy = false, selectedView = null, boardCorners = [], boardTimer = null, currentPath = '';
 
   const setText = (id, text) => { const el = find(id); if (el && el.textContent !== text) el.textContent = text; };
   const fmt = (value, digits) => Number.isFinite(value) ? value.toFixed(digits) : '—';
@@ -21,11 +21,12 @@ export function setupCalibration({ready}) {
       intrinsics = data.intrinsics ?? null;
       handeye = data.handeye ?? null;
       current = data.current ?? {};
+      currentPath = data.path ?? '';
       const ptn = data.pattern ?? {};
       if (find('cal-cols')) find('cal-cols').value = ptn.cols ?? 8;
       if (find('cal-rows')) find('cal-rows').value = ptn.rows ?? 11;
       if (find('cal-square')) find('cal-square').value = ptn.square_mm ?? 30;
-      fillManual();
+      fillMatrices();
       renderViews();
       renderIntrinsics();
       renderHandeye();
@@ -34,39 +35,63 @@ export function setupCalibration({ready}) {
     }
   }
 
-  // ---- 手动填写：粘贴一组现成值，不求解也能直接录入 ----
-  const numbers = text => (text.match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi) ?? []).map(Number);
+  // ---- 内参 / 外参矩阵：每个数一个格子，默认取当前配置文件，求解结果也填到这里 ----
+  const MATRIX_CELLS = {camera_matrix: 9, distort_coeffs: 5, R_camera2gimbal: 9, t_camera2gimbal: 3};
 
-  function fillManual() {
-    const put = (id, values) => { const el = find(id); if (el) el.value = Array.isArray(values) ? values.join(' ') : ''; };
-    put('cal-manual-matrix', current.camera_matrix);
-    put('cal-manual-dist', current.distort_coeffs);
-    put('cal-manual-rotation', current.R_camera2gimbal);
-    put('cal-manual-translation', current.t_camera2gimbal);
+  function gridHost(name) {
+    return document.querySelector(`[data-matrix="${name}"]`);
   }
 
-  async function applyManual(kind) {
-    const [count, label] = kind === 'intrinsics' ? [9, '内参矩阵'] : [9, '旋转矩阵'];
+  function buildMatrix(name) {
+    const host = gridHost(name);
+    if (!host) return;
+    host.replaceChildren(...Array.from({length: MATRIX_CELLS[name]}, (_, index) => {
+      const input = document.createElement('input');
+      input.type = 'number'; input.step = 'any'; input.name = `${name}_${index}`;
+      input.setAttribute('aria-label', `${name} 第 ${index + 1} 个数`);
+      return input;
+    }));
+  }
+
+  function fillMatrix(name, values) {
+    const host = gridHost(name);
+    if (!host) return;
+    const cells = [...host.querySelectorAll('input')];
+    const list = Array.isArray(values) ? values : [];
+    cells.forEach((input, index) => { input.value = Number.isFinite(list[index]) ? list[index] : ''; });
+  }
+
+  function readMatrix(name) {
+    const cells = [...(gridHost(name)?.querySelectorAll('input') ?? [])];
+    const values = cells.map(input => input.valueAsNumber);
+    return values.every(Number.isFinite) ? values : null;
+  }
+
+  function fillMatrices() {
+    for (const name of Object.keys(MATRIX_CELLS)) fillMatrix(name, current[name]);
+    setText('cal-intrinsics-source', current.camera_matrix ? `来自 ${currentPath}` : '配置文件里没有内参');
+    setText('cal-handeye-source', current.R_camera2gimbal ? `来自 ${currentPath}` : '配置文件里没有外参');
+  }
+
+  // 页头「应用到内存」调用：把四组数一起下发，格式与配置文件一致
+  async function applyMatrices() {
     const values = {};
-    if (kind === 'intrinsics') {
-      const matrix = numbers(find('cal-manual-matrix')?.value ?? '');
-      const dist = numbers(find('cal-manual-dist')?.value ?? '');
-      if (matrix.length !== count) { setText('cal-status', `内参矩阵要 9 个数，现在 ${matrix.length} 个`); return; }
-      if (dist.length !== 4 && dist.length !== 5) { setText('cal-status', '畸变系数要 4 个（k1 k2 p1 p2）或 5 个（再加 k3）'); return; }
-      values.camera_matrix = matrix;
-      values.distort_coeffs = dist;
-    } else {
-      const rotation = numbers(find('cal-manual-rotation')?.value ?? '');
-      const translation = numbers(find('cal-manual-translation')?.value ?? '');
-      if (rotation.length !== 9) { setText('cal-status', `旋转矩阵要 ${count} 个数，现在 ${rotation.length} 个`); return; }
-      if (translation.length !== 3) { setText('cal-status', `平移要 3 个数，现在 ${translation.length} 个`); return; }
-      values.R_camera2gimbal = rotation;
-      values.t_camera2gimbal = translation;
+    for (const name of Object.keys(MATRIX_CELLS)) {
+      const list = readMatrix(name);
+      if (list) values[name] = list;
     }
-    if (!Number.isFinite(values[Object.keys(values)[0]].reduce((a, b) => a + b, 0))) {
-      setText('cal-status', `${label}里有无法识别的数字`); return;
-    }
-    await writeValues(values, kind === 'intrinsics' ? '相机内参' : '手眼外参');
+    if (!Object.keys(values).length) throw new Error('没有可应用的矩阵');
+    await post('calibration/apply', {values});
+    await loadState();
+    setText('cal-status', '内参/外参已应用到内存，确认无误后在页头保存到文件');
+  }
+
+  function matricesDirty() {
+    return Object.keys(MATRIX_CELLS).some(name => {
+      const cells = [...(gridHost(name)?.querySelectorAll('input') ?? [])];
+      const list = Array.isArray(current[name]) ? current[name] : [];
+      return cells.some((input, index) => input.value !== '' && input.valueAsNumber !== list[index]);
+    });
   }
 
   // 当前配置里的内外参，作为「旧值」列
@@ -85,7 +110,11 @@ export function setupCalibration({ready}) {
     const list = find('cal-views');
     if (!list) return;
     const ok = views.filter(view => view.ok).length;
-    setText('cal-count-badge', views.length ? `${views.length} 张 · 有效 ${ok}` : '暂无抓拍');
+    const badge = find('cal-count-badge');
+    if (badge) {
+      badge.hidden = !views.length;
+      badge.textContent = `${views.length} 张 · 有效 ${ok}`;
+    }
     const parts = [];
     if (quality.mean_px != null) parts.push(`平均 ${quality.mean_px.toFixed(2)} px`);
     if (quality.worst_px != null) parts.push(`最差 ${quality.worst_px.toFixed(2)} px`);
@@ -97,28 +126,47 @@ export function setupCalibration({ready}) {
       hint.className = 'cal-empty';
       hint.textContent = '暂无抓拍：车端在线后点「从实车抓拍」';
       list.replaceChildren(hint);
+      const image = find('cal-review-image');
+      if (image) image.hidden = true;
+      const empty = find('cal-review-empty');
+      if (empty) empty.hidden = false;
       refreshButtons();
       return;
     }
     list.replaceChildren();
     for (const view of views) {
       const item = document.createElement('span');
-      item.className = `cal-view-item ${view.ok ? 'ok' : 'fail'}`;
+      item.dataset.index = String(view.index);
+      item.className = `cal-view-item ${view.ok ? 'ok' : 'fail'}${view.index === selectedView ? ' selected' : ''}`;
       item.title = view.ok
-        ? (view.error_px != null ? `重投影误差 ${view.error_px.toFixed(2)} px` : '已检测到角点，配置里没有内参，暂时算不出误差')
+        ? (view.error_px != null ? `重投影误差 ${view.error_px.toFixed(2)} px，点击回看` : '已检测到角点，点击回看')
         : '未检测到角点';
+      item.onclick = () => selectView(view.index);
       const label = document.createElement('span');
       label.textContent = view.ok && view.error_px != null ? `#${view.index} ${view.error_px.toFixed(2)} px` : `#${view.index}`;
-      const preview = document.createElement('button');
-      preview.type = 'button'; preview.textContent = '预览'; preview.title = '查看这张棋盘格照片与检测到的角点';
-      preview.onclick = () => openView(view.index);
       const remove = document.createElement('button');
       remove.type = 'button'; remove.textContent = '×'; remove.title = '删除这一张';
-      remove.onclick = () => removeView(view.index);
-      item.append(label, preview, remove);
+      remove.onclick = event => { event.stopPropagation(); removeView(view.index); };
+      item.append(label, remove);
       list.append(item);
     }
     refreshButtons();
+  }
+
+  // 回看：点列表某一项，在右栏看画好角点的照片
+  function selectView(index) {
+    selectedView = index;
+    const image = find('cal-review-image');
+    const empty = find('cal-review-empty');
+    if (image) {
+      image.hidden = false;
+      image.src = `api/calibration/view/${index}?t=${Date.now()}`;
+    }
+    if (empty) empty.hidden = true;
+    setText('cal-review-caption', `回看 #${index}：叉号是检测到的角点`);
+    for (const item of find('cal-views')?.children ?? []) {
+      item.classList?.toggle('selected', item.dataset.index === String(index));
+    }
   }
 
   // ---- 内参结果 ----
@@ -181,6 +229,11 @@ export function setupCalibration({ready}) {
     if (find('cal-reset-handeye')) find('cal-reset-handeye').disabled = busy || !handeye;
   }
 
+  async function errorMessage(response) {
+    const text = await response.text();
+    try { return JSON.parse(text).error ?? text; } catch { return text; }
+  }
+
   // ---- 抓拍 ----
   async function capture() {
     busy = true; refreshButtons();
@@ -196,7 +249,7 @@ export function setupCalibration({ready}) {
     } catch {}
     try {
       const response = await fetch('api/live/capture');
-      if (!response.ok) throw new Error(await response.text());
+      if (!response.ok) throw new Error(await errorMessage(response));
       const png = await response.arrayBuffer();
       const quaternion = response.headers.get('X-Quaternion') ?? '1,0,0,0';
       const addResponse = await fetch('api/calibration/add', {
@@ -204,20 +257,12 @@ export function setupCalibration({ready}) {
         headers: {'Content-Type': 'image/png', 'Content-Length': png.byteLength, 'X-Quaternion': quaternion},
         body: png,
       });
-      if (!addResponse.ok) throw new Error(await addResponse.text());
+      if (!addResponse.ok) throw new Error(await errorMessage(addResponse));
       const result = JSON.parse(addResponse.headers.get('X-Result') ?? '{}');
-      const previewBlob = await addResponse.blob();
-
-      const previewEl = find('cal-preview');
-      if (previewEl) {
-        const url = URL.createObjectURL(previewBlob);
-        previewEl.onload = () => URL.revokeObjectURL(url);
-        previewEl.src = url;
-        const figure = find('cal-preview-figure');
-        if (figure) figure.hidden = false;
-      }
+      await addResponse.blob();  // 预览图随响应返回，回看走列表接口
       await loadState();
-      if (statusEl) statusEl.textContent = result.ok ? `#${result.index} 检测到角点` : `#${result.index} 未检测到角点，建议正对棋盘格`;
+      selectView(result.index);
+      if (statusEl) statusEl.textContent = `#${result.index} 已抓拍`;
     } catch (error) {
       if (statusEl) statusEl.textContent = `抓拍失败：${error.message}`;
     }
@@ -279,45 +324,6 @@ export function setupCalibration({ready}) {
     busy = false; refreshButtons();
   }
 
-  // ---- 应用到内存：结果先进内存，页头「保存到文件」才落盘 ----
-  async function writeValues(values, label) {
-    busy = true; refreshButtons();
-    setText('cal-status', `正在应用${label}…`);
-    try {
-      await post('calibration/apply', {values});
-      setText('cal-status', `${label}已应用到内存，确认无误后在上方参数栏保存到文件`);
-      await loadState();
-    } catch (error) {
-      setText('cal-status', `应用失败：${error.message}`);
-    }
-    busy = false; refreshButtons();
-  }
-
-  // 恢复：丢掉这次求解的结果，页面回到当前配置值
-  function resetResult(kind) {
-    if (kind === 'intrinsics') intrinsics = null; else handeye = null;
-    renderIntrinsics(); renderHandeye();
-    setText('cal-status', '已放弃本次求解结果，仍使用当前配置');
-  }
-
-  async function writeIntrinsics() {
-    if (!intrinsics) return;
-    await writeValues({
-      camera_matrix: intrinsics.camera_matrix,
-      distort_coeffs: intrinsics.distort_coeffs,
-      image_width: intrinsics.image_size[0],
-      image_height: intrinsics.image_size[1],
-    }, '相机内参');
-  }
-
-  async function writeHandeye() {
-    if (!handeye) return;
-    await writeValues({
-      R_camera2gimbal: handeye.R_camera2gimbal,
-      t_camera2gimbal: handeye.t_camera2gimbal,
-    }, '手眼外参');
-  }
-
   // ---- 清空：服务端也一起清，否则刷新页面又回来 ----
   async function clearViews() {
     busy = true; refreshButtons();
@@ -337,39 +343,78 @@ export function setupCalibration({ready}) {
     busy = false; refreshButtons();
   }
 
-  // ---- 单张抓拍预览：服务端保存了画好角点的半分辨率图 ----
-  function openView(index) {
-    const dialog = find('cal-view-dialog');
-    const image = find('cal-view-image');
-    if (!dialog || !image) return;
-    setText('cal-view-title', `#${index} 棋盘格角点`);
-    image.src = `api/calibration/view/${index}?t=${Date.now()}`;
-    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute('open', '');
+  // ---- 棋盘格预览：开了才轮询检测，关掉立即停止计算 ----
+  function drawBoardCorners() {
+    const base = find('cal-live'), overlay = find('cal-live-overlay');
+    if (!base || !overlay) return;
+    const rect = base.getBoundingClientRect();
+    if (!rect.width) return;
+    const ratio = devicePixelRatio;
+    overlay.width = Math.round(rect.width * ratio);
+    overlay.height = Math.round(rect.height * ratio);
+    overlay.style.width = `${rect.width}px`;
+    overlay.style.height = `${rect.height}px`;
+    const ctx = overlay.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+    if (!boardCorners.length) return;
+    ctx.strokeStyle = '#14b06a'; ctx.fillStyle = '#14b06a'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    boardCorners.forEach(([x, y], index) => {
+      const px = x * rect.width, py = y * rect.height;
+      if (index) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    });
+    ctx.stroke();
+    for (const [x, y] of boardCorners) {
+      ctx.fillRect(x * rect.width - 1.5, y * rect.height - 1.5, 3, 3);
+    }
   }
 
-  const viewDialog = find('cal-view-dialog');
-  if (viewDialog) {
-    const close = find('cal-view-close');
-    if (close) close.onclick = () => viewDialog.close();
-    // 点黑色遮罩关闭；点图片和标题栏不关
-    viewDialog.addEventListener('click', event => { if (event.target === viewDialog) viewDialog.close(); });
+  async function pollBoard() {
+    try {
+      const data = await request('calibration/detect');
+      boardCorners = data.ok ? data.corners ?? [] : [];
+      drawBoardCorners();
+      setText('cal-status', data.ok ? `检测到棋盘格（${boardCorners.length} 个角点），可以抓拍` : '未检测到棋盘格');
+    } catch {
+      boardCorners = [];
+      drawBoardCorners();
+    }
+  }
+
+  function toggleBoardPreview(on) {
+    clearInterval(boardTimer); boardTimer = null;
+    const button = find('cal-board-preview');
+    if (button) {
+      button.setAttribute('aria-pressed', String(on));
+      button.textContent = on ? '停止预览' : '开始预览棋盘格';
+    }
+    if (on) { pollBoard(); boardTimer = setInterval(pollBoard, 400); }
+    else { boardCorners = []; drawBoardCorners(); setText('cal-status', ''); }
+  }
+
+  if (find('cal-board-preview')) {
+    find('cal-board-preview').onclick = () =>
+      toggleBoardPreview(find('cal-board-preview').getAttribute('aria-pressed') !== 'true');
   }
 
   if (find('cal-capture')) find('cal-capture').onclick = capture;
   if (find('cal-calibrate')) find('cal-calibrate').onclick = calibrate;
   if (find('cal-handeye')) find('cal-handeye').onclick = solveHandeye;
-  if (find('cal-apply-intrinsics')) find('cal-apply-intrinsics').onclick = writeIntrinsics;
-  if (find('cal-apply-handeye')) find('cal-apply-handeye').onclick = writeHandeye;
-  if (find('cal-reset-intrinsics')) find('cal-reset-intrinsics').onclick = () => resetResult('intrinsics');
-  if (find('cal-reset-handeye')) find('cal-reset-handeye').onclick = () => resetResult('handeye');
   if (find('cal-clear')) find('cal-clear').onclick = clearViews;
-  if (find('cal-manual-intrinsics')) find('cal-manual-intrinsics').onclick = () => applyManual('intrinsics');
-  if (find('cal-manual-handeye')) find('cal-manual-handeye').onclick = () => applyManual('handeye');
+
+  // 矩阵格子先建好，loadState 再往里填当前配置文件的值
+  for (const name of Object.keys(MATRIX_CELLS)) buildMatrix(name);
 
   let loaded = false;
-  return (source) => {
-    if (!source) return;
-    if (!loaded) { loaded = true; loadState(); }
-    if (find('cal-capture')) find('cal-capture').disabled = source !== 'live' || busy;
+  return {
+    // 页头参数栏的「应用到内存」调用这里
+    apply: applyMatrices,
+    dirty: matricesDirty,
+    show(source) {
+      if (!source) return;
+      if (!loaded) { loaded = true; loadState(); }
+      if (find('cal-capture')) find('cal-capture').disabled = source !== 'live' || busy;
+    },
   };
 }

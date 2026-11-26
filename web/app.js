@@ -83,7 +83,7 @@ for (const button of document.querySelectorAll('[data-source]')) {
     sourceChoice = button.dataset.source;
     for (const other of document.querySelectorAll('[data-source]'))
       other.setAttribute('aria-pressed', String(other === button));
-    selected = null; clearHover(); updatePanels(); display();
+    selected = null; clearHover(); resetPlots(); updatePanels(); display();
     // 换数据源才需要重读参数栏；切页签不重读，避免每次点页签都刷一次
     configBar.refresh();
   };
@@ -99,13 +99,13 @@ const canRig = () => consoleOpen() && !sim.rig_follow && !busy;
 const aimProfile = setupAimProfile(get('aim-profile'), 'real', 'aim');
 const systemPanel = setupSystem(get('system'));
 const frontendProfile = setupFrontendProfile(get('frontend-profile'));
-const showCalibration = setupCalibration({ready: liveReady});
+const calibrationPage = setupCalibration({ready: liveReady});
 const linkPanel = setupLink(get('link'));
 
 // 页头参数文件栏：实车与仿真各用自己目录下的文件，页面内按钮与页头按钮走同一套动作
 const configBar = setupConfigBar({
   source: () => source() === 'sim' ? 'sim' : 'real',
-  handlers: { aim: aimProfile, frontend: frontendProfile, link: linkPanel, simulator: simulatorPanel },
+  handlers: { aim: aimProfile, frontend: frontendProfile, link: linkPanel, simulator: simulatorPanel, 'camera-cal': calibrationPage },
   onChanged: async () => {
     updatePanels();
     const active = { aim: aimProfile, frontend: frontendProfile, link: linkPanel }[activePage()];
@@ -122,11 +122,15 @@ const turns = [...document.querySelectorAll('[data-turn]')];
 const drive = createDrive(get('pad'), vehicleKeys, canDrive, turns);
 const cameraStick = createDrive(get('rig-pad'), cameraKeys, canRig);
 const palette = ['#1766a1', '#13755b', '#985113', '#8240a0', '#ae4051', '#586099', '#53651b'];
-const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek, scaleControls: [...get('diagnostics').querySelectorAll('[data-scale]')],
+// 三张图共用一个时间窗：缩放、拖动与回放光标同步
+const plotView = {t0: null, t1: null};
+function syncPlots() { [prediction, rigPlot, firePlot].forEach(plot => plot.sync?.()); }
+const prediction = historyPlot({canvas: get('chart'), picker: get('metric'), readings: get('metric-value'), clock: get('metric-time'), empty: get('chart-empty'), visibleFrames, seek, view: plotView, sync: syncPlots, scaleControls: [...get('diagnostics').querySelectorAll('[data-scale]')],
   specs: Object.entries(channels).map(([key, spec], index) => ({...spec, key, color: palette[index], initial: key === 'spin_rad_s', read: frame => channelValue(frame, key)}))});
-const rigPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels, visibleFrames, seek});
-const firePlot = historyPlot({canvas: get('fire-chart'), picker: get('fire-traces'), readings: get('fire-readings'), clock: get('fire-time'), empty: get('fire-empty'), visibleFrames, seek, specs: fireChannels});
+const rigPlot = historyPlot({canvas: get('rig-chart'), picker: get('rig-traces'), readings: get('rig-readings'), clock: get('rig-time'), empty: get('rig-chart-empty'), specs: rigChannels, visibleFrames, seek, view: plotView, sync: syncPlots});
+const firePlot = historyPlot({canvas: get('fire-chart'), picker: get('fire-traces'), readings: get('fire-readings'), clock: get('fire-time'), empty: get('fire-empty'), visibleFrames, seek, specs: fireChannels, view: plotView, sync: syncPlots});
 const clearHover = () => [prediction, rigPlot, firePlot].forEach(plot => plot.clearHover());
+const resetPlots = () => [prediction, rigPlot, firePlot].forEach(plot => plot.reset?.());
 const panel = get('quick-console');
 const place = movablePanel(panel, get('move-sim'));
 
@@ -157,7 +161,7 @@ function updatePanels() {
   aimProfile.show(page === 'aim' && ready);
   frontendProfile.show(page === 'frontend' && ready ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
   linkPanel.show(page === 'link' && ready, sourceChoice === 'sim' ? 'sim' : 'real');
-  showCalibration(page === 'camera-cal' ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
+  calibrationPage.show(page === 'camera-cal' ? (sourceChoice === 'sim' ? 'sim' : 'live') : null);
   systemPanel.show(page === 'system');
   configBar.setPage(page);
   // 仿真只在自瞄后端与仿真设置两页有数据，其余页选仿真时给出说明并停用页面里的按钮
@@ -329,16 +333,25 @@ function paintWireRate() {  const badge = get('wire-rate');
   paintImageRate(connected);
 }
 
-// 画面帧率与往返延迟：判断卡顿来自推流还是网络，数字掉下去就是链路或编码跟不上
+// 往返与画面分开显示：往返是链路真实双向延迟，画面是浏览器实际收到的帧率
 function paintImageRate(connected) {
+  const {fps, rtt, recent} = stream.imageStats();
+  const rttBadge = get('rtt-rate');
+  if (rttBadge) {
+    const showRtt = connected && source() === 'live' && rtt != null;
+    rttBadge.hidden = !showRtt;
+    if (showRtt) {
+      const text = `往返 ${Math.round(rtt * 1000)} ms`;
+      if (rttBadge.textContent !== text) rttBadge.textContent = text;
+      rttBadge.dataset.state = 'active';
+    }
+  }
   const badge = get('image-rate');
   if (!badge) return;
-  const {fps, rtt, recent} = stream.imageStats();
   const show = connected && source() === 'live' && recent;
   badge.hidden = !show;
   if (!show) return;
-  const lag = rtt != null ? ` · 往返 ${Math.round(rtt * 1000)} ms` : '';
-  const text = `画面 ${fps.toFixed(0)} fps${lag}`;
+  const text = `画面 ${fps.toFixed(0)} fps`;
   if (badge.textContent !== text) badge.textContent = text;
   // 只分绿红：画面掉到 10 fps 以下才算异常，其他情况一律绿色
   const level = fps < 10 ? 'off' : 'active';
@@ -398,6 +411,11 @@ function primaryArmor(frame) {
   });
 }
 
+// 装甲板颜色：红 / 蓝按队色，未亮（extinguish）用灰色，紫色单独一色
+function armorColor(armor) {
+  return {red: '#ff6b6b', blue: '#4fc3f7', extinguish: '#9aa4a0', purple: '#b07be0'}[armor?.color] ?? '#4fc3f7';
+}
+
 function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true, single = false) {
   const ctx = canvas.getContext('2d');
   const bitmap = liveImage?.bitmap;
@@ -429,7 +447,7 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true, single
       });
       ctx.closePath(); ctx.stroke(); ctx.restore();
     }
-    ctx.strokeStyle = armor.color === 'red' ? '#ff6b6b' : '#4fc3f7';
+    ctx.strokeStyle = armorColor(armor);
     ctx.fillStyle = ctx.strokeStyle;
     ctx.beginPath();
     points.forEach(([x, y], index) => {
@@ -468,7 +486,7 @@ function drawRoiCanvas(canvas, frame, single = false) {
   for (const armor of armors) {
     const points = armor.points ?? [];
     if (points.length < 4) continue;
-    ctx.strokeStyle = armor.color === 'red' ? '#ff6b6b' : '#4fc3f7';
+    ctx.strokeStyle = armorColor(armor);
     ctx.fillStyle = ctx.strokeStyle;
     ctx.beginPath();
     points.forEach(([px, py], index) => {
@@ -491,6 +509,8 @@ async function applyImage(blob, header) {
   const bitmap = await createImageBitmap(blob).catch(() => null);
   if (!bitmap || sequence !== imageSequence) return;  // 后到的旧帧不覆盖新帧
   liveImage = { bitmap, time: Number.isFinite(header.time) ? header.time : null, scale: header.scale || 1 };
+  // 画面一到就重绘，不等 160 ms 的数据刷新，否则预览帧率被页面刷新周期卡住
+  if (activePage() === 'aim' && source() === 'live') displayLive();
 }
 
 // 取与画面最接近的遥测帧：图像有延迟时数据也跟着对齐到同一时刻
@@ -797,7 +817,7 @@ get('clear-shots').onclick = () => change('clear-shots');
 // 回到实时：清空网页缓冲、从这一刻重新记录，进度条重开
 get('return-live').onclick = () => {
   const store = active();
-  store.frames = []; stream.reset(source()); selected = null; clearHover(); display();
+  store.frames = []; stream.reset(source()); selected = null; clearHover(); resetPlots(); display();
 };
 get('approve-fire').onclick = async () => {
   await change('approve-fire', {enabled: !sim.fire_approved});

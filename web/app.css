@@ -391,7 +391,7 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .cal-page > .cal-result-card { align-self: stretch; }
 .cal-result-card .cal-actions { margin-top: auto; }
 .cal-page .field-note { padding: 0 16px; margin: 0 0 10px; }
-.cal-capture-body { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 20px; padding: 2px 16px 16px; align-items: start; }
+.cal-capture-body { display: grid; grid-template-columns: minmax(220px, 290px) minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; padding: 2px 16px 16px; align-items: start; }
 .cal-capture-controls { display: grid; gap: 10px; min-width: 0; align-content: start; }
 .cal-pattern { margin: 0; }
 .cal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 12px; }
@@ -577,3 +577,11 @@ h3 { font-size: 14.5px; }
 .view-dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 650; }
 .view-dialog-head button { min-height: 28px; padding: 3px 10px; }
 .view-dialog img { display: block; width: 100%; height: auto; }
+
+/* 棋盘格抓拍：实时预览角点覆盖层、回看栏 */
+.cal-overlay { position: absolute; left: 0; top: 0; width: 100%; max-width: 560px; aspect-ratio: 16 / 9; pointer-events: none; border-radius: 8px; }
+.cal-board-toggle { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.cal-review figure { position: relative; margin: 0; display: grid; gap: 6px; }
+.cal-review .empty-state { aspect-ratio: 16 / 9; max-width: 560px; align-items: center; text-align: center; border-radius: 8px; border: 1px dashed var(--line); }
+.cal-view-item { cursor: pointer; }
+.cal-view-item.selected { outline: 2px solid #1e9d80; outline-offset: 1px; }

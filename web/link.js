@@ -27,8 +27,9 @@ function matrix(q) {
   ];
 }
 
-// 视角：绕世界 +Z 的方位角、抬升角，默认从车右前方斜俯视（+X 向前、+Y 向左）
-const DEFAULT_VIEW = { azimuth: -1.31, elevation: .35 };
+// 视角：绕世界 +Z 的方位角、抬升角。默认从车后上方偏左看，
+// 屏幕上 +X 前朝左上、+Y 左朝左下、+Z 上朝上，车头始终在左上角
+const DEFAULT_VIEW = { azimuth: 2.79, elevation: .52 };
 const view = { ...DEFAULT_VIEW };
 
 function basis() {

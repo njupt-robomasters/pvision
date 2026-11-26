@@ -136,8 +136,8 @@ def validate_prefs(payload):
     keep_days = _number(log, 'keep_days', prefs['log']['keep_days'])
     max_mb = _number(log, 'max_mb', prefs['log']['max_mb'])
     level = log.get('level', prefs['log']['level'])
-    if not 1 <= fps <= 30:
-        raise ValueError('推流帧率须在 1~30 fps')
+    if not 1 <= fps <= 60:
+        raise ValueError('推流帧率须在 1~60 fps')
     if not 0.1 <= scale <= 1:
         raise ValueError('缩放比例须在 0.1~1')
     if not 20 <= quality <= 95:

@@ -131,6 +131,21 @@ class Calibration:
         grid[:, :2] = np.mgrid[0:cols, 0:rows].T.reshape(-1, 2) * square
         return grid
 
+    def detect(self, jpeg):
+        """在实时画面里找棋盘格，返回归一化角点；页面打开「预览棋盘格」时才轮询这个接口。"""
+        image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_GRAYSCALE)
+        if image is None:
+            return {'ok': False}
+        with self.lock:
+            size = (self.pattern['cols'], self.pattern['rows'])
+        ok, corners = cv2.findChessboardCorners(
+            image, size, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE | cv2.CALIB_CB_FAST_CHECK)
+        if not ok:
+            return {'ok': False}
+        return {'ok': True,
+                'corners': [[float(x) / image.shape[1], float(y) / image.shape[0]]
+                            for x, y in corners.reshape(-1, 2)]}
+
     def add(self, png, q_wxyz, intrinsics=None):
         """加入一张抓拍；intrinsics 为当前配置的 (camera_matrix, distort_coeffs)，
         有的话立刻用它在图上解 PnP，给出这张的重投影误差，不必等整组解完。"""
@@ -142,6 +157,9 @@ class Calibration:
             size = (self.pattern['cols'], self.pattern['rows'])
             ok, corners = cv2.findChessboardCorners(
                 gray, size, cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE | cv2.CALIB_CB_FAST_CHECK)
+            # 没有棋盘格就不入列表：无效样本只会把内参拉坏
+            if not ok:
+                raise ValueError('画面里没有检测到棋盘格，未抓拍')
             if ok:
                 corners = cv2.cornerSubPix(gray, corners, (5, 5), (-1, -1), CRITERIA)
             index = self.next_index

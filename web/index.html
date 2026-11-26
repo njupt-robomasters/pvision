@@ -11,7 +11,7 @@
     <nav id="workspace-tabs" aria-label="工作区" role="tablist"><button id="tab-front" role="tab" aria-selected="false" aria-controls="frontend" tabindex="-1">自瞄前端</button><button id="tab-link" role="tab" aria-selected="false" aria-controls="link" tabindex="-1">下位机通信</button><button id="tab-cam" role="tab" aria-selected="false" aria-controls="camera-cal" tabindex="-1">相机标定</button><button id="tab-aim" role="tab" aria-selected="true" aria-controls="aim">自瞄后端</button><button id="tab-sim" role="tab" aria-selected="false" aria-controls="simulator" tabindex="-1">仿真设置</button><button id="tab-cal" role="tab" aria-selected="false" aria-controls="calibration" tabindex="-1">云台响应测试</button><button id="tab-sys" role="tab" aria-selected="false" aria-controls="system" tabindex="-1">系统设置</button></nav></div></header>
   <main>
     <div class="page-head"><h1 id="page-title">自瞄后端</h1>
-      <div class="actions"><span id="wire-rate" class="badge wire" title="网页与后端之间的实时链路带宽">链路 —</span><span id="image-rate" class="badge wire" title="浏览器收到的画面帧率与端到端延迟（后端出图到网页收到）" hidden>画面 —</span><div class="source-switch" role="group" aria-label="数据源"><button type="button" data-source="live" aria-pressed="true">实车</button><button type="button" data-source="sim" aria-pressed="false">仿真</button></div><button id="open-console" aria-controls="quick-console" aria-expanded="false">仿真控制台</button></div>
+      <div class="actions"><span id="wire-rate" class="badge wire" title="网页与后端之间的实时链路带宽">链路 —</span><span id="rtt-rate" class="badge wire" title="浏览器与服务器的 ping 往返时间" hidden>往返 —</span><span id="image-rate" class="badge wire" title="浏览器实际收到的画面帧率" hidden>画面 —</span><div class="source-switch" role="group" aria-label="数据源"><button type="button" data-source="live" aria-pressed="true">实车</button><button type="button" data-source="sim" aria-pressed="false">仿真</button></div><button id="open-console" aria-controls="quick-console" aria-expanded="false">仿真控制台</button></div>
     </div>
     <div id="config-bar" class="config-bar" role="group" aria-label="参数文件">
       <label>参数文件 <select id="config-select" aria-label="当前参数文件" disabled></select></label>
@@ -116,7 +116,7 @@
       <div class="settings-page cal-page">
         <section class="card cal-capture">
           <div class="title"><h2>棋盘格抓拍</h2><span id="cal-count-badge" class="badge">暂无抓拍</span></div>
-          <p class="field-note">内参与外参共用这一批抓拍。抓拍只留在内存里，刷新页面或重启服务即清空；写入配置前会把新值与当前值并排列出。</p>
+          <p class="field-note">内参：棋盘格动、相机不动；外参：棋盘格不动、云台带着相机动。抓拍只留在内存里，刷新页面或重启服务即清空。</p>
           <div class="cal-capture-body">
             <div class="cal-capture-controls">
               <div class="cal-pattern fields">
@@ -128,6 +128,7 @@
                 <button id="cal-capture" class="primary" disabled>从实车抓拍</button>
                 <button id="cal-clear" disabled>清空</button>
               </div>
+              <label class="cal-board-toggle"><input id="cal-board-preview" type="checkbox"> 预览棋盘格（开启后才检测角点）</label>
               <output id="cal-status" role="status"></output>
               <div class="cal-view-head"><span>抓拍列表</span><output id="cal-view-count" class="cal-count"></output></div>
               <div id="cal-views" class="cal-view-list"><span class="cal-empty">暂无抓拍</span></div>
@@ -135,12 +136,16 @@
             <div class="cal-live">
               <figure>
                 <canvas id="cal-live" class="camera-output" width="640" height="360" aria-label="实车实时画面，用于对准棋盘格"></canvas>
+                <canvas id="cal-live-overlay" class="cal-overlay" aria-hidden="true"></canvas>
                 <div id="cal-live-empty" class="placeholder empty-state"><b>等待画面</b></div>
                 <figcaption>实时画面：把棋盘格摆满画面并倾斜</figcaption>
               </figure>
-              <figure id="cal-preview-figure" hidden>
-                <img id="cal-preview" class="cal-preview" alt="最新抓拍角点预览">
-                <figcaption>上一张抓拍：叉号是检测到的角点</figcaption>
+            </div>
+            <div class="cal-review">
+              <figure>
+                <img id="cal-review-image" class="cal-preview" alt="回看抓拍角点" hidden>
+                <div id="cal-review-empty" class="placeholder empty-state"><b>点左侧抓拍回看</b></div>
+                <figcaption id="cal-review-caption">回看：点左侧任意一张查看角点，可删除或清空</figcaption>
               </figure>
             </div>
           </div>
@@ -150,8 +155,6 @@
           <p class="field-note">焦距、光心与畸变系数。至少 6 张有效抓拍，建议 15 张以上，覆盖画面四角与不同倾角。</p>
           <div class="cal-actions">
             <button id="cal-calibrate" class="primary" disabled>求解内参</button>
-            <button id="cal-apply-intrinsics" disabled>应用到内存</button>
-            <button id="cal-reset-intrinsics" type="button" disabled>恢复</button>
           </div>
           <div id="cal-intrinsics-result" hidden>
             <dl class="cal-result">
@@ -162,27 +165,19 @@
               <div class="cal-full"><dt>畸变系数 k1 k2 p1 p2 k3</dt><dd id="cal-dist">—</dd><dd id="cal-dist-old">—</dd></div>
             </dl>
           </div>
-          <details class="cal-manual">
-            <summary>手动填写</summary>
-            <label>内参矩阵（按行，逗号或空格分隔）
-              <textarea id="cal-manual-matrix" rows="3" spellcheck="false"></textarea>
-            </label>
-            <label>畸变系数 k1 k2 p1 p2 k3
-              <input id="cal-manual-dist" type="text" spellcheck="false">
-            </label>
-            <div class="cal-actions">
-              <button id="cal-manual-intrinsics" class="primary">应用到内存</button>
-            </div>
-            <p class="field-note">从别的标定程序复制矩阵可直接粘贴；值先进内存，页头「保存到文件」才落盘。</p>
-          </details>
+          <div class="cal-matrix">
+            <div class="cal-matrix-head"><span>内参矩阵 K</span><span id="cal-intrinsics-source" class="cal-source">—</span></div>
+            <div class="cal-grid cal-grid-3" data-matrix="camera_matrix"></div>
+            <div class="cal-matrix-head"><span>畸变系数 k1 k2 p1 p2 k3</span></div>
+            <div class="cal-grid cal-grid-5" data-matrix="distort_coeffs"></div>
+            <p class="field-note">每个格子对应一个数，默认取当前配置文件；求解结果会填到这里，改完用页头「应用到内存」「保存到文件」。</p>
+          </div>
         </section>
         <section class="card cal-result-card">
           <div class="title"><h2>相机外参</h2><span id="cal-handeye-badge" class="badge">未求解</span></div>
           <p class="field-note">相机到云台的旋转与平移，用同一批抓拍求解：每张抓拍同时取当时的云台姿态（IMU 四元数），所以抓拍时云台要覆盖多个偏航和俯仰角。需先完成内参。</p>
           <div class="cal-actions">
             <button id="cal-handeye" class="primary" disabled>求解外参</button>
-            <button id="cal-apply-handeye" disabled>应用到内存</button>
-            <button id="cal-reset-handeye" type="button" disabled>恢复</button>
           </div>
           <div id="cal-handeye-result" hidden>
             <dl class="cal-result">
@@ -192,25 +187,14 @@
               <div class="cal-full"><dt>平移 t (m)</dt><dd id="cal-translation">—</dd><dd id="cal-translation-old">—</dd></div>
             </dl>
           </div>
-          <details class="cal-manual">
-            <summary>手动填写</summary>
-            <label>旋转矩阵 R_camera2gimbal（按行，共 9 个数）
-              <textarea id="cal-manual-rotation" rows="3" spellcheck="false"></textarea>
-            </label>
-            <label>平移 t_camera2gimbal (m)，光心在云台系的 x y z
-              <input id="cal-manual-translation" type="text" spellcheck="false">
-            </label>
-            <div class="cal-actions">
-              <button id="cal-manual-handeye" class="primary">应用到内存</button>
-            </div>
-          </details>
+          <div class="cal-matrix">
+            <div class="cal-matrix-head"><span>旋转 R_camera2gimbal</span><span id="cal-handeye-source" class="cal-source">—</span></div>
+            <div class="cal-grid cal-grid-3" data-matrix="R_camera2gimbal"></div>
+            <div class="cal-matrix-head"><span>平移 t_camera2gimbal (m)</span></div>
+            <div class="cal-grid cal-grid-3" data-matrix="t_camera2gimbal"></div>
+          </div>
         </section>
       </div>
-      <!-- 单张抓拍预览：叉号是检测到的角点，用来看角点提得准不准 -->
-      <dialog id="cal-view-dialog" class="view-dialog">
-        <div class="view-dialog-head"><span id="cal-view-title">棋盘格抓拍</span><button type="button" id="cal-view-close">关闭</button></div>
-        <img id="cal-view-image" alt="棋盘格抓拍角点预览">
-      </dialog>
     </section>
 
     <!-- ================= 测试：云台响应与延迟 ================= -->
@@ -356,7 +340,7 @@
         <section class="card sys-prefs-card">
           <div class="title"><h2>画面与日志</h2><span id="sys-logs" class="badge">—</span></div>
           <form id="sys-prefs" class="fields" novalidate>
-            <label>推流帧率<select id="pref-fps"><option value="10">10 fps</option><option value="15">15 fps</option><option value="20">20 fps</option><option value="25">25 fps</option><option value="30">30 fps（上限）</option></select></label>
+            <label>推流帧率<select id="pref-fps"><option value="10">10 fps</option><option value="15">15 fps</option><option value="20">20 fps</option><option value="25">25 fps</option><option value="30">30 fps</option><option value="40">40 fps</option><option value="50">50 fps</option><option value="60">60 fps（上限）</option></select></label>
             <label>缩放比例<select id="pref-scale"><option value="0.3">0.30（最省带宽）</option><option value="0.5">0.50</option><option value="0.75">0.75</option><option value="1">1.00（原尺寸）</option></select></label>
             <label>画面质量<select id="pref-quality"><option value="40">低 · 40</option><option value="55">中低 · 55</option><option value="70">中 · 70</option><option value="85">高 · 85</option><option value="95">最高 · 95</option></select></label>
             <label>日志级别<select id="pref-level"><option value="debug">调试 debug</option><option value="info">常规 info</option><option value="warn">警告 warn</option><option value="error">仅错误 error</option></select></label>

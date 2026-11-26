@@ -30,14 +30,16 @@ export function nearestSample(frames, time) {
   return time - before.time <= after.time - time ? before : after;
 }
 
-export function chartSample(canvas, clientX, frames, rightMargin = RIGHT) {
+export function chartSample(canvas, clientX, frames, rightMargin = RIGHT, view = null) {
   const rect = canvas.getBoundingClientRect();
   const fraction = Math.max(0, Math.min(1, (clientX - rect.left - LEFT) / (rect.width - LEFT - rightMargin)));
-  const time = frames[0].time + fraction * (frames.at(-1).time - frames[0].time);
+  const dataStart = frames[0].time, dataEnd = frames.at(-1).time;
+  const start = view?.t0 ?? dataStart, end = view?.t1 ?? dataEnd;
+  const time = start + fraction * (end - start);
   return nearestSample(frames, time);
 }
 
-export function drawSeries(canvas, frames, selected, series, scales = null) {
+export function drawSeries(canvas, frames, selected, series, scales = null, view = null, yZoom = 1) {
   const width = canvas.clientWidth, height = canvas.clientHeight;
   if (!width || !height) return false;
   const ratio = devicePixelRatio;
@@ -48,12 +50,16 @@ export function drawSeries(canvas, frames, selected, series, scales = null) {
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, width, height);
   const bottom = height - 25, right = width - (scales ? LEFT : RIGHT);
-  const start = frames[0]?.time ?? 0, end = frames.at(-1)?.time ?? 0;
+  const dataStart = frames[0]?.time ?? 0, dataEnd = frames.at(-1)?.time ?? 0;
+  // 缩放窗口优先；落在数据范围外时退回整段窗口
+  let start = Math.max(dataStart, view?.t0 ?? dataStart);
+  let end = Math.min(dataEnd, view?.t1 ?? dataEnd);
+  if (!(end - start > 0.02)) { start = dataStart; end = dataEnd; }
   const horizontal = (time) => LEFT + (right - LEFT) * (time - start) / (end - start || 1);
-  // 横轴按窗口内相对时间标注，窗口固定时时间轴不再滚动
+  // 横轴标注相对窗口起点的时间，缩放后也知道自己在哪一段
   ctx.font = '11px Consolas, monospace'; ctx.fillStyle = '#537365';
-  ctx.fillText('0.0 s', LEFT, height - 6);
-  ctx.textAlign = 'right'; ctx.fillText(`${(end - start).toFixed(1)} s`, right, height - 6); ctx.textAlign = 'left';
+  ctx.fillText(`${(start - dataStart).toFixed(2)} s`, LEFT, height - 6);
+  ctx.textAlign = 'right'; ctx.fillText(`${(end - dataStart).toFixed(2)} s`, right, height - 6); ctx.textAlign = 'left';
   const units = [...new Set(series.map(line => line.unit ?? ''))];
   const separateSpeed = scales && units.includes('m/s') && units.length > 1;
   let hasData = false;
@@ -75,7 +81,7 @@ export function drawSeries(canvas, frames, selected, series, scales = null) {
     if (!Number.isFinite(minimum)) continue;
     hasData = true;
     const margin = Math.max(.01, (maximum - minimum) * .12);
-    const center = (minimum + maximum) / 2, half = ((maximum - minimum) / 2 + margin) / (scales?.[unit] ?? 1);
+    const center = (minimum + maximum) / 2, half = ((maximum - minimum) / 2 + margin) / ((scales?.[unit] ?? 1) * yZoom);
     const low = center - half, high = center + half;
     const vertical = value => base - (base - top) * (value - low) / (high - low);
     for (const fraction of [.1, .5, .9]) {
@@ -111,11 +117,12 @@ export function drawSeries(canvas, frames, selected, series, scales = null) {
   return hasData;
 }
 
-export function historyPlot({canvas, picker, readings, clock, empty, specs, visibleFrames, seek, scaleControls = []}) {
-  let hoverX = null, state, active = [];
+export function historyPlot({canvas, picker, readings, clock, empty, specs, visibleFrames, seek,
+                             scaleControls = [], view = null, sync: notify = () => {}}) {
+  let hoverX = null, state, active = [], yZoom = 1, dragging = false;
   const buttons = [], values = new Map();
   const scales = scaleControls.length ? {} : null;
-  const pickFrame = (clientX, frames) => chartSample(canvas, clientX, frames, scales ? LEFT : RIGHT);
+  const pickFrame = (clientX, frames) => chartSample(canvas, clientX, frames, scales ? LEFT : RIGHT, view);
   for (const control of scaleControls) control.onchange = () => { scales[control.dataset.scale] = Number(control.value); render(); };
   for (const spec of specs) {
     const button = document.createElement('button');
@@ -137,7 +144,7 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
     if (!state) return;
     const {frames, selected, emptyText, reviewing} = state;
     const frame = hoverX !== null && frames.length ? pickFrame(hoverX, frames) : selected;
-    empty.hidden = drawSeries(canvas, frames, frame, active, scales);
+    empty.hidden = drawSeries(canvas, frames, frame, active, scales, view, yZoom);
     (empty.querySelector('b') ?? empty).textContent = active.length ? emptyText : '请选择通道';
     const base = frames[0]?.time ?? 0;
     clock.textContent = frame ? `${hoverX !== null ? '悬停' : reviewing ? '回看' : '实时'} · ${(frame.time - base).toFixed(3)} s` : '暂无样本';
@@ -146,9 +153,61 @@ export function historyPlot({canvas, picker, readings, clock, empty, specs, visi
       values.get(spec.key).textContent = `${spec.label} ${Number.isFinite(value) ? value.toFixed(spec.digits ?? 3) + (spec.unit === '°' ? '' : ' ') + spec.unit : spec.missing ?? '—'}`;
     }
   }
-  canvas.onpointermove = event => { if (event.pointerType !== 'touch') { hoverX = event.clientX; render(); } };
-  canvas.onpointerleave = canvas.onpointercancel = () => { hoverX = null; render(); };
-  canvas.onclick = event => { const frames = visibleFrames(); if (frames.length) seek(pickFrame(event.clientX, frames).id); };
+
+  // 以指针位置为锚点缩放共享时间窗，三张图同时生效
+  function zoomAt(clientX, factor) {
+    const frames = state?.frames ?? [];
+    if (!view || frames.length < 2) return;
+    const rect = canvas.getBoundingClientRect();
+    const right = rect.width - (scales ? LEFT : RIGHT);
+    const fraction = Math.max(0, Math.min(1, (clientX - rect.left - LEFT) / (right - LEFT)));
+    const dataStart = frames[0].time, dataEnd = frames.at(-1).time;
+    const t0 = view.t0 ?? dataStart, t1 = view.t1 ?? dataEnd;
+    const anchor = t0 + fraction * (t1 - t0);
+    const span = Math.max(0.3, Math.min(dataEnd - dataStart, (t1 - t0) / factor));
+    let next0 = anchor - fraction * span, next1 = next0 + span;
+    if (next0 < dataStart) { next0 = dataStart; next1 = dataStart + span; }
+    if (next1 > dataEnd) { next1 = dataEnd; next0 = dataEnd - span; }
+    if (span >= dataEnd - dataStart - 1e-6) { view.t0 = null; view.t1 = null; }
+    else { view.t0 = next0; view.t1 = next1; }
+    notify();
+  }
+
+  // 拖动图表 = 拖时间轴：回放光标跟着指针走，三张图与底部进度条共用同一个 selected
+  function scrub(clientX) {
+    const frames = visibleFrames();
+    if (frames.length) seek(pickFrame(clientX, frames).id);
+  }
+
+  canvas.onpointerdown = event => {
+    if (event.button !== 0 || !state?.frames?.length) return;
+    dragging = true;
+    canvas.setPointerCapture?.(event.pointerId);
+    hoverX = event.clientX; scrub(event.clientX);
+  };
+  canvas.onpointermove = event => {
+    if (event.pointerType === 'touch') return;
+    hoverX = event.clientX;
+    if (dragging) scrub(event.clientX); else render();
+  };
+  canvas.onpointerup = canvas.onpointercancel = () => { dragging = false; };
+  canvas.onpointerleave = () => { if (!dragging) { hoverX = null; render(); } };
+  // 滚轮缩 X，Shift+滚轮缩当前图的 Y，双击复位
+  canvas.onwheel = event => {
+    if (!state?.frames?.length) return;
+    event.preventDefault();
+    if (event.shiftKey) {
+      yZoom = Math.max(0.15, Math.min(20, yZoom * Math.pow(1.12, -event.deltaY / 100)));
+      render();
+    } else {
+      zoomAt(event.clientX, Math.pow(1.15, -event.deltaY / 100));
+    }
+  };
+  canvas.ondblclick = () => {
+    if (view) { view.t0 = null; view.t1 = null; }
+    yZoom = 1; notify();
+  };
   rebuild();
-  return {draw(next) { state = next; render(); }, clearHover() { hoverX = null; }};
+  return {draw(next) { state = next; render(); }, clearHover() { hoverX = null; }, sync() { render(); },
+          reset() { if (view) { view.t0 = null; view.t1 = null; } yZoom = 1; hoverX = null; render(); }};
 }

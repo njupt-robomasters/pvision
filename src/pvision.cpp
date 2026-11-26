@@ -172,7 +172,7 @@ int main(int argc, char * argv[])
       try {
         if (cmd == "stream") {
           stream_image = message.at("image").get<bool>();
-          stream_fps = std::clamp(message.value("fps", 10.0), 1.0, 30.0);
+          stream_fps = std::clamp(message.value("fps", 10.0), 1.0, 60.0);
           stream_scale = std::clamp(message.value("scale", 0.5), 0.1, 1.0);
           stream_quality = std::clamp(message.value("quality", 70), 20, 95);
           flow_enabled = message.value("flow", false);

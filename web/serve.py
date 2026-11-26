@@ -120,6 +120,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.handle_params_get(path[12:])
             if path == '/api/link/ports':
                 return self.send_json(200, {'ports': serial_ports()})
+            if path == '/api/calibration/detect':
+                # 实时画面找棋盘格：只在页面打开「预览棋盘格」时轮询，避免一直占 CPU
+                if self.live is None:
+                    return self.error(503, '车端调试链路未启动')
+                result = self.live.latest_image()
+                if result is None:
+                    return self.error(404, '暂无画面')
+                return self.send_json(200, self.calibration.detect(result[1]))
             if path.startswith('/api/calibration/view/'):
                 # 单张抓拍的预览 JPEG：画好角点，页面点开看角点提得准不准
                 data = self.calibration.preview(int(path.rsplit('/', 1)[1]))
@@ -129,6 +137,7 @@ class Handler(SimpleHTTPRequestHandler):
             if path == '/api/calibration':
                 state = self.calibration.describe()
                 state['current'] = calibration_current(self.car_profile)
+                state['path'] = relative(self.car_profile.path)
                 return self.send_json(200, state)
             if path == '/api/system':
                 return self.send_json(200, sys_describe())
@@ -248,6 +257,18 @@ class Handler(SimpleHTTPRequestHandler):
             since = parse_since(query)
             window = float(query.get('window', [30])[0])
             return self.send_json(200, self.live.snapshot(epoch, since, window))
+        if endpoint == 'capture':
+            # 抓原图：车端 DebugLink 的 capture 命令回一帧 PNG 和同帧四元数
+            result = self.live.capture()
+            png, q = result['png'], result['q_wxyz']
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/png')
+            self.send_header('Cache-Control', 'no-store')
+            self.send_header('X-Quaternion', ','.join(f'{value:.6f}' for value in q))
+            self.send_header('Content-Length', str(len(png)))
+            self.end_headers()
+            self.wfile.write(png)
+            return
         if endpoint == 'image':
             result = self.live.latest_image()
             if result is None:
@@ -430,7 +451,7 @@ class Stream:
     仿真 / 实车实时命令也从这里上行。参数文件、标定、系统操作仍是 HTTP 接口。
     """
 
-    PUSH_S = 0.04  # 25 Hz，与页面前台刷新同量级
+    PUSH_S = 0.012  # 约 80 Hz：推流上限 60 fps 时不能被服务端节流卡住
     MAX_FRAMES_PER_PUSH = 40  # 一次推送最多带的帧数，网页慢时丢弃积压而不是无限排队
 
     def __init__(self, handler):
