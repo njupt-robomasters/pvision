@@ -14,10 +14,10 @@ DEFAULTS = ROOT / 'configs' / 'sim_settings.yaml'
 RIG_FIELDS = {'rig_delay_s': (0, 5), 'rig_accel_rad_s2': (0.01, 2000), 'rig_yaw_hz': (0.2, 30),
               'rig_yaw_damping': (0.1, 2), 'rig_pitch_hz': (0.2, 30), 'rig_pitch_damping': (0.1, 2)}
 FIELDS = {
-    # 快捷台：目标车驾驶、虚拟云台手动转速、下位机上报弹速与拨弹频率
+    # 快捷台：目标车驾驶、虚拟云台手动转速与拨弹频率
     'manual_m_s': (0, None), 'manual_rad_s': (0, None), 'travel_m_s': (0, None), 'travel_m': (0, 2.2),
     'spin_rad_s': (None, None), 'rig_manual_rad_s': (0, math.pi),
-    'bullet_speed_m_s': (0, 40), 'fire_rate_hz': (0.1, 50),
+    'fire_rate_hz': (0.1, 50),
     # 仿真设置页
     'source_hz': (1, None), 'corner_noise_px': (0, 20),
     'camera_width_px': (160, 3840), 'camera_height_px': (120, 2160), 'camera_hfov_deg': (15, 150),
@@ -31,9 +31,9 @@ FIELDS = {
     'body_length_m': (0, .8), 'body_width_m': (0, .8), 'radius_x_m': (0, .4), 'radius_y_m': (0, .4),
     'offset_y_m': (-.05, .05), 'offset_x_m': (-.05, .05), 'edge_x_m': (0, .4), 'edge_y_m': (0, .4),
 }
-FLAGS = ('extrinsic_from_truth',)
+FLAGS = ()
 CAMERA_FIELDS = ('camera_width_px', 'camera_height_px', 'camera_hfov_deg', 'camera_x_m', 'camera_y_m', 'camera_z_m',
-                 'camera_yaw_deg', 'camera_pitch_deg', 'camera_roll_deg', 'extrinsic_from_truth')
+                 'camera_yaw_deg', 'camera_pitch_deg', 'camera_roll_deg')
 
 
 def finite_number(value):

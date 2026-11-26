@@ -42,14 +42,13 @@ class AimBackend:
         return result
 
     def configure(self, config, camera, settings, rebuild_tracker):
-        """config：选用的车端配置（已叠加网页改动）；相机内参取仿真相机，外参按设置取仿真真值或文件标定值。"""
+        """config：选用的车端配置（已叠加网页改动）；相机内参取仿真相机，外参取仿真安装真值。"""
         focal, width, height = camera['focal'], camera['width'], camera['height']
         config = {**config, 'camera_matrix': [focal, 0, width / 2, 0, focal, height / 2, 0, 0, 1],
                   'distort_coeffs': [0, 0, 0, 0, 0], 'R_gimbal2imubody': [1, 0, 0, 0, 1, 0, 0, 0, 1]}
         config.pop('calibration_image_width', None)
         config.pop('calibration_image_height', None)
-        if settings['extrinsic_from_truth']:
-            config['R_camera2gimbal'], config['t_camera2gimbal'] = camera2gimbal(settings)
+        config['R_camera2gimbal'], config['t_camera2gimbal'] = camera2gimbal(settings)
         self.path.write_text(yaml.safe_dump(config, sort_keys=False), encoding='utf-8')
         self.send(f'config {self.path} {int(rebuild_tracker)} {width} {height}')
 
@@ -104,8 +103,8 @@ class Shots:
         if spread:
             yaw += self.random.gauss(0, spread)
             pitch += self.random.gauss(0, spread)
-        # 实际出膛速度：均值为 0 时跟随上报弹速，再叠加散布
-        mean = settings['muzzle_speed_m_s'] or settings['bullet_speed_m_s']
+        # 实际出膛速度：以下位机上报的出膛速度均值为基准，再叠加散布
+        mean = settings['muzzle_speed_m_s']
         speed = max(0.0, mean + (self.random.gauss(0, settings['bullet_speed_sigma_m_s'])
                                  if settings['bullet_speed_sigma_m_s'] else 0))
         # 云台 pitch 向下为正

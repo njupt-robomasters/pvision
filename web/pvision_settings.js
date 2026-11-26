@@ -2,12 +2,12 @@ const groups = {
   speeds: { manual_m_s: '平移速度 (m/s)', manual_rad_s: '旋转速度 (rad/s)' },
   'auto-speeds': { travel_m_s: '平移速度 (m/s)', spin_rad_s: '旋转速度 (rad/s)', travel_m: '单侧行程 (m)' },
   'rig-speed': { rig_manual_rad_s: '转动速度 (rad/s)' },
-  'shooter-quick': { bullet_speed_m_s: '上报弹速 (m/s)', fire_rate_hz: '拨弹频率 (发/s)' },
+  'shooter-quick': { fire_rate_hz: '拨弹频率 (发/s)' },
   'camera-fields': { camera_width_px: '输出宽度 (px)', camera_height_px: '输出高度 (px)', camera_hfov_deg: '水平视场角 (°)', source_hz: '采样帧率 (fps)' },
   'camera-noise-fields': { corner_noise_px: '角点噪声 σ (px，0 关闭)' },
   'camera-mount-fields': { camera_x_m: '光心前向偏移 (m)', camera_y_m: '光心左向偏移 (m)', camera_z_m: '光心上向偏移 (m)', camera_yaw_deg: '光轴偏航 (°，左正)', camera_pitch_deg: '光轴俯仰 (°，下正)', camera_roll_deg: '绕光轴滚转 (°)' },
   'rig-fields': { imu_sigma_rad: '姿态噪声 σ (rad，0 关闭)' },
-  'shooter-fields': { muzzle_speed_m_s: '出膛速度均值 (m/s，0 随上报)', bullet_speed_sigma_m_s: '弹速散布 σ (m/s)', shot_spread_deg: '方向散布 σ (°)', muzzle_yaw_bias_deg: '枪管偏航偏差 (°，左正)', muzzle_pitch_bias_deg: '枪管俯仰偏差 (°，下正)' },
+  'shooter-fields': { muzzle_speed_m_s: '出膛速度均值 (m/s)', bullet_speed_sigma_m_s: '弹速散布 σ (m/s)', shot_spread_deg: '方向散布 σ (°)', muzzle_yaw_bias_deg: '枪管偏航偏差 (°，左正)', muzzle_pitch_bias_deg: '枪管俯仰偏差 (°，下正)' },
   'bullet-physics-fields': { bullet_mass_g: '弹丸质量 (g)', bullet_diameter_mm: '弹丸直径 (mm)', drag_coefficient: '阻力系数 Cd（0 不计）', air_density_kg_m3: '空气密度 (kg/m³)' },
   'mount-fields': { body_length_m: '车体总长 (m)', body_width_m: '车体总宽 (m)', radius_x_m: '前后板半径 (m)', radius_y_m: '左右板半径 (m)', offset_y_m: '前后板向左偏移 (m)', offset_x_m: '左右板向前偏移 (m)', edge_x_m: '前后板下边缘高度 (m)', edge_y_m: '左右板下边缘高度 (m)' },
 };
@@ -45,13 +45,12 @@ export function setSettings(form, values) {
   form.dispatchEvent(new Event('input'));
 }
 
-export function setupSettings({fields, defaults, current}) {
+export function setupSettings({fields, current}) {
   for (const [group, labels] of Object.entries(groups)) {
     for (const [name, text] of Object.entries(labels)) {
       const [minimum, maximum] = fields[name];
       const quick = ['speeds', 'auto-speeds', 'rig-speed', 'shooter-quick'].includes(group);
-      const label = document.createElement('label'); label.textContent = quick ? text : `${text} · 默认 ${defaults[name]}`;
-      if (quick) label.title = `${text} · 默认 ${defaults[name]}`;
+      const label = document.createElement('label'); label.textContent = text;
       const input = document.createElement('input');
       Object.assign(input, { name, type: 'number', value: current[name], step: ['camera_width_px', 'camera_height_px'].includes(name) ? '1' : 'any', required: true });
       if (minimum !== null) input.min = minimum;

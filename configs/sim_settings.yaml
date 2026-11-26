@@ -11,7 +11,6 @@ team_color: red  # 目标车阵营灯色，red 或 blue
 
 # ---- 快捷台：云台与下位机 ----
 rig_manual_rad_s: 0.52  # 手动摇杆满幅或按住方向键的云台转速，rad/s
-bullet_speed_m_s: 23.0  # 下位机上报给视觉的弹速，m/s；车端按 bullet_speed_min/max 判定是否有效
 fire_rate_hz: 10.0  # 开火指令有效且已批准时的拨弹频率，发/s
 
 # ---- 相机 ----
@@ -28,7 +27,6 @@ camera_z_m: 0.0  # 光心沿云台上向的偏移，m
 camera_yaw_deg: 0.0  # 光轴相对云台前向的偏航，deg，左正
 camera_pitch_deg: 0.0  # 光轴相对云台前向的俯仰，deg，下正
 camera_roll_deg: 0.0  # 相机绕光轴的滚转，deg
-extrinsic_from_truth: true  # true：后端外参取上面的真值；false：取所选配置文件的 R/t_camera2gimbal（练习手眼标定误差）
 
 # ---- 虚拟云台（web/sim/rig_step.cpp）----
 imu_sigma_rad: 0.0  # 姿态各轴噪声标准差，rad；0 表示无扰动
@@ -40,7 +38,7 @@ rig_pitch_hz: 0.8  # 俯仰二阶响应固有频率，Hz；演示值
 rig_pitch_damping: 0.8  # 俯仰阻尼比
 
 # ---- 弹丸与发射（2027 规则：17 mm 弹丸直径 16.8 mm、质量 3.2 g，初速上限 25 m/s）----
-muzzle_speed_m_s: 0.0  # 实际出膛速度均值，m/s；0 表示等于上报弹速
+muzzle_speed_m_s: 23.0  # 出膛速度均值，m/s；同时作为下位机上报给视觉的弹速
 bullet_speed_sigma_m_s: 0.0  # 出膛速度标准差，m/s；0 表示无散布
 shot_spread_deg: 0.0  # 出膛方向在偏航、俯仰上各自的标准差，deg
 muzzle_yaw_bias_deg: 0.0  # 枪管相对云台的固定偏航偏差，deg，左正；用于练习标定 yaw_offset

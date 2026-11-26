@@ -85,7 +85,7 @@ class Simulation:
     def record(self, sample, dt, rig, camera):
         truth, detections, speed, turn = sample
         lift = CAMERA_HEIGHT
-        result = self.backend.frame(self.elapsed, rig['imu']['q_wxyz'], self.settings['bullet_speed_m_s'],
+        result = self.backend.frame(self.elapsed, rig['imu']['q_wxyz'], self.settings['muzzle_speed_m_s'],
                                     self.settings['team_color'], detections)
         fields = backend_fields(result, lift)
         aim, model = fields['aim'], fields['model']
@@ -118,7 +118,7 @@ class Simulation:
             'state': fields['state'], 'select_mode': fields['select_mode'],
             'team_color': self.settings['team_color'], 'source_hz': self.settings['source_hz'],
             'link_hz': self.settings['source_hz'],
-            'bullet_speed': self.settings['bullet_speed_m_s'],
+            'bullet_speed': self.settings['muzzle_speed_m_s'],
             'detections': detections, 'armor_num': len(detections), 'prediction': fields['prediction'],
             'metrics': {'speed_m_s': speed, 'spin_rad_s': turn, 'detections': len(detections)},
         })

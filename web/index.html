@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>自瞄后端 · Potential</title>
-  <link rel="stylesheet" href="pvision.css?v=9"><script type="module" src="pvision.js?v=8"></script>
+  <link rel="stylesheet" href="pvision.css?v=10"><script type="module" src="pvision.js?v=9"></script>
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><b>P</b> POTENTIAL <small>VISION LAB</small></div>
@@ -221,7 +221,7 @@
       </section>
       </div>
       <div id="sim-config-dock"><form id="settings" class="card" novalidate><div class="settings-heading"><h2>仿真参数</h2><span class="badge">仅当前会话</span></div><p id="sim-origin" class="config-path"></p>
-          <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><div id="camera-mount-fields" class="fields"></div><div class="fields"><label class="check-field"><input type="checkbox" name="extrinsic_from_truth" id="extrinsic_from_truth"> 外参取真值（关闭则用配置文件 R/t_camera2gimbal 练习手眼标定）</label></div><div id="camera-noise-fields" class="fields"></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC：1440 × 1080，Bayer RG 8，全幅最高 249.1 fps；水平 43.23° 暂按全幅和标定焦距 1817.31 px 换算。</p></details>
+          <details id="camera-settings"><summary>相机</summary><div id="camera-fields" class="fields"></div><div id="camera-mount-fields" class="fields"></div><div id="camera-noise-fields" class="fields"></div><output id="camera-vfov"></output><p class="field-note">MV-CS016-10UC 标称参数：1440 × 1080，Bayer RG 8，全幅最高 249.1 fps；水平视场角 43.23° 按全幅和标定焦距 1817.31 px 换算。外参一律取上面的安装真值。</p></details>
           <details id="rig-settings"><summary>云台</summary><div id="rig-fields" class="fields"></div></details>
           <details id="shooter-settings"><summary>发射机构</summary><div id="shooter-fields" class="fields"></div><p class="field-note">下位机上报弹速进入车端 Aimer；散布和枪管偏差只作用于仿真弹丸，用来练习标定 yaw / pitch 补偿。</p></details>
           <details id="bullet-physics-settings"><summary>弹丸物理</summary><div id="bullet-physics-fields" class="fields"></div><p class="field-note">2027 规则：17 mm 弹丸直径 16.8 mm、质量 3.2 g，初速上限 25 m/s。drag_coefficient = 0 时不计空气阻力。</p></details>
