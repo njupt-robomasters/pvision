@@ -11,21 +11,39 @@ export function setupConfigBar({source, handlers, onChanged}) {
   const buttons = {apply: find('config-apply'), save: find('config-save'),
                    reload: find('config-reload'), default: find('config-default')};
   const status = find('config-status');
-  let busy = false, page = null, path = null, fileDirty = false, files = null, simSource = null;
+  const pendingOut = find('config-pending');
+  let busy = false, page = null, path = null, appliedCount = 0, files = null;
 
   const endpoint = () => `params/${source()}`;
   const label = value => String(value);
 
   function setStatus(text) { if (status) status.textContent = text; }
+  // 两件事分开计数：表单改了没点「应用到内存」算待应用；内存里有未落盘的改动算待保存
+  // 待应用只数当前页（别的页没挂载表单），待保存是整份文件，任何一页的改动都算数
+  const pendingForm = () => {
+    const handler = handlers[page];
+    return Number(handler?.pending?.() ?? (handler?.dirty?.() ? 1 : 0));
+  };
+  function refreshPending() {
+    if (!pendingOut) return;
+    const form = pendingForm();
+    const parts = [];
+    if (form) parts.push(`${form} 项待应用`);
+    if (appliedCount) parts.push(`${appliedCount} 项待保存`);
+    pendingOut.textContent = parts.join(' · ');
+    pendingOut.hidden = !parts.length;
+    pendingOut.dataset.state = form ? 'apply' : 'save';
+    pendingOut.title = form ? '当前页有改动还没点「应用到内存」' : '内存里的改动还没写进参数文件';
+  }
   // 两个按钮各管各的：有表单改动才能「应用到内存」，内存里有未落盘的改动才能「保存到文件」
-  // 保存的状态由服务端给出，整份文件算一套，任何一页的改动都算数
   function refreshButtons() {
     const handler = handlers[page];
     buttons.reload.disabled = busy || !path;
     buttons.default.disabled = busy || !path;
-    buttons.save.disabled = busy || !path || !fileDirty;
+    buttons.save.disabled = busy || !path || !appliedCount;
     buttons.apply.disabled = busy || !path || !handler || !handler.dirty?.();
     if (select) select.disabled = busy;
+    refreshPending();
   }
 
   // 选项只在文件集合变化时重建：replaceChildren 会关掉已经展开的原生下拉
@@ -57,7 +75,7 @@ export function setupConfigBar({source, handlers, onChanged}) {
     try {
       const meta = await request(endpoint());
       renderOptions(meta);
-      fileDirty = Boolean(meta.dirty);
+      appliedCount = Number(meta.pending ?? 0);
       refreshButtons();
     } catch (error) {
       setStatus(`读取失败：${error.message}`);
@@ -71,7 +89,7 @@ export function setupConfigBar({source, handlers, onChanged}) {
       path = meta.path;
       renderOptions(meta);
       bar.title = `${meta.path} · 默认 ${meta.default ?? '—'}`;
-      fileDirty = Boolean(meta.dirty);
+      appliedCount = Number(meta.pending ?? 0);
     } catch (error) {
       setStatus(`读取失败：${error.message}`);
     }

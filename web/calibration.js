@@ -105,13 +105,17 @@ export function setupCalibration({ready}) {
     setText('cal-status', '内参/外参已应用到内存，确认无误后在页头保存到文件');
   }
 
-  function matricesDirty() {
-    return Object.keys(MATRIX_CELLS).some(name => {
+  // 与配置文件不同的格子数：页头据此显示「N 项待应用」
+  function matricesPending() {
+    let count = 0;
+    for (const name of Object.keys(MATRIX_CELLS)) {
       const cells = [...(gridHost(name)?.querySelectorAll('input') ?? [])];
       const list = Array.isArray(current[name]) ? current[name] : [];
-      return cells.some((input, index) => input.value !== '' && input.valueAsNumber !== list[index]);
-    });
+      count += cells.filter((input, index) => input.value !== '' && input.valueAsNumber !== list[index]).length;
+    }
+    return count;
   }
+  const matricesDirty = () => matricesPending() > 0;
 
   // 当前配置里的内外参，作为「旧值」列
   function currentIntrinsics() {
@@ -430,6 +434,7 @@ export function setupCalibration({ready}) {
     // 页头参数栏的「应用到内存」调用这里
     apply: applyMatrices,
     dirty: matricesDirty,
+    pending: matricesPending,
     show(source) {
       if (!source) return;
       if (!loaded) { loaded = true; loadState(); }

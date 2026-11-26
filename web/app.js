@@ -24,11 +24,13 @@ addEventListener('unhandledrejection', event => setCameraState(`前端错误：$
 const form = get('settings');
 // 仿真参数走页头参数栏：应用改当前会话、保存写回文件、重新加载读回文件
 // 仿真设置页只管应用：改动记进仿真实例内存，保存与重新加载走页头整份文件
+const simPending = () => [...form.querySelectorAll('[name]')].filter(input => {
+  const value = input.type === 'checkbox' ? input.checked : Number(input.value);
+  return value !== sim.settings[input.name];
+}).length;
 const simulatorPanel = {
-  dirty: () => [...form.querySelectorAll('[name]')].some(input => {
-    const value = input.type === 'checkbox' ? input.checked : Number(input.value);
-    return value !== sim.settings[input.name];
-  }),
+  dirty: () => simPending() > 0,
+  pending: simPending,
   apply: () => change('patch-settings', {values: readSettings(form)}, get('config-status')),
 };
 const HOME = { azimuth: -.85, elevation: .48, zoom: 1, follow: true };

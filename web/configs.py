@@ -157,6 +157,11 @@ class Profile:
         with self.lock:
             return any(self.applied.values()) or bool(self.settings)
 
+    def applied_count(self):
+        """已应用到内存、还没写盘的字段数：页头据此显示「N 项待保存」。"""
+        with self.lock:
+            return sum(len(values) for values in self.applied.values()) + len(self.settings)
+
     def apply_settings(self, values):
         """仿真参数应用到内存：只记与文件不同的键，全部改回文件值时视为没有改动。"""
         with self.lock:
@@ -170,7 +175,7 @@ class Profile:
                     'files': list_configs(),
                     'default': read_default(self.source), 'fields': params.schema(SECTIONS[section], model_choices()),
                     'file': file_values, 'current': {**file_values, **self.applied.get(section, {})},
-                    'dirty': bool(self.applied.get(section))}
+                    'dirty': bool(self.applied.get(section)), 'pending': self.applied_count()}
 
     def merged(self):
         """文件内容叠加全部已应用改动，供车端或仿真后端加载。"""

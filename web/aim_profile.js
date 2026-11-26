@@ -126,10 +126,11 @@ export function setupAimProfile(form, source = 'sim', prefix = 'aim') {
   if (find('import')) find('import').onclick = () => run('import');
 
   // 页内按钮与页头共用配置文件栏走同一套动作
-  const dirty = () => [...inputs].some(([name, input]) => readInput(input) !== applied[name]);
+  const pending = () => [...inputs].filter(([name, input]) => readInput(input) !== applied[name]).length;
+  const dirty = () => pending() > 0;
 
   return {
-    dirty,
+    dirty, pending,
     apply: () => edit('apply'),
     save: () => edit('save'),
     reload: () => edit('reload'),

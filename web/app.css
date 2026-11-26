@@ -36,6 +36,8 @@ nav [role=tab]:not(:disabled):hover { background: #19423b; border-top-color: tra
 .config-bar select { min-width: 160px; max-width: 260px; }
 .config-bar .actions { margin-left: auto; flex: none; }
 /* 状态提示紧跟参数文件下拉，占中间剩余宽度；按钮始终靠右，长文案只省略自己 */
+.config-bar .pending { flex: none; font-weight: 600; color: #7a5a06; background: #fbefc7; }
+.config-bar .pending[data-state=save] { color: #14503e; background: #dff0e6; }
 .config-bar output { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .config-bar output:empty { display: none; }

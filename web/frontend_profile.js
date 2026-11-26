@@ -156,7 +156,8 @@ export function setupFrontendProfile(container) {
   const roiToggle = inputs.get('use_roi');
   if (roiToggle) roiToggle.onchange = syncRoi;
 
-  const dirty = () => [...inputs].some(([name, input]) => readInput(input) !== applied[name]);
+  const pending = () => [...inputs].filter(([name, input]) => readInput(input) !== applied[name]).length;
+  const dirty = () => pending() > 0;
 
   // ROI：页面据此在识别画面上画出裁剪框，并显示真正送进网络的裁剪结果
   function roi() {
@@ -167,7 +168,7 @@ export function setupFrontendProfile(container) {
 
 
   return {
-    dirty,
+    dirty, pending,
     roi,
     sync: syncRoi,
     apply: () => editParams('apply'),

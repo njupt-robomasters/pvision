@@ -257,10 +257,11 @@ export function setupLink(section) {
   const reset = find('link-imu-reset');
   if (reset) reset.onclick = () => { Object.assign(view, DEFAULT_VIEW); };
 
-  const dirty = () => [...inputs].some(([name, input]) => readInput(input) !== applied[name]);
+  const pending = () => [...inputs].filter(([name, input]) => readInput(input) !== applied[name]).length;
+  const dirty = () => pending() > 0;
 
   return {
-    dirty,
+    dirty, pending,
     apply: () => edit('apply'),
     save: () => edit('save'),
     reload: () => edit('reload'),

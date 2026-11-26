@@ -401,7 +401,8 @@ class Handler(SimpleHTTPRequestHandler):
             # path 与 configs 都用仓库相对路径，前端才能直接比对上选中项
             return self.send_json(200, {'configs': list_configs(),
                                         'default': read_default(profile.source), 'models': model_choices(),
-                                        'path': relative(profile.path), 'dirty': profile.dirty()})
+                                        'path': relative(profile.path), 'dirty': profile.dirty(),
+                                        'pending': profile.applied_count()})
         return self.send_json(200, profile.describe(section))
 
     def handle_params_post(self, endpoint):
