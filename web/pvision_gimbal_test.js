@@ -17,6 +17,11 @@ export function setupGimbalTest({canStart, source}) {
 
   let running = false, params = null, samples = [], timer = null, results = null;
 
+  // 实车走 live/cmd，仿真走 sim/session：两边的测试入口不同
+  const send = params => source() === 'sim'
+    ? post('sim/session', {action: 'gimbal-test', ...params})
+    : post('live/cmd', {cmd: 'gimbal_test', ...params});
+
   const set = (id, text) => { const el = get(id); if (el && el.textContent !== text) el.textContent = text; };
   function setBadge(text, active) {
     if (badge) badge.textContent = text;
@@ -56,7 +61,7 @@ export function setupGimbalTest({canStart, source}) {
     set('gt-status', `${params.axis === 'yaw' ? '偏航' : '俯仰'} · ${params.mode === 'step' ? '阶跃' : '正弦'} ±${params.amplitude_deg}° · 持续 ${params.duration_s} s`);
     paintResults();
     try {
-      await post('live/cmd', {cmd: 'gimbal_test', ...params});
+      await send({...params});
       clearTimeout(timer);
       timer = setTimeout(finish, (params.duration_s + 0.6) * 1000);
     } catch (error) {
@@ -73,14 +78,14 @@ export function setupGimbalTest({canStart, source}) {
       set('gt-status', results ? '测试结束，结果见下方' : '测试结束，样本不足，无法给出结果');
       draw();
     }
-    try { await post('live/cmd', {cmd: 'gimbal_test', mode: 'off'}); } catch {}
+    try { await send({mode: 'off'}); } catch {}
   }
 
   async function abort() {
     clearTimeout(timer); timer = null;
     running = false; setButtons(); setBadge('待机', false);
     set('gt-status', '已停止');
-    try { await post('live/cmd', {cmd: 'gimbal_test', mode: 'off'}); } catch {}
+    try { await send({mode: 'off'}); } catch {}
     draw();
   }
 
