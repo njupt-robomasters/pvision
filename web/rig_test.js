@@ -11,7 +11,8 @@ const DEG = 180 / Math.PI;
 const LIVE_SECONDS = 120;
 const FIT_SECONDS = 6;      // 结果取最后 6 s，和之前车端 delay_fit 的窗口一致
 const FIT_EVERY_MS = 1200;  // 测试期间的跟手读数
-const PAD = {left: 54, right: 58, top: 28, bottom: 24};
+const FIT_HALF = 0.04;      // 求角加速度的局部拟合半窗：±40 ms 时时间戳抖动影响降到 1% 以内
+const PAD = {left: 54, right: 18, top: 28, bottom: 24};
 
 const ANGLE_COLOR = {pose: '#1766a1', command: '#8aa79a'};
 const RATE_COLOR = {flow: '#985113', imu: '#7b3fa0'};
@@ -20,7 +21,6 @@ export function setupRigTest({ready}) {
   const get = id => document.getElementById(id);
   const form = get('rig-form');
   const toggle = get('rt-toggle');
-  const canvas = get('rt-chart');
   const empty = get('rt-empty');
   const lagOut = get('rt-lag');
   const write = get('rt-write');
@@ -151,7 +151,15 @@ export function setupRigTest({ready}) {
       const error = sum / count;
       if (!best || error < best.error) best = {lag, error};
     }
-    return best ? best.lag : NaN;
+    if (!best) return null;
+    const pairs = [];
+    for (const s of list) {
+      if (s.command == null) continue;
+      const target = sampleAt(list, s.t - best.lag, 'command');
+      if (target == null) continue;
+      pairs.push([s.pose, target]);
+    }
+    return {lag: best.lag, correlation: correlation(pairs), samples: pairs.length};
   }
 
   function sampleAt(list, time, key) {
@@ -168,16 +176,49 @@ export function setupRigTest({ready}) {
     return span <= 0 ? av : av + (bv - av) * (time - a.t) / span;
   }
 
-  // 不等距样本的二阶差分；200 Hz 下角加速度才有分辨率
-  function maxAcceleration(list) {
-    let peak = 0;
-    for (let i = 1; i < list.length - 1; i++) {
-      const dt0 = list[i].t - list[i - 1].t, dt1 = list[i + 1].t - list[i].t;
-      if (dt0 <= 0 || dt1 <= 0) continue;
-      const a = 2 * ((list[i + 1].pose - list[i].pose) / dt1 - (list[i].pose - list[i - 1].pose) / dt0) / (dt0 + dt1);
-      peak = Math.max(peak, Math.abs(a));
+  // 角加速度：200 Hz 下每个姿态的时间戳比它的真实时刻晚 0~2.5 ms（先取 now 再读 q()），
+  // 直接二阶差分会把这点抖动放大成假尖峰：5° / 1 Hz 理论峰值只有 197 °/s²，却读出 3600 °/s²。
+  // 改成 ±40 ms 窗口内局部二次拟合求二阶导（这一段平均角加速度），再对稳态段取均方根。
+  function curvature(list, index, key) {
+    const centre = list[index].t, near = [];
+    for (let j = index; j >= 0 && centre - list[j].t <= FIT_HALF; j--) near.unshift(list[j]);
+    for (let j = index + 1; j < list.length && list[j].t - centre <= FIT_HALF; j++) near.push(list[j]);
+    if (near.length < 8 || near.at(-1).t - near[0].t < FIT_HALF * 1.4) return NaN;
+    const base = near[0].t;
+    let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, t0 = 0, t1 = 0, t2 = 0;
+    for (const point of near) {
+      const x = point.t - base, y = point[key];
+      if (!Number.isFinite(y)) return NaN;
+      const x2 = x * x;
+      s0 += 1; s1 += x; s2 += x2; s3 += x2 * x; s4 += x2 * x2;
+      t0 += y; t1 += y * x; t2 += y * x2;
     }
-    return peak;
+    const det = s0 * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s3 * s2) + s2 * (s1 * s3 - s2 * s2);
+    if (Math.abs(det) < 1e-18) return NaN;
+    const det2 = s0 * (s2 * t2 - t1 * s3) - s1 * (s1 * t2 - t1 * s2) + t0 * (s1 * s3 - s2 * s2);
+    return 2 * det2 / det;  // pose = a0 + a1·τ + a2·τ²，二阶导为 2a2
+  }
+
+  // 稳态段：最后 FIT_SECONDS，掐掉开头 0.2 s 起动和末尾 0.1 s 停止的过渡
+  function steadyIndexes(list) {
+    if (list.length < 3) return [];
+    const to = list.at(-1).t - 0.1;
+    const from = Math.max(list[0].t + 0.2, list.at(-1).t - FIT_SECONDS);
+    const rows = [];
+    for (let index = 1; index < list.length - 1; index++) {
+      if (list[index].t >= from && list[index].t <= to) rows.push(index);
+    }
+    return rows;
+  }
+
+  function rmsAcceleration(list, key) {
+    let sum = 0, count = 0;
+    for (const index of steadyIndexes(list)) {
+      const value = curvature(list, index, key);
+      if (!Number.isFinite(value)) continue;
+      sum += value * value; count++;
+    }
+    return count >= 5 ? Math.sqrt(sum / count) : NaN;
   }
 
   function amplitudeRatio(list) {
@@ -228,7 +269,8 @@ export function setupRigTest({ready}) {
   function compute() {
     result = null;
     if (angles.length < 8) return;
-    result = {delay: responseDelay(angles, 0.3), accel: maxAcceleration(angles),
+    result = {delay: responseDelay(angles, 0.3),
+              accel: rmsAcceleration(angles, 'pose'), commandAccel: rmsAcceleration(angles, 'command'),
               ratio: amplitudeRatio(angles), lag: imageLag(FIT_SECONDS, 0.2),
               count: angles.length, elapsed: angles.at(-1).t - angles[0].t, frames: flows.length};
   }
@@ -237,35 +279,64 @@ export function setupRigTest({ready}) {
     const box = get('rt-results');
     if (!box) return;
     const rows = result ? [
-      ['纯延迟', Number.isFinite(result.delay) ? `${(result.delay * 1000).toFixed(0)} ms` : '—'],
-      ['最大角加速度', Number.isFinite(result.accel) ? `${result.accel.toFixed(0)} °/s²` : '—'],
-      ['幅值比', Number.isFinite(result.ratio) ? result.ratio.toFixed(3) : '—'],
-      ['姿态样本', `${result.count} 点 · ${result.elapsed.toFixed(2)} s`],
-      ['画面样本', `${result.frames} 点`],
+      ['纯延迟', result.delay ? `${(result.delay.lag * 1000).toFixed(0)} ms` : '—',
+       result.delay ? `吻合度 ${result.delay.correlation.toFixed(3)}` : ''],
+      ['均方根角加速度', Number.isFinite(result.accel) ? `${result.accel.toFixed(0)} °/s²` : '—',
+       Number.isFinite(result.commandAccel) ? `设定 ${result.commandAccel.toFixed(0)} °/s²` : ''],
+      ['幅值比', Number.isFinite(result.ratio) ? result.ratio.toFixed(3) : '—',
+       result.delay ? `吻合度 ${result.delay.correlation.toFixed(3)}` : ''],
     ] : [];
-    box.replaceChildren(...rows.map(([name, value]) => {
+    box.replaceChildren(...rows.map(([name, value, note, state]) => {
       const div = document.createElement('div');
       const dt = document.createElement('dt'); dt.textContent = name;
       const dd = document.createElement('dd'); dd.textContent = value;
+      if (state) dd.dataset.state = state;
+      if (note) { const small = document.createElement('small'); small.textContent = note; dd.append(small); }
       div.append(dt, dd);
       return div;
     }));
     box.hidden = rows.length === 0;
 
+    // 样本数单独放在结果下面一行，不占结论卡片
+    const samples = get('rt-samples');
+    if (samples) {
+      if (result && result.elapsed > 0) {
+        const rate = ((result.count - 1) / result.elapsed).toFixed(0);
+        samples.textContent = `姿态样本 ${result.count} 点 / ${result.elapsed.toFixed(2)} s（${rate} 点/s）`
+          + ` · IMU 速率样本 ${imus.length} 点 · 画面样本 ${result.frames} 点`;
+        samples.hidden = false;
+      } else {
+        samples.textContent = '';
+        samples.hidden = true;
+      }
+    }
+
     const lag = result?.lag;
-    set(lagOut, lag ? `${(lag.lag * 1000).toFixed(1)} ms` : '—');
+    set(lagOut, lag ? `${lag.lag >= 0 ? '晚' : '早'} ${Math.abs(lag.lag * 1000).toFixed(1)} ms` : '—');
     if (lagOut) lagOut.dataset.state = lag && lag.correlation > 0.6 ? 'ok' : lag ? 'warn' : '';
     if (write) write.disabled = !lag;
-    set(get('rt-lag-note'), lag
-      ? `相关系数 ${lag.correlation.toFixed(3)} · ${lag.samples} 对；正值表示图像比 IMU 晚`
-      : '开始摆动后给出图像相对 IMU 的滞后，正值表示图像比 IMU 晚');
+    set(get('rt-lag-conf'), lag ? `相关 ${lag.correlation.toFixed(3)}` : '');
   }
 
-  // ---- 曲线：一张图两组量，角度看左轴，角速度看右轴 ----
+  // ---- 曲线：角度一张、角速度一张，上下排列，共用时间轴 ----
   let view = null, hover = null, drag = null;
+  const plots = [
+    {canvas: get('rt-chart'), unit: '°', decimals: 1, minimum: 0.5, lines: [
+      {list: () => angles, read: s => s.command, color: ANGLE_COLOR.command, dash: true, label: '设定'},
+      {list: () => angles, read: s => s.pose, color: ANGLE_COLOR.pose, dash: false, label: '实际'},
+    ]},
+    {canvas: get('rt-rate'), unit: '°/s', decimals: 0, minimum: 4, lines: [
+      {list: () => flows, read: p => p.rate * DEG, color: RATE_COLOR.flow, dash: false, label: '画面角速度'},
+      {list: () => imus, read: p => p.rate * DEG, color: RATE_COLOR.imu, dash: true, label: 'IMU 角速度'},
+    ]},
+  ].filter(plot => plot.canvas);
 
-  const originOf = () => Math.min(angles[0]?.t ?? 0, flows[0]?.t ?? 0, imus[0]?.t ?? 0);
-  const endOf = () => Math.max(angles.at(-1)?.t ?? 0, flows.at(-1)?.t ?? 0, imus.at(-1)?.t ?? 0);
+  // 起点、终点只取有数据的序列：空序列按 0 算会把时间轴拉到车端开机时刻，
+  // 新点就先挤在右边一小坨，等另一条序列有数据才被拉开
+  const firstOf = key => [angles, flows, imus]
+    .map(list => (key === 'first' ? list[0]?.t : list.at(-1)?.t)).filter(Number.isFinite);
+  const originOf = () => { const list = firstOf('first'); return list.length ? Math.min(...list) : 0; };
+  const endOf = () => { const list = firstOf('last'); return list.length ? Math.max(...list) : 0; };
   const fullRange = () => ({start: originOf(), span: Math.max(0.5, endOf() - originOf())});
   function windowRange() {
     const full = fullRange();
@@ -274,15 +345,16 @@ export function setupRigTest({ready}) {
     return {start: Math.max(full.start, Math.min(view.start, full.start + full.span - span)), span};
   }
   function position(clientX) {
-    const rect = canvas.getBoundingClientRect();
+    if (!plots.length) return 0;
+    const rect = plots[0].canvas.getBoundingClientRect();
     const r = windowRange();
     const fraction = Math.max(0, Math.min(1,
       (clientX - rect.left - PAD.left) / Math.max(1, rect.width - PAD.left - PAD.right)));
     return r.start + fraction * r.span;
   }
 
-  function draw() {
-    if (!canvas) return;
+  function paint(plot) {
+    const canvas = plot.canvas;
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (!width || !height) return;
     const ratio = devicePixelRatio;
@@ -292,97 +364,101 @@ export function setupRigTest({ready}) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    if (empty) setEmpty(empty, online ? 'ok' : 'error', online ? '等待采样' : '车端未连接');
-    if (angles.length < 2 && flows.length < 2) { if (empty) empty.hidden = false; return; }
-    if (empty) empty.hidden = true;
 
     const r = windowRange();
     const left = PAD.left, right = width - PAD.right, top = PAD.top, bottom = height - PAD.bottom;
     const x = t => left + (right - left) * (t - r.start) / r.span;
     const inView = point => point.t >= r.start - r.span * 0.01 && point.t <= r.start + r.span * 1.01;
-    const shownAngles = angles.filter(inView);
-    const shownFlow = flows.filter(inView), shownImu = imus.filter(inView);
+    const shown = plot.lines.map(line => line.list().filter(inView));
 
-    // 左轴：角度
-    const values = (shownAngles.length ? shownAngles : angles)
-      .flatMap(s => [s.pose, s.command]).filter(Number.isFinite);
+    // 每条曲线各看自己的纵轴刻度，两张图不共用同一个量纲
+    const values = plot.lines.flatMap((line, index) => shown[index].map(line.read)).filter(Number.isFinite);
     const low = values.length ? Math.min(...values) : -1;
     const high = values.length ? Math.max(...values) : 1;
-    const span = Math.max(0.5, high - low), base = low - span * 0.12;
-    const yAngle = v => bottom - (bottom - top) * (v - base) / (span * 1.24);
-
-    // 右轴：角速度
-    const rateValues = [...shownFlow, ...shownImu].map(point => point.rate).filter(Number.isFinite);
-    const peak = Math.max(0.1, ...rateValues.map(Math.abs)) * 1.15;
-    const yRate = v => (top + bottom) / 2 - (bottom - top) / 2 * v / peak;
+    const span = Math.max(plot.minimum, high - low), base = low - span * 0.12;
+    const y = value => bottom - (bottom - top) * (value - base) / (span * 1.24);
 
     ctx.strokeStyle = '#e2ebe6'; ctx.lineWidth = 1;
     ctx.font = '11px Consolas, monospace';
     for (let i = 0; i <= 4; i++) {
       const value = base + span * 1.24 * i / 4;
-      const py = yAngle(value);
+      const py = y(value);
       ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(right, py); ctx.stroke();
       ctx.fillStyle = '#537365'; ctx.textAlign = 'right';
-      ctx.fillText(`${value.toFixed(1)}°`, left - 6, py + 4);
-      ctx.textAlign = 'left'; ctx.fillStyle = RATE_COLOR.flow;
-      ctx.fillText(`${(peak * (i - 2) / 2).toFixed(2)}`, right + 6, py + 4);
+      ctx.fillText(`${value.toFixed(plot.decimals)}${plot.unit}`, left - 6, py + 4);
     }
-    ctx.textAlign = 'left'; ctx.fillStyle = '#537365';
-    ctx.fillText(`${(r.start - originOf()).toFixed(1)} s`, left, height - 6);
-    ctx.textAlign = 'right';
-    ctx.fillText(`${(r.start + r.span - originOf()).toFixed(1)} s`, right, height - 6);
 
-    const line = (list, read, color, dash, y) => {
+    // 时间轴只标在下面那张图上，两张图共用同一个窗口
+    if (plot === plots.at(-1)) {
+      ctx.textAlign = 'left'; ctx.fillStyle = '#537365';
+      ctx.fillText(`${(r.start - originOf()).toFixed(1)} s`, left, height - 6);
+      ctx.textAlign = 'right';
+      ctx.fillText(`${(r.start + r.span - originOf()).toFixed(1)} s`, right, height - 6);
+    }
+
+    for (let index = 0; index < plot.lines.length; index++) {
+      const line = plot.lines[index];
       ctx.beginPath();
       let previous = false;
-      for (const point of list) {
-        const value = read(point);
+      for (const point of shown[index]) {
+        const value = line.read(point);
         if (!Number.isFinite(value)) { previous = false; continue; }
         const px = x(point.t), py = y(value);
         if (previous) ctx.lineTo(px, py); else { ctx.moveTo(px, py); previous = true; }
       }
-      ctx.strokeStyle = color; ctx.lineWidth = dash ? 1.3 : 1.7;
-      ctx.setLineDash(dash ? [5, 4] : []);
+      ctx.strokeStyle = line.color; ctx.lineWidth = line.dash ? 1.3 : 1.7;
+      ctx.setLineDash(line.dash ? [5, 4] : []);
       ctx.stroke(); ctx.setLineDash([]);
-    };
-    line(shownAngles, s => s.command, ANGLE_COLOR.command, true, yAngle);
-    line(shownAngles, s => s.pose, ANGLE_COLOR.pose, false, yAngle);
-    line(shownFlow, p => p.rate, RATE_COLOR.flow, false, yRate);
-    line(shownImu, p => p.rate, RATE_COLOR.imu, true, yRate);
+    }
 
-    // 图例：前两条看左轴，后两条看右轴
+    // 图例
     ctx.textAlign = 'left'; ctx.font = '11.5px Consolas, monospace';
     let lx = left + 2;
-    for (const [text, color, dashed] of [['实际', ANGLE_COLOR.pose, false], ['设定', ANGLE_COLOR.command, true],
-                                         ['画面角速度', RATE_COLOR.flow, false], ['IMU 角速度', RATE_COLOR.imu, true]]) {
-      ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dashed ? [5, 4] : []);
+    for (const line of plot.lines) {
+      ctx.strokeStyle = line.color; ctx.lineWidth = 2; ctx.setLineDash(line.dash ? [5, 4] : []);
       ctx.beginPath(); ctx.moveTo(lx, top - 11); ctx.lineTo(lx + 14, top - 11); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = '#537365'; ctx.fillText(text, lx + 18, top - 7);
-      lx += 24 + ctx.measureText(text).width;
+      ctx.fillStyle = '#537365'; ctx.fillText(line.label, lx + 18, top - 7);
+      lx += 24 + ctx.measureText(line.label).width;
     }
-    ctx.textAlign = 'right'; ctx.fillStyle = '#537365';
-    ctx.fillText(`T+${(endOf() - originOf()).toFixed(2)} s`, right, top - 7);
 
     if (hover !== null && angles.length) {
       const near = angles.reduce((best, s) => Math.abs(s.t - hover) < Math.abs(best.t - hover) ? s : best, angles[0]);
       const cursor = x(near.t);
       ctx.strokeStyle = '#688077'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]);
       ctx.beginPath(); ctx.moveTo(cursor, top - 4); ctx.lineTo(cursor, bottom); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = ANGLE_COLOR.pose;
-      ctx.textAlign = cursor > (left + right) / 2 ? 'right' : 'left';
-      const dx = cursor > (left + right) / 2 ? -6 : 6;
-      const command = Number.isFinite(near.command) ? ` · 设定 ${near.command.toFixed(2)}°` : '';
-      ctx.fillText(`${(near.t - originOf()).toFixed(2)} s · 实际 ${near.pose.toFixed(2)}°${command}`,
-                   cursor + dx, top + 10);
+      if (plot === plots[0]) {
+        ctx.fillStyle = ANGLE_COLOR.pose;
+        ctx.textAlign = cursor > (left + right) / 2 ? 'right' : 'left';
+        const dx = cursor > (left + right) / 2 ? -6 : 6;
+        const command = Number.isFinite(near.command) ? ` · 设定 ${near.command.toFixed(2)}°` : '';
+        ctx.fillText(`${(near.t - originOf()).toFixed(2)} s · 实际 ${near.pose.toFixed(2)}°${command}`,
+                     cursor + dx, top + 10);
+      }
     }
   }
 
-  if (canvas) {
-    canvas.addEventListener('wheel', event => {
+  function draw() {
+    if (!plots.length) return;
+    if (empty) setEmpty(empty, online ? 'ok' : 'error', online ? '等待采样' : '车端未连接');
+    const waiting = angles.length < 2 && flows.length < 2;
+    if (empty) empty.hidden = !waiting;
+    if (waiting) {
+      for (const plot of plots) {
+        const ctx = plot.canvas.getContext('2d');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, plot.canvas.width, plot.canvas.height);
+      }
+      return;
+    }
+    for (const plot of plots) paint(plot);
+  }
+
+  for (const {canvas: plotCanvas} of plots) {
+    plotCanvas.addEventListener('wheel', event => {
       if (angles.length < 2) return;
       event.preventDefault();
       const r = windowRange(), full = fullRange();
-      const rect = canvas.getBoundingClientRect();
+      const rect = plotCanvas.getBoundingClientRect();
       const fraction = Math.max(0, Math.min(1,
         (event.clientX - rect.left - PAD.left) / Math.max(1, rect.width - PAD.left - PAD.right)));
       const anchor = r.start + fraction * r.span;
@@ -390,15 +466,15 @@ export function setupRigTest({ready}) {
       view = {start: anchor - fraction * span, span};
       draw();
     }, {passive: false});
-    canvas.addEventListener('pointerdown', event => {
+    plotCanvas.addEventListener('pointerdown', event => {
       if (angles.length < 2 || event.button !== 0) return;
       drag = {x: event.clientX, start: windowRange().start};
-      canvas.setPointerCapture(event.pointerId);
+      plotCanvas.setPointerCapture(event.pointerId);
     });
-    canvas.addEventListener('pointermove', event => {
+    plotCanvas.addEventListener('pointermove', event => {
       if (angles.length < 2) return;
       if (drag) {
-        const rect = canvas.getBoundingClientRect();
+        const rect = plotCanvas.getBoundingClientRect();
         const span = windowRange().span;
         view = {start: drag.start - (event.clientX - drag.x) / Math.max(1, rect.width - PAD.left - PAD.right) * span, span};
         hover = null;
@@ -407,10 +483,10 @@ export function setupRigTest({ready}) {
       }
       draw();
     });
-    canvas.addEventListener('pointerup', () => { drag = null; });
-    canvas.addEventListener('pointercancel', () => { drag = null; });
-    canvas.addEventListener('pointerleave', () => { drag = null; hover = null; draw(); });
-    canvas.addEventListener('dblclick', () => { view = null; hover = null; draw(); });
+    plotCanvas.addEventListener('pointerup', () => { drag = null; });
+    plotCanvas.addEventListener('pointercancel', () => { drag = null; });
+    plotCanvas.addEventListener('pointerleave', () => { drag = null; hover = null; draw(); });
+    plotCanvas.addEventListener('dblclick', () => { view = null; hover = null; draw(); });
   }
 
   // ---- 开始 / 停止 ----

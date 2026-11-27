@@ -95,7 +95,7 @@ bash pvision.sh stop
 
 ### 参数管理
 
-实车与仿真共用一套配置格式：`real.yaml`、`sim.yaml` 都是完整配置，默认项登记在 `configs/defaults.yaml`。
+实车与仿真共用一套配置格式：`real.yaml`、`sim.yaml` 都是完整配置，默认项登记在 `configs/system.yaml` 的 `default` 段。
 页面「应用到内存」把参数交给对应对象重新构造，「保存到文件」才写回 yaml 并保留注释。
 
 ---
@@ -104,13 +104,17 @@ bash pvision.sh stop
 
 | 文件 | 用途 |
 |---|---|
-| `configs/defaults.yaml` | 默认配置登记表：实车、仿真各指向一个配置文件 |
+| `configs/system.yaml` | 系统设置（推流、日志、诊断包），外加 `default` 段：实车、仿真各指向一个配置文件 |
 | `configs/real.yaml` | 实车参数：识别、跟踪、瞄准、开火、相机标定、串口，外加仿真环境参数（实车不读） |
 | `configs/sim.yaml` | 仿真源默认参数：与 `real.yaml` 同构，可单独调仿真 |
 
 
+`configs/` 不入版本库：相机内外参、云台安装矩阵这类参数每台机器自己标定，调参结果也只对一台车有效。
+仓库里只放 `configs.default/` 模板，`configs/` 为空时 `pvision.sh build / run / start` 会自动复制一份；
+模板本身要跟着代码一起改，改完同步到各车。
+
 两份完整配置都带仿真环境参数（场景、相机安装、虚拟云台、弹丸物理），车端按名取键、不读这一段；
-网页参数下拉列出 `configs/` 下所有完整配置，默认项登记在 `configs/defaults.yaml`。相机单独调试（`camera_test`）直接读 `configs/real.yaml`，没有单独的相机配置。
+网页参数下拉列出 `configs/` 下所有完整配置，默认项登记在 `configs/system.yaml`。相机单独调试（`camera_test`）直接读 `configs/real.yaml`，没有单独的相机配置。
 
 启动时校验参数范围，非法值直接抛异常退出，不会带着错参数跑。
 

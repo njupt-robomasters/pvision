@@ -1,5 +1,0 @@
-# 默认配置登记表：`pvision.sh run`、网页「设为默认」读写本文件
-# 实车默认取 real，仿真默认取 sim；两行都相对仓库根目录
-# 两行可以指向同一个文件，也可以交叉指向
-real: configs/real.yaml
-sim: configs/sim.yaml

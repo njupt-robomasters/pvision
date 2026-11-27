@@ -24,3 +24,6 @@ configs/observation_workbench.local.yaml.*.tmp
 configs/observation_live.local.yaml
 configs/observation_live.local.yaml.*.tmp
 Thumbs.db
+
+# 每台机器自己的配置与标定：仓库里只留 configs.default/ 模板，缺文件时 pvision.sh 自动复制
+/configs/

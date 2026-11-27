@@ -25,12 +25,22 @@ SUDOERS="/etc/sudoers.d/aim"
 UNIT="/etc/systemd/system/$SERVICE.service"
 
 get_default_config() {
-    local registry="$ROOT/configs/defaults.yaml"
+    local registry="$ROOT/configs/system.yaml"
     local value=""
     if [[ -f "$registry" ]]; then
-        value=$(sed -n 's/^real:[[:space:]]*//p' "$registry" | head -1)
+        value=$(sed -n '/^default:/{n;s/^[[:space:]]*real:[[:space:]]*//p;q}' "$registry" | head -1)
     fi
     echo "${value:-configs/real.yaml}"
+}
+
+# configs/ 不入库（每台机器自己标定、自己调参），缺文件时按仓库里的模板补一份
+ensure_configs() {
+    if compgen -G "$ROOT/configs/*.yaml" > /dev/null; then
+        return
+    fi
+    echo "[configs] configs/ 为空，按 configs.default/ 复制一份"
+    mkdir -p "$ROOT/configs"
+    cp -n "$ROOT/configs.default/"*.yaml "$ROOT/configs/"
 }
 
 get_debug_socket() {
@@ -94,6 +104,7 @@ cmd_install_deps() {
 
 cmd_build() {
     echo "[build] 编译 C++ 目标..."
+    ensure_configs
     mkdir -p "$BUILD"
     # 切换到 Ninja 时旧的 Makefile build 目录需要清理
     if [[ -f "$BUILD/Makefile" && ! -f "$BUILD/build.ninja" ]]; then
@@ -116,6 +127,7 @@ cmd_build() {
 }
 
 cmd_run() {
+    ensure_configs
     local cfg="$ROOT/$(get_default_config)"
     mkdir -p "$LOG_DIR"
 
@@ -172,6 +184,7 @@ cmd_start() {
         echo "[start] 没有 systemd，请用 pvision.sh run 前台运行"
         exit 1
     fi
+    ensure_configs
     sudo systemctl start "$SERVICE"
     echo "[start] $SERVICE 已启动"
 }

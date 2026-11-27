@@ -1,7 +1,7 @@
 import { request, post } from './workbench.js';
 
 // 相机标定页：棋盘格抓拍 → 内参 → 外参。
-// 抓拍分两批：内参（相机不动、棋盘格动）与外参（棋盘格不动、云台带动相机转），只留在服务端内存里。
+// 抓拍只有一个池子：求解内参就用这一池，求解外参也用这一池，内参取当前配置里已应用的值。
 // 抓拍只在预览检测到棋盘格时可用，抓完只记个数，图片不留在页面上。
 
 const MATRIX_CELLS = {camera_matrix: 9, distort_coeffs: 5, R_camera2gimbal: 9, t_camera2gimbal: 3};
@@ -16,9 +16,9 @@ const MATRIX_TAGS = {
 export function setupCalibration({ready}) {
   const find = id => document.getElementById(id);
 
-  let counts = {intrinsics: 0, handeye: 0};
+  let count = 0;
   let intrinsics = null, handeye = null, current = {}, currentPath = '';
-  let busy = false, target = 'intrinsics', detected = false;
+  let busy = false, detected = false;
   let boardCorners = [], boardTimer = null, patternFilled = false;
   const filled = {};   // 每格填进去的值（已截到 6 位），用来判断用户有没有改
 
@@ -30,7 +30,7 @@ export function setupCalibration({ready}) {
   async function loadState() {
     try {
       const data = await request('calibration');
-      counts = {intrinsics: 0, handeye: 0, ...(data.counts ?? {})};
+      count = data.count ?? 0;
       intrinsics = data.intrinsics ?? null;
       handeye = data.handeye ?? null;
       current = data.current ?? {};
@@ -124,20 +124,8 @@ export function setupCalibration({ready}) {
   function renderCounts() {
     const badge = find('cal-count-badge');
     if (!badge) return;
-    const total = counts.intrinsics + counts.handeye;
-    badge.textContent = total ? `内参 ${counts.intrinsics} 张 · 外参 ${counts.handeye} 张` : '暂无抓拍';
+    badge.textContent = count ? `已抓拍 ${count} 张` : '暂无抓拍';
   }
-
-  const targetButtons = [...document.querySelectorAll('#cal-target [data-target]')];
-  function setTarget(next) {
-    target = next;
-    for (const button of targetButtons) {
-      button.setAttribute('aria-pressed', String(button.dataset.target === next));
-    }
-    setText('cal-status', '');
-    refreshButtons();
-  }
-  for (const button of targetButtons) button.onclick = () => setTarget(button.dataset.target);
 
   // ---- 内参结果 ----
   function currentIntrinsics() {
@@ -202,15 +190,15 @@ export function setupCalibration({ready}) {
       find('cal-board-preview').disabled = busy || !on;
       if (!on) toggleBoardPreview(false);
     }
-    // 只有识别到棋盘格才允许抓拍：抓一张没有角点的图只会污染这批样本
+    // 只有识别到棋盘格才允许抓拍：抓一张没有角点的图只会污染这一池样本
     if (find('cal-capture')) find('cal-capture').disabled = busy || !on || !detected;
-    if (find('cal-clear')) find('cal-clear').disabled = busy || !counts[target];
-    if (find('cal-calibrate')) find('cal-calibrate').disabled = busy || counts.intrinsics < 6;
-    if (find('cal-handeye')) find('cal-handeye').disabled = busy || counts.handeye < 3 || !hasIntrinsics();
+    if (find('cal-clear')) find('cal-clear').disabled = busy || !count;
+    if (find('cal-calibrate')) find('cal-calibrate').disabled = busy || count < 6;
+    if (find('cal-handeye')) find('cal-handeye').disabled = busy || count < 3 || !hasIntrinsics();
   }
 
   function hasIntrinsics() {
-    return Array.isArray(intrinsics?.camera_matrix) || Array.isArray(current.camera_matrix);
+    return Array.isArray(current.camera_matrix);
   }
 
   async function errorMessage(response) {
@@ -232,7 +220,6 @@ export function setupCalibration({ready}) {
     busy = true; refreshButtons();
     const statusEl = find('cal-status');
     if (statusEl) statusEl.textContent = '正在抓拍…';
-    const label = target === 'intrinsics' ? '内参' : '外参';
     try {
       const {cleared} = await post('calibration/pattern', pattern());
       const response = await fetch('api/live/capture');
@@ -242,7 +229,7 @@ export function setupCalibration({ready}) {
       const added = await fetch('api/calibration/add', {
         method: 'POST',
         headers: {'Content-Type': 'image/png', 'Content-Length': png.byteLength,
-                  'X-Quaternion': quaternion, 'X-Target': target},
+                  'X-Quaternion': quaternion},
         body: png,
       });
       if (!added.ok) throw new Error(await errorMessage(added));
@@ -250,8 +237,8 @@ export function setupCalibration({ready}) {
       await loadState();
       if (statusEl) {
         statusEl.textContent = cleared
-          ? `棋盘格规格变了，旧抓拍已清空；本张记入${label}，共 ${result.count} 张`
-          : `本张记入${label}，共 ${result.count} 张`;
+          ? `棋盘格规格变了，旧抓拍已清空；本张计入，共 ${result.count} 张`
+          : `本张计入，共 ${result.count} 张`;
       }
     } catch (error) {
       if (statusEl) statusEl.textContent = `抓拍失败：${error.message}`;
@@ -259,14 +246,14 @@ export function setupCalibration({ready}) {
     busy = false; refreshButtons();
   }
 
-  // ---- 清空：只清当前这一批，解出来的结果留着做对比 ----
+  // ---- 清空：解出来的结果留着做对比 ----
   async function clearViews() {
     busy = true; refreshButtons();
     setText('cal-status', '正在清空…');
     try {
-      await post('calibration/clear', {group: target});
+      await post('calibration/clear', {});
       await loadState();
-      setText('cal-status', `已清空${target === 'intrinsics' ? '内参' : '外参'}抓拍`);
+      setText('cal-status', '已清空抓拍');
     } catch (error) {
       setText('cal-status', `清空失败：${error.message}`);
     }
@@ -287,30 +274,16 @@ export function setupCalibration({ready}) {
     busy = false; refreshButtons();
   }
 
-  // ---- 外参标定：内参沿用求解结果，没有就用配置文件里的值 ----
+  // ---- 外参标定：内参取当前配置（已应用到内存或已存盘），不看格子里填的值 ----
   async function solveHandeye() {
-    const matrix = intrinsics?.camera_matrix ?? current.camera_matrix;
-    const distortion = intrinsics?.distort_coeffs ?? current.distort_coeffs ?? [0, 0, 0, 0, 0];
-    if (!Array.isArray(matrix)) {
-      setText('cal-status', '没有可用内参：先求解内参，或确认配置文件里有 camera_matrix');
+    if (!hasIntrinsics()) {
+      setText('cal-status', '当前配置没有内参：先求解内参并应用，或确认配置文件里有 camera_matrix');
       return;
     }
     busy = true; refreshButtons();
-    setText('cal-status', '正在读取云台安装矩阵…');
-    let r_g2i;
+    setText('cal-status', '正在求解外参…');
     try {
-      const config = await request('params/real/backend');
-      r_g2i = config.current?.R_gimbal2imubody;
-      if (!r_g2i) throw new Error('配置文件缺少 R_gimbal2imubody');
-    } catch (error) {
-      setText('cal-status', `读取安装矩阵失败：${error.message}，按单位矩阵继续`);
-      r_g2i = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-    }
-    setText('cal-status', `正在求解外参（内参取${intrinsics ? '本次求解结果' : '配置文件'}）…`);
-    try {
-      handeye = await post('calibration/handeye', {
-        camera_matrix: matrix, distort_coeffs: distortion, R_gimbal2imubody: r_g2i,
-      });
+      handeye = await post('calibration/handeye', {});
       const off = handeye.offset_deg ?? {};
       setText('cal-status', `外参求解完成：偏航 ${off.yaw?.toFixed(2)}° 俯仰 ${off.pitch?.toFixed(2)}° 滚转 ${off.roll?.toFixed(2)}°`);
       await loadState();

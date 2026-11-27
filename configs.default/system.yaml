@@ -14,3 +14,8 @@ log:
   keep_days: 7
   # logs/ 总体积上限 MB，超出后从最旧的日志删起
   max_mb: 200
+
+# 默认配置登记表：`pvision.sh run` 与网页「设为默认」读写本段
+default:
+  real: configs/real.yaml
+  sim: configs/sim.yaml

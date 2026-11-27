@@ -118,7 +118,7 @@
       <div class="settings-page cal-page">
         <section class="card cal-capture">
           <div class="title"><h2>棋盘格抓拍</h2><span id="cal-count-badge" class="badge">暂无抓拍</span></div>
-          <p class="field-note">内参：相机不动、棋盘格在画面里换姿态；外参：棋盘格贴墙不动、云台带着相机转。两批分开抓拍，抓拍只留在内存里，刷新页面或重启服务即清空。</p>
+          <p class="field-note">点「开始预览」，画面里摆好棋盘格（勾出绿点就是识别到了）再点「抓拍」，抓够张数后点下面「求解内参」或「求解外参」。抓拍只留在内存，刷新页面或重启服务即清空。</p>
           <div class="cal-capture-body">
             <div class="cal-block">
               <h3>设置与抓拍</h3>
@@ -126,11 +126,6 @@
                 <label>内角点列数 <input id="cal-cols" type="number" min="2" max="40" step="1" value="8"></label>
                 <label>内角点行数 <input id="cal-rows" type="number" min="2" max="40" step="1" value="6"></label>
                 <label>方格边长 (mm) <input id="cal-square" type="number" min="1" max="500" step="any" value="30"></label>
-              </div>
-              <div id="cal-target" class="cal-target" role="group" aria-label="抓拍记入哪一批">
-                <span>记入</span>
-                <button type="button" data-target="intrinsics" aria-pressed="true">内参</button>
-                <button type="button" data-target="handeye" aria-pressed="false">外参</button>
               </div>
               <div class="cal-actions">
                 <button id="cal-board-preview" type="button" aria-pressed="false" disabled>开始预览</button>
@@ -151,7 +146,7 @@
         </section>
         <section class="card cal-result-card">
           <div class="title"><h2>相机内参</h2></div>
-          <p class="field-note">焦距、光心与畸变。相机不动、手持棋盘格在画面里换位置和倾角，至少 6 张，建议 15 张以上。</p>
+          <p class="field-note">相机不动，手持棋盘格在画面里换位置和倾角，至少 6 张。</p>
           <div class="cal-actions">
             <button id="cal-calibrate" class="primary" disabled>求解内参</button>
           </div>
@@ -173,7 +168,7 @@
         </section>
         <section class="card cal-result-card">
           <div class="title"><h2>相机外参</h2></div>
-          <p class="field-note">相机到云台的旋转与平移：棋盘格贴墙不动，云台带着相机转多个偏航、俯仰角抓拍，每张同时记下当时的云台姿态。内参沿用「相机内参」这一批的结果，没有求解结果时用配置文件里的值。</p>
+          <p class="field-note">棋盘格贴墙不动，云台带着相机转多个偏航和俯仰，至少 3 张。内参取当前配置（已应用到内存或已存盘的），不看下面格子里填的值。</p>
           <div class="cal-actions">
             <button id="cal-handeye" class="primary" disabled>求解外参</button>
           </div>
@@ -200,7 +195,7 @@
       <div class="rig-page">
         <section class="card rig-card" id="rig-test-card">
           <div class="title"><h2>云台响应与图像延迟</h2></div>
-          <p class="field-note">一次摆动测两件事。云台：设定角与云台实际角的纯延迟、最大角加速度、幅值比。图像：画面角速度相对 IMU 偏航角速度的滞后，正值表示图像比 IMU 晚，就是 image_delay_s 要补的量。姿态 200 Hz、画面 30 Hz，按各自时间戳对齐。</p>
+          <p class="field-note">一次摆动测两件事。云台：设定角与云台实际角的纯延迟、均方根角加速度、幅值比。图像：画面角速度相对 IMU 偏航角速度的滞后，晚多少就是 image_delay_s 要补多少。姿态按 IMU 速率（约 200 Hz）、画面按相机帧率，按各自时间戳对齐。</p>
           <div class="rig-test-body">
             <div class="rig-controls">
               <form id="rig-form" class="fields rig-form" novalidate>
@@ -213,15 +208,17 @@
               <div class="rig-lag">
                 <span>图像滞后</span>
                 <output id="rt-lag">—</output>
+                <small id="rt-lag-conf" class="rig-conf"></small>
                 <button id="rt-write" type="button" disabled>写入图像延时</button>
               </div>
-              <p id="rt-lag-note" class="field-note">开始摆动后给出图像相对 IMU 的滞后，正值表示图像比 IMU 晚</p>
               <dl id="rt-results" class="metrics-grid" hidden></dl>
+              <p id="rt-samples" class="rig-samples" hidden></p>
               <output id="rt-status" role="status"></output>
             </div>
             <figure class="rig-plot">
-              <div class="plot"><canvas id="rt-chart" aria-label="云台实际角、设定角与画面 / IMU 角速度"></canvas>
+              <div class="plot"><canvas id="rt-chart" aria-label="云台实际角与设定角"></canvas>
                 <div id="rt-empty" class="empty-state"><b>点「开始」后显示实际角、设定角与角速度</b></div></div>
+              <div class="plot"><canvas id="rt-rate" aria-label="画面角速度与 IMU 角速度"></canvas></div>
             </figure>
           </div>
         </section>

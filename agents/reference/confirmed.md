@@ -50,7 +50,7 @@
 
 ## 参数与网页
 
-- 参数文件统一放 `configs/`：`real.yaml` 与 `sim.yaml` 都是完整配置，默认项登记在 `configs/defaults.yaml`
+- 参数文件统一放 `configs/`：`real.yaml` 与 `sim.yaml` 都是完整配置，默认项登记在 `configs/system.yaml` 的 `default` 段；`configs/` 不入库（每台机器自己标定、自己调参），仓库只放 `configs.default/` 模板
 - 页内不再单独提供应用 / 保存入口，统一走页头的「应用到内存 / 保存到文件 / 重新加载 / 设为默认」
 - 实车页面的参数改动即改即生效：前端分区连带重建识别网络，相机参数变化会重开相机
 - 网页帧字段由 `web/frames.py` 统一生成，实车与仿真共用同一套通道含义

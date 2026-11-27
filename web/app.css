@@ -466,24 +466,29 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .rig-form select, .rig-form input { min-height: 36px; }
 .rig-plot { display: grid; gap: 10px; min-width: 0; margin: 0; }
 .rig-plot .plot { margin: 0; }
-#rt-chart { height: clamp(300px, 44vh, 470px); cursor: crosshair; }
+/* 角度一张、角速度一张，上下排列，共用时间轴 */
+#rt-chart, #rt-rate { height: clamp(160px, 23vh, 250px); cursor: crosshair; }
 /* 开始 / 停止是一个按钮：运行时绿色，和「停止预览」同一套视觉 */
 .rig-toggle { width: 100%; min-height: 38px; }
 .rig-toggle[data-running=true] { background: #dcf0e6; border-color: #1e9d80; color: #146b52; }
 /* 图像滞后放在开始按钮下面，替代原来的画面预览位置 */
-.rig-lag { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.rig-lag { display: flex; align-items: baseline; gap: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .rig-lag > span { font-size: 12.5px; color: var(--muted); }
 .rig-lag output { font: 650 17px/1.2 Consolas, monospace; color: var(--pine); font-variant-numeric: tabular-nums; }
 .rig-lag output[data-state=ok] { color: #146b52; }
 .rig-lag output[data-state=warn] { color: #a75c00; }
-.rig-lag button { margin-left: auto; }
+.rig-lag .rig-conf { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.rig-lag button { margin-left: auto; align-self: center; }
 .rig-controls .field-note { padding: 0; margin: 0; }
 .rig-controls #rt-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 样本数单独一行，只做核对用，不进结论卡片 */
+.rig-samples { margin: 0; color: var(--muted); font: 11.5px/1.5 Consolas, monospace; font-variant-numeric: tabular-nums; }
 .rig-controls #rt-status { display: block; min-height: 1.4em; margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
 .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin: 0; padding: 0; }
 .metrics-grid > div { display: grid; gap: 3px; padding: 8px 10px; border: 1px solid #e2ebe6; border-radius: 8px; background: #fff; }
 .metrics-grid dt { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
 .metrics-grid dd { margin: 0; font: 650 13.5px/1.3 Consolas, monospace; color: var(--pine); font-variant-numeric: tabular-nums; }
+.metrics-grid dd small { display: block; margin-top: 2px; font-weight: 400; font-size: 11px; color: var(--muted); }
 .metrics-grid dd[data-state=failed] { color: #b93940; }
 
 /* 徽标状态：测试中绿色，未连接灰色 */
@@ -556,7 +561,7 @@ h3 { font-size: 14.5px; }
   .cal-result > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .cal-result dt { grid-column: 1 / -1; }
   .cal-result .cal-head { display: none; }
-  #rt-chart { height: clamp(220px, 32vh, 300px); }
+  #rt-chart, #rt-rate { height: clamp(140px, 22vh, 200px); }
   /* 标题栏空间不够时状态条折到第二行，整串信息不丢 */
   .title { flex-wrap: wrap; }
   .feed-status { margin-left: 0; width: 100%; justify-content: flex-start; flex-wrap: wrap; }
@@ -625,6 +630,7 @@ h3 { font-size: 14.5px; }
 .cal-target > span { font-size: 12.5px; color: var(--muted); }
 .cal-target button { min-height: 32px; padding: 0 14px; }
 .cal-target button[aria-pressed=true] { background: #dcf0e6; border-color: #1e9d80; color: #146b52; }
+
 /* 预览按钮按下时给出明确状态，和「开始 / 停止」一致 */
 #cal-board-preview[aria-pressed=true] { background: #dcf0e6; border-color: #1e9d80; color: #146b52; }
 .cal-block > h3 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; color: var(--muted); display: flex; align-items: baseline; gap: 8px; }

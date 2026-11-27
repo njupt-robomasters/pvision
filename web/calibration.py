@@ -1,7 +1,7 @@
 """网页标定：棋盘格内参标定与相机—云台手眼标定（替代原 calibration/ 目录下的命令行工具）。
 
-抓拍只留在内存里（角点与当时的四元数），不落盘。抓拍分两批：
-内参（相机不动、棋盘格在画面里换姿态）与外参（棋盘格不动、云台带着相机转），各解各的。
+抓拍只留在内存里（角点与当时的四元数），不落盘，也不分批：求解内参就用这一池，
+求解外参也用这一池，内参由调用方传入（网页传当前配置里已应用的值）。
 手眼标定沿用原 calibrate_handeye.cpp 的做法：云台在世界系的姿态来自 IMU 四元数，
 标定板相对相机来自 PnP，cv2.calibrateHandEye 解出 R/t_camera2gimbal。
 """
@@ -14,7 +14,6 @@ import numpy as np
 CRITERIA = (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 30, 0.01)
 # 只开自适应阈值与归一化：FAST_CHECK 在画面偏暗、棋盘格偏小时会直接判没有
 DETECT_FLAGS = cv2.CALIB_CB_ADAPTIVE_THRESH | cv2.CALIB_CB_NORMALIZE_IMAGE
-GROUPS = ('intrinsics', 'handeye')
 
 
 def quaternion_matrix(w, x, y, z):
@@ -74,16 +73,14 @@ class Calibration:
     def __init__(self):
         self.lock = threading.Lock()
         self.pattern = {'cols': 8, 'rows': 6, 'square_mm': 30.0}
-        self.views = []  # {index, group, corners, q_wxyz, size}
+        self.views = []  # {index, corners, q_wxyz, size}
         self.next_index = 1
         self.intrinsics = None  # 最近一次求解结果，换棋盘格规格或清空抓拍都留着对比
         self.handeye = None
 
     def describe(self):
         with self.lock:
-            return {'pattern': self.pattern,
-                    'counts': {group: sum(1 for view in self.views if view['group'] == group)
-                               for group in GROUPS},
+            return {'pattern': self.pattern, 'count': len(self.views),
                     'intrinsics': self.intrinsics, 'handeye': self.handeye}
 
     def set_pattern(self, values):
@@ -124,10 +121,8 @@ class Calibration:
                 'corners': [[float(x) / image.shape[1], float(y) / image.shape[0]]
                             for x, y in corners.reshape(-1, 2)]}
 
-    def add(self, png, q_wxyz, group):
+    def add(self, png, q_wxyz):
         """加入一张抓拍；没检测到棋盘格就拒收，无效样本只会把标定拉坏。"""
-        if group not in GROUPS:
-            raise ValueError(f'抓拍用途须为 {"/".join(GROUPS)}')
         image = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
         if image is None:
             raise ValueError('抓拍图像无法解码')
@@ -139,24 +134,21 @@ class Calibration:
         with self.lock:
             index = self.next_index
             self.next_index += 1
-            self.views.append({'index': index, 'group': group, 'corners': corners, 'q_wxyz': q_wxyz,
+            self.views.append({'index': index, 'corners': corners, 'q_wxyz': q_wxyz,
                                'size': (image.shape[1], image.shape[0])})
-            count = sum(1 for view in self.views if view['group'] == group)
+            count = len(self.views)
         return {'index': index, 'count': count}
 
-    def clear(self, group=None):
-        """清空抓拍；group 为空时两批一起清。已解出的结果不动，方便解完内参再清空抓外参。"""
+    def clear(self):
+        """清空抓拍；已解出的结果不动，方便解完内参再清空抓外参。"""
         with self.lock:
-            if group is None:
-                self.views = []
-            else:
-                self.views = [view for view in self.views if view['group'] != group]
+            self.views = []
 
     def calibrate(self):
         with self.lock:
-            views = [view for view in self.views if view['group'] == 'intrinsics']
+            views = list(self.views)
             if len(views) < 6:
-                raise ValueError(f'内参抓拍 {len(views)} 张，至少需要 6 张（建议 15 张以上，覆盖画面四角和不同倾角）')
+                raise ValueError(f'抓拍 {len(views)} 张，至少需要 6 张（建议 15 张以上，覆盖画面四角和不同倾角）')
             sizes = {view['size'] for view in views}
             if len(sizes) != 1:
                 raise ValueError('抓拍分辨率不一致，请清空后重新抓拍')
@@ -172,9 +164,9 @@ class Calibration:
     def solve_handeye(self, camera_matrix, distort_coeffs, r_gimbal2imubody):
         """用给定内参解手眼外参；camera_matrix 等为车端 yaml 格式（行优先列表）。"""
         with self.lock:
-            views = [view for view in self.views if view['group'] == 'handeye']
+            views = list(self.views)
             if len(views) < 3:
-                raise ValueError('外参抓拍不足 3 张；棋盘格贴墙不动，云台带着相机转多个偏航和俯仰角')
+                raise ValueError('抓拍不足 3 张；棋盘格贴墙不动，云台带着相机转多个偏航和俯仰角')
             matrix = np.array(camera_matrix, float).reshape(3, 3)
             distortion = np.array(distort_coeffs, float)
             r_g2i = np.array(r_gimbal2imubody, float).reshape(3, 3)

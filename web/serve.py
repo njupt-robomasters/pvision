@@ -181,16 +181,21 @@ class Handler(SimpleHTTPRequestHandler):
                 # 规格变了会清空抓拍：告诉页面清了几张，免得以为样本还在
                 return self.send_json(200, {'cleared': self.calibration.set_pattern(payload)})
             if path == '/api/calibration/clear':
-                payload = self.read_body()
-                self.calibration.clear(payload.get('group'))
+                self.read_body()
+                self.calibration.clear()
                 return self.send_json(200, {})
             if path == '/api/calibration/calibrate':
                 result = self.calibration.calibrate()
                 return self.send_json(200, result)
             if path == '/api/calibration/handeye':
-                payload = self.read_body()
+                self.read_body()
+                # 内参取当前配置：文件值叠加已应用到内存的改动，页面格子里改过还没应用的不算
+                config = self.car_profile.merged()
+                for key in ('camera_matrix', 'distort_coeffs', 'R_gimbal2imubody'):
+                    if key not in config:
+                        raise ValueError(f'当前配置缺少 {key}，先求解内参并应用')
                 return self.send_json(200, self.calibration.solve_handeye(
-                    payload['camera_matrix'], payload['distort_coeffs'], payload['R_gimbal2imubody']))
+                    config['camera_matrix'], config['distort_coeffs'], config['R_gimbal2imubody']))
             if path == '/api/calibration/apply':
                 payload = self.read_body()
                 self._profile_for('real').apply_keys('frontend', validate_values(payload['values']))
@@ -466,9 +471,8 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             raise ValueError('X-Quaternion 须为 w,x,y,z 四个浮点数') from None
-        group = self.headers.get('X-Target', 'intrinsics')
         png = self.rfile.read(length)
-        return self.send_json(200, self.calibration.add(png, q_wxyz, group))
+        return self.send_json(200, self.calibration.add(png, q_wxyz))
 
 
 class Stream:
@@ -694,8 +698,8 @@ def serial_ports(sysfs='/sys', devices='/dev'):
 def main():
     parser = argparse.ArgumentParser(description='sp_cdc 网页调试台')
     parser.add_argument('--port', type=int, default=8765)
-    parser.add_argument('--sim-config', default=None, help='仿真初始配置（默认取 configs/defaults.yaml 的 sim）')
-    parser.add_argument('--car-config', default=None, help='实车初始配置（默认取 configs/defaults.yaml 的 real）')
+    parser.add_argument('--sim-config', default=None, help='仿真初始配置（默认取 configs/system.yaml 的 default 段）')
+    parser.add_argument('--car-config', default=None, help='实车初始配置（默认取 configs/system.yaml 的 default 段）')
     parser.add_argument('--car-socket', default='/tmp/pvision.sock', help='车端 DebugLink 的 Unix 域套接字路径')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--sim-only', action='store_true', help='只启仿真，不连车端')

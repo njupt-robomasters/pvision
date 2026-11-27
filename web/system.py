@@ -45,7 +45,7 @@ export:
   max_mb: {export_max_mb}
   # 是否把最近的画面帧一起打进诊断包
   images: {images}
-"""
+{registry}"""
 ACTIONS = {
     'restart': ['systemctl', 'restart', 'aim'],
     'reboot':  ['systemctl', 'reboot'],
@@ -169,11 +169,24 @@ def _number(section, key, default):
     return float(value)
 
 
+def registry_block():
+    """system.yaml 里还存着默认配置登记（default 段），重写设置时原样带回，别把它删掉。"""
+    try:
+        section = (yaml.safe_load(PREF_FILE.read_text(encoding='utf-8')) or {}).get('default') or {}
+    except (OSError, yaml.YAMLError):
+        section = {}
+    real = section.get('real') or 'configs/real.yaml'
+    sim = section.get('sim') or 'configs/sim.yaml'
+    return ('\n# 默认配置登记表：`pvision.sh run` 与网页「设为默认」读写本段\n'
+            f'default:\n  real: {real}\n  sim: {sim}\n')
+
+
 def write_prefs(prefs):
     # log 与 export 都有 max_mb，模板占位符按用途分开取名，避免 format 关键字冲突
     text = PREF_TEMPLATE.format(**prefs['stream'], level=prefs['log']['level'],
                                 log_max_mb=prefs['log']['max_mb'], seconds=prefs['export']['seconds'],
-                                export_max_mb=prefs['export']['max_mb'], images=prefs['export']['images'])
+                                export_max_mb=prefs['export']['max_mb'], images=prefs['export']['images'],
+                                registry=registry_block())
     PREF_FILE.parent.mkdir(parents=True, exist_ok=True)
     PREF_FILE.write_text(text, encoding='utf-8')
 
