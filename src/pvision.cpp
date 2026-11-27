@@ -1,8 +1,11 @@
 #include <fmt/core.h>
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <memory>
+#include <mutex>
+#include <thread>
 #include <nlohmann/json.hpp>
 #include <opencv2/opencv.hpp>
 #include <optional>
@@ -34,17 +37,54 @@ constexpr double RAD2DEG = 57.29577951308232;
 constexpr double DEG2RAD = 1 / RAD2DEG;
 
 // 云台响应测试：在测试开始时的姿态上叠加方波或正弦，一直摆动到停止，测试期间强制不开火
+// 主循环与 200 Hz 姿态推送线程同时访问，字段一律走锁
 struct GimbalTest
 {
+  std::mutex mutex;
   bool active = false;
   std::string mode, axis;
   double amplitude = 0, frequency = 1.0;
   double base_yaw = 0, base_pitch = 0;
   steady_clock::time_point start;
+  Eigen::Matrix3d R_gimbal2imubody = Eigen::Matrix3d::Identity();
+
+  bool running()
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    return active;
+  }
+
+  void stop()
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    active = false;
+  }
+
+  void begin(const std::string & mode_, const std::string & axis_, double amplitude_, double frequency_,
+    double yaw, double pitch, const Eigen::Matrix3d & R_g2i)
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    mode = mode_;
+    axis = axis_;
+    amplitude = amplitude_;
+    frequency = frequency_;
+    base_yaw = yaw;
+    base_pitch = pitch;
+    R_gimbal2imubody = R_g2i;
+    start = steady_clock::now();
+    active = true;
+  }
+
+  Eigen::Matrix3d gimbal2imubody()
+  {
+    std::lock_guard<std::mutex> lock(mutex);
+    return R_gimbal2imubody;
+  }
 
   // 返回该时刻的设定角（rad）；点停止才结束
   std::optional<std::pair<double, double>> setpoint(steady_clock::time_point now)
   {
+    std::lock_guard<std::mutex> lock(mutex);
     if (!active) return std::nullopt;
     const double t = tools::delta_time(now, start);
     double signal;
@@ -150,12 +190,46 @@ int main(int argc, char * argv[])
   auto last_log = steady_clock::now();
   double fps = 0;
 
+  // 云台响应用 200 Hz 姿态：主循环跟着相机走（曝光 30 ms 时每秒只有 30 个点），
+  // 测试期间单开一路按 IMU 上报速率把云台姿态与设定角发给网页，时间戳与图像同一时钟。
+  // 网页按时间对齐画面与姿态算延迟，所以这里的 t 必须是采样这一刻的 steady_clock。
+  std::thread pose_thread([&] {
+    Eigen::Vector4d last{0, 0, 0, 0};
+    while (!exiter.exit()) {
+      if (!test.running() || !link.connected()) {
+        last = Eigen::Vector4d::Zero();
+        std::this_thread::sleep_for(milliseconds(8));
+        continue;
+      }
+      const auto now = steady_clock::now();
+      const auto q = minipc.q();
+      const Eigen::Vector4d raw{q.w(), q.x(), q.y(), q.z()};
+      // 串口还没来新样本时不要重复发：重复点的差分是 0 rad/s，会把相关性拉偏
+      if ((raw - last).cwiseAbs().maxCoeff() == 0.0) {
+        std::this_thread::sleep_for(milliseconds(1));
+        continue;
+      }
+      last = raw;
+      const auto R_g2i = test.gimbal2imubody();
+      const Eigen::Matrix3d R = R_g2i.transpose() * q.normalized().toRotationMatrix() * R_g2i;
+      const auto ypr = tools::eulers(R, 2, 1, 0);
+      json message = {{"type", "imu"},
+                      {"t", duration<double>(now.time_since_epoch()).count()},
+                      {"pose_rad", {ypr[0], ypr[1]}}};
+      const auto setpoint = test.setpoint(now);
+      if (setpoint) message["setpoint_rad"] = json::array({setpoint->first, setpoint->second});
+      link.send(message);
+      std::this_thread::sleep_for(milliseconds(2));
+    }
+  });
+
   while (!exiter.exit()) {
     // ---- 调试台命令 ----
     // 放在取帧之前：相机未就绪时也能从网页下发调参、抓拍等命令
     if (was_connected && !link.connected()) {
       web_enemy.reset();
-      stream_image = flow_enabled = capture_pending = test.active = false;
+      stream_image = flow_enabled = capture_pending = false;
+      test.stop();
     }
     was_connected = link.connected();
     for (auto & message : link.poll()) {
@@ -215,24 +289,22 @@ int main(int argc, char * argv[])
         } else if (cmd == "gimbal_test") {
           const auto mode = message.at("mode").get<std::string>();
           if (mode == "off") {
-            test.active = false;
+            test.stop();
           } else {
+            const auto axis = message.at("axis").get<std::string>();
+            if ((mode != "square" && mode != "sine") || (axis != "yaw" && axis != "pitch")) {
+              throw std::invalid_argument("gimbal_test needs mode square|sine and axis yaw|pitch");
+            }
             const auto q = minipc.q();
             auto_aim::Solver probe = backend.solver();
             probe.set_R_gimbal2world(q);
             const auto ypr = tools::eulers(probe.R_gimbal2world(), 2, 1, 0);
-            test.mode = mode;
-            test.axis = message.at("axis");
-            test.amplitude = std::clamp(message.at("amplitude_deg").get<double>(), -30.0, 30.0) * DEG2RAD;
-            test.frequency = std::clamp(message.value("frequency_hz", 1.0), 0.05, 20.0);
-            if ((mode != "square" && mode != "sine") ||
-                (test.axis != "yaw" && test.axis != "pitch")) {
-              throw std::invalid_argument("gimbal_test needs mode square|sine and axis yaw|pitch");
-            }
-            test.base_yaw = ypr[0];
-            test.base_pitch = ypr[1];
-            test.start = steady_clock::now();
-            test.active = true;
+            // 姿态推送线程用同一套安装矩阵把四元数换成云台角，测试期间保持一致
+            const auto data = tools::load(config_path)["R_gimbal2imubody"].as<std::vector<double>>();
+            const Eigen::Matrix3d R_g2i = Eigen::Matrix<double, 3, 3, Eigen::RowMajor>(data.data());
+            test.begin(mode, axis,
+              std::clamp(message.at("amplitude_deg").get<double>(), -30.0, 30.0) * DEG2RAD,
+              std::clamp(message.value("frequency_hz", 1.0), 0.05, 20.0), ypr[0], ypr[1], R_g2i);
           }
         } else {
           throw std::invalid_argument("unknown cmd: " + cmd);
@@ -340,7 +412,7 @@ int main(int argc, char * argv[])
           {"shoot", command.shoot},
           {"yaw", command.yaw},
           {"pitch", command.pitch}}},
-        {"test", test.active ? json{{"mode", test.mode}, {"axis", test.axis}} : json(nullptr)},
+        {"test", test.running() ? json{{"mode", test.mode}, {"axis", test.axis}} : json(nullptr)},
       };
       // 画面运动（相位相关，160 px 宽灰度图）：用于画面与 IMU 的时间对齐
       if (flow_enabled && !img.empty()) {
@@ -397,5 +469,6 @@ int main(int argc, char * argv[])
     }
   }
 
+  pose_thread.join();
   return 0;
 }

@@ -137,19 +137,16 @@ class Handler(SimpleHTTPRequestHandler):
             if path == '/api/link/ports':
                 return self.send_json(200, {'ports': serial_ports()})
             if path == '/api/calibration/detect':
-                # 实时画面找棋盘格：只在页面打开「预览棋盘格」时轮询，避免一直占 CPU
+                # 实时画面找棋盘格：只在页面开预览时轮询，规格由页面按输入框传进来
                 if self.live is None:
                     return self.error(503, '车端调试链路未启动')
                 result = self.live.latest_image()
                 if result is None:
                     return self.error(404, '暂无画面')
-                return self.send_json(200, self.calibration.detect(result[1]))
-            if path.startswith('/api/calibration/view/'):
-                # 单张抓拍的预览 JPEG：画好角点，页面点开看角点提得准不准
-                data = self.calibration.preview(int(path.rsplit('/', 1)[1]))
-                if data is None:
-                    return self.error(404, '没有这张抓拍')
-                return self.send_binary('image/jpeg', data)
+                query = parse_qs(url.query)
+                cols = int(query.get('cols', ['0'])[0] or 0)
+                rows = int(query.get('rows', ['0'])[0] or 0)
+                return self.send_json(200, self.calibration.detect(result[1], cols, rows))
             if path == '/api/calibration':
                 state = self.calibration.describe()
                 state['current'] = calibration_current(self.car_profile)
@@ -181,14 +178,11 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.handle_calibration_add()
             if path == '/api/calibration/pattern':
                 payload = self.read_body()
-                self.calibration.set_pattern(payload)
-                return self.send_json(200, {})
-            if path == '/api/calibration/remove':
-                payload = self.read_body()
-                self.calibration.remove(int(payload['index']))
-                return self.send_json(200, {})
+                # 规格变了会清空抓拍：告诉页面清了几张，免得以为样本还在
+                return self.send_json(200, {'cleared': self.calibration.set_pattern(payload)})
             if path == '/api/calibration/clear':
-                self.calibration.clear()
+                payload = self.read_body()
+                self.calibration.clear(payload.get('group'))
                 return self.send_json(200, {})
             if path == '/api/calibration/calibrate':
                 result = self.calibration.calibrate()
@@ -472,18 +466,9 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError
         except ValueError:
             raise ValueError('X-Quaternion 须为 w,x,y,z 四个浮点数') from None
+        group = self.headers.get('X-Target', 'intrinsics')
         png = self.rfile.read(length)
-        # 用当前配置的内参给这张抓拍打分，抓一张就能看出角点提得好不好
-        values = load_map(self.car_profile.path) if self.car_profile else {}
-        intrinsics = (values['camera_matrix'], values['distort_coeffs'])             if 'camera_matrix' in values and 'distort_coeffs' in values else None
-        result, preview = self.calibration.add(png, q_wxyz, intrinsics)
-        self.send_response(200)
-        self.send_header('Content-Type', 'image/jpeg')
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Result', json.dumps(result, ensure_ascii=False))
-        self.send_header('Content-Length', len(preview))
-        self.end_headers()
-        self.wfile.write(preview)
+        return self.send_json(200, self.calibration.add(png, q_wxyz, group))
 
 
 class Stream:

@@ -11,8 +11,7 @@ import { setEmpty } from './empty.js';
 import { setupFrontendProfile } from './frontend_profile.js';
 import { setupCalibration } from './calibration.js';
 import { setupLink, displayLink } from './link.js';
-import { setupGimbalTest } from './gimbal_test.js';
-import { setupDelayTest } from './delay_test.js';
+import { setupRigTest } from './rig_test.js';
 import { fireChannels } from './fire_chart.js';
 import { readSettings, setupSettings, setSettings } from './settings.js';
 import { createStream } from './stream.js';
@@ -69,8 +68,7 @@ const HISTORY_SECONDS = 60;   // 250 Hz 下约 40 MB
 let selected = null, ready = false, busy = false, pointer, polling, lastCommand = '0,0,0', lastDrive = 0;
 // 曲线两种状态：实时跟随最新帧；暂停后窗口钉在 pausedAt，可自由缩放
 let paused = false, pausedAt = null;
-let gimbalTest = null;   // 云台响应测试面板，模块底部创建
-let delayTest = null;    // IMU 与视觉延迟，同一页的第二张卡
+let rigTest = null;      // 云台响应与图像延迟测试，模块底部创建
 let consoleExpanded = false;
 let lastChromePage = null;
 const SCATTER_FADE_S = 6;
@@ -335,27 +333,6 @@ function paintCamera(id, frame) {
   if (!canvas || painted.get(canvas) === frame) return;
   drawCamera(canvas, frame.camera, frame, sim.arena);
   painted.set(canvas, frame);
-}
-
-// 延迟标定的预览：用已经收到的这一帧，不额外订阅也不重复传输
-function drawDelayPreview() {
-  const canvas = get('delay-camera');
-  if (!canvas) return;
-  const bitmap = liveImage?.bitmap;
-  const ctx = canvas.getContext('2d');
-  if (bitmap) {
-    if (canvas.width !== bitmap.width || canvas.height !== bitmap.height) {
-      canvas.width = bitmap.width; canvas.height = bitmap.height;
-    }
-    ctx.drawImage(bitmap, 0, 0);
-  } else {
-    canvas.width = 640; canvas.height = 360;
-    ctx.fillStyle = '#101418';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
-  setEmpty(get('delay-camera-empty'), live.status === 'live' ? 'ok' : live.status === 'offline' ? 'error' : 'warn');
-  get('delay-camera-empty').hidden = Boolean(bitmap);
-  delayTest.overlay(live.newest ?? null);
 }
 
 // 链路带宽：页头常显，顺便当连接指示——0 B/s 且未连接说明后端没通
@@ -650,11 +627,9 @@ function display() {
   const plotState = {frames, selected: frame, reviewing};
   // 云台响应测试与当前页签无关：切到别的页面仍继续记录；两个测试只吃实车数据
   const testFrame = live.newest ?? live.frames.at(-1) ?? null;
-  gimbalTest.sample(testFrame);
-  delayTest.sample(testFrame);
-  gimbalTest.refresh(liveReady());
-  delayTest.refresh(liveReady());
-  if (page === 'calibration') { gimbalTest.show(); delayTest.show(); drawDelayPreview(); }
+  rigTest.sample(testFrame);
+  rigTest.refresh(liveReady());
+  if (page === 'calibration') rigTest.show();
 
   if (page === 'aim') {
     get('view-window').value = currentWindow();
@@ -678,7 +653,7 @@ function display() {
       displayLive();
     }
     // 测试期间云台指令来自测试信号，覆盖自瞄输出，曲线以测试为准
-    if (gimbalTest.active()) {
+    if (rigTest.active()) {
       get('curve-source').hidden = false;
       get('curve-source').textContent = '云台测试 · 测试指令覆盖自瞄输出';
     }
@@ -828,8 +803,7 @@ function setBusy(value) {
   updateRigInputs();
   get('view-window').disabled = value;
   updatePanels();
-  gimbalTest?.refresh();
-  delayTest?.refresh();
+  rigTest?.refresh();
   get('sim-layout').hidden = !ready;
   get('sim-unavailable').hidden = true;
   layoutConsole();
@@ -889,10 +863,8 @@ get('approve-fire').onclick = async () => {
   get('approve-fire').setAttribute('aria-pressed', String(Boolean(sim.fire_approved)));
 };
 
-// ---- 云台测试：叠加阶跃/正弦并记录响应曲线；与延迟标定都只走实车 ----
-delayTest = setupDelayTest();
-gimbalTest = setupGimbalTest({ready: liveReady,
-  onRun: on => (on ? delayTest.begin() : delayTest.finish())});
+// ---- 云台响应与图像延迟：一次摆动同时测跟随延迟与图像滞后，只走实车 ----
+rigTest = setupRigTest({ready: liveReady});
 
 // 拖动即回看：直接进入暂停态，按钮变成「继续」；滚轮再一滚回到实时
 function seek(id) {

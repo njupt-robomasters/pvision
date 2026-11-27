@@ -307,10 +307,6 @@ button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070;
 /* 相机预览区：画面铺满容器，占位文字居中 */
 .frontend-layout .feed { position: relative; }
 .frontend-layout .feed .camera-output { display: block; width: 100%; height: auto; border-radius: 8px; background: #101418; }
-/* 合格线这组跟着表单栅格排，切到正弦/扫频时整组收起 */
-.gt-limits { display: contents; }
-.gt-limits[hidden] { display: none; }
-
 /* 命中散布：浅底高对比，铺满卡片 */
 #shots-card .shots-panel { display: flex; flex-direction: column; gap: 8px; padding: 0 16px 14px; }
 #shots-canvas { width: 100%; height: 200px; border: 1px solid var(--line); border-radius: 8px; background: #f4f7f5; }
@@ -404,9 +400,8 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .cal-page > .cal-capture { grid-column: 1 / -1; }
 /* 内参与外参两张卡等高：说明文字长短不同，按钮行贴底对齐 */
 .cal-page > .cal-result-card { align-self: stretch; }
-.cal-result-card .cal-actions { margin-top: auto; }
 .cal-page .field-note { padding: 0 16px; margin: 0 0 10px; }
-.cal-capture-body { display: grid; grid-template-columns: minmax(200px, 250px) repeat(2, minmax(0, 1fr)); gap: 16px; padding: 2px 16px 16px; align-items: start; }
+.cal-capture-body { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 16px; padding: 2px 16px 16px; align-items: start; }
 .cal-capture-controls { display: grid; gap: 10px; min-width: 0; align-content: start; }
 .cal-pattern { margin: 0; }
 .cal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px 12px; }
@@ -419,21 +414,10 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .cal-manual .cal-actions { padding: 10px 0 12px; }
 .cal-manual .field-note { padding: 0; margin: 0 0 8px; }
 .cal-capture-controls .cal-actions { padding: 0; }
-.cal-view-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
-.cal-view-list { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; min-height: 34px; font-size: 12.5px; color: var(--muted); }
-.cal-empty { align-self: center; color: var(--muted); font-size: 12.5px; }
-.cal-view-item { display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 2px 0 8px; border-radius: 6px; font-size: 12px; font-weight: 650; border: 1px solid; cursor: default; font-variant-numeric: tabular-nums; }
-.cal-view-item button { border: 0; background: none; color: inherit; font-size: 15px; line-height: 1; padding: 2px 5px; cursor: pointer; border-radius: 4px; opacity: .55; }
-.cal-view-item button:hover { opacity: 1; background: #00000010; }
-.cal-view-item.ok { background: #e6f4ec; color: #196f42; border-color: #9fd4b2; }
-.cal-view-item.fail { background: #fdf2f4; color: #ae4051; border-color: #e8b4bb; }
-.cal-count { display: block; color: var(--muted); font-size: 12px; }
 .cal-live { display: grid; gap: 12px; align-content: start; }
 .cal-live figure { position: relative; margin: 0; display: grid; gap: 6px; }
 .cal-live canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 8px; background: #101418; }
 .cal-live figure > .empty-state { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 16 / 9; align-items: center; text-align: center; border-radius: 8px; }
-.cal-live figcaption, .cal-review figcaption { font-size: 12.5px; line-height: 1.45; color: var(--muted); min-height: 2.9em; }
-.cal-preview { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: #101418; }
 .cal-result { display: grid; gap: 0; padding: 0 16px 10px; margin: 0; }
 .cal-result > div { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid #edf1ee; }
 .cal-result > div:last-child { border-bottom: 0; }
@@ -473,39 +457,34 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .plot > .empty-state[data-state=error]::before { border-color: #d9a49c; background: radial-gradient(circle, #e8b6ae 0 30%, transparent 31%), radial-gradient(circle, #fbeae7 0 62%, transparent 63%); }
 .plot > .empty-state[data-state=error] b { color: #a3392d; }
 
-/* ---- 云台测试与延迟标定：左边参数与按钮、右边曲线，分析在下方 ---- */
+/* ---- 云台响应与图像延迟：左边参数、指标，右边一张曲线 ---- */
 .rig-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding-bottom: 16px; }
 .rig-card > .field-note { padding: 0 16px 10px; margin: 0; }
-.rig-test-body { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 20px; padding: 2px 16px 14px; align-items: start; }
+.rig-test-body { display: grid; grid-template-columns: minmax(250px, 320px) minmax(0, 1fr); gap: 20px; padding: 2px 16px 16px; align-items: start; }
 .rig-controls { display: grid; gap: 10px; min-width: 0; align-content: start; }
 .rig-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
-#gimbal-test-card select, #delay-form input { min-height: 36px; }
-.rig-plot { display: grid; gap: 10px; min-width: 0; }
+.rig-form select, .rig-form input { min-height: 36px; }
+.rig-plot { display: grid; gap: 10px; min-width: 0; margin: 0; }
 .rig-plot .plot { margin: 0; }
-#gt-chart { height: clamp(230px, 34vh, 360px); cursor: crosshair; }
-#delay-chart { height: clamp(150px, 20vh, 230px); }
-.rig-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 16px 12px; }
-.rig-controls .rig-actions { padding: 0; }
-.rig-actions output, #gt-status, #delay-status { min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
-#gt-status, #delay-status { display: block; min-height: 1.4em; margin: 0; }
-.rig-analysis { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 16px;
-  padding: 14px 16px 16px; border-top: 1px solid var(--line); background: #f8fbf9; }
-.rig-metrics h3, .rig-verdict h3 { margin: 0 0 8px; font: 650 12px/1.3 inherit; letter-spacing: .04em; color: var(--muted); }
+#rt-chart { height: clamp(300px, 44vh, 470px); cursor: crosshair; }
+/* 开始 / 停止是一个按钮：运行时绿色，和「停止预览」同一套视觉 */
+.rig-toggle { width: 100%; min-height: 38px; }
+.rig-toggle[data-running=true] { background: #dcf0e6; border-color: #1e9d80; color: #146b52; }
+/* 图像滞后放在开始按钮下面，替代原来的画面预览位置 */
+.rig-lag { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.rig-lag > span { font-size: 12.5px; color: var(--muted); }
+.rig-lag output { font: 650 17px/1.2 Consolas, monospace; color: var(--pine); font-variant-numeric: tabular-nums; }
+.rig-lag output[data-state=ok] { color: #146b52; }
+.rig-lag output[data-state=warn] { color: #a75c00; }
+.rig-lag button { margin-left: auto; }
+.rig-controls .field-note { padding: 0; margin: 0; }
+.rig-controls #rt-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rig-controls #rt-status { display: block; min-height: 1.4em; margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
 .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); gap: 8px; margin: 0; padding: 0; }
 .metrics-grid > div { display: grid; gap: 3px; padding: 8px 10px; border: 1px solid #e2ebe6; border-radius: 8px; background: #fff; }
 .metrics-grid dt { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
 .metrics-grid dd { margin: 0; font: 650 13.5px/1.3 Consolas, monospace; color: var(--pine); font-variant-numeric: tabular-nums; }
 .metrics-grid dd[data-state=failed] { color: #b93940; }
-.metrics-hint { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
-.rig-verdict p { margin: 0; font-size: 13px; color: var(--pine); line-height: 1.65; }
-.delay-preview { position: relative; max-width: 480px; }
-.delay-preview canvas { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #101418; }
-.delay-preview .empty-state { position: absolute; inset: 0; align-items: center; text-align: center; }
-.delay-flow { position: absolute; left: 10px; top: 8px; padding: 3px 8px; border-radius: 5px;
-  background: #0f2622cc; color: #d9f2e4; font: 12px/1.5 Consolas, monospace; font-variant-numeric: tabular-nums; }
-/* 合格线这组跟着表单栅格排，切到正弦/扫频时整组收起 */
-.gt-limits { display: contents; }
-.gt-limits[hidden] { display: none; }
 
 /* 徽标状态：测试中绿色，未连接灰色 */
 .badge[data-state=active] { color: #147a53; background: #e2f3e9; }
@@ -526,7 +505,7 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 /* ================= 字体与排版统一（2026-11-27） ================= */
 /* 正文 15 px 起，标签与说明 13 px：参数栏和下拉不再显得小一号 */
 :root { font-size: 15px; }
-label, small, dt, .field-note, .cal-count, .config-path { font-size: 13px; }
+label, small, dt, .field-note, .config-path { font-size: 13px; }
 .rig-verdict p, .rig-actions output, .config-bar output { font-size: 12.5px; }
 button, select, input[type=number] { min-height: 36px; padding: 6px 11px; font-size: 14px; }
 .fields label { font-size: 13px; gap: 4px; }
@@ -568,24 +547,23 @@ h3 { font-size: 14.5px; }
 
   /* 所有多列版面收成一列，顺序即阅读顺序 */
   .workspace, .analysis-layout, .profiles, .sim-layout, .settings-page,
-  .cal-page, .cal-capture-body, .cal-live, .rig-test-body, .rig-analysis,
+  .cal-page, .cal-capture-body, .rig-test-body,
   .frontend-layout, .rig-page { grid-template-columns: minmax(0, 1fr); }
-  .cal-page > .cal-capture { grid-column: auto; }
+  .cal-capture-body, .cal-page > .cal-capture { grid-column: auto; }
   .fields { grid-template-columns: minmax(0, 1fr); }
   #backend-parameters, #frontend-parameters { border-right: 0; padding-right: 0; }
   .console .fields { grid-template-columns: minmax(0, 1fr); }
   .cal-result > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .cal-result dt { grid-column: 1 / -1; }
   .cal-result .cal-head { display: none; }
-  #gt-chart { height: clamp(200px, 30vh, 260px); }
+  #rt-chart { height: clamp(220px, 32vh, 300px); }
   /* 标题栏空间不够时状态条折到第二行，整串信息不丢 */
   .title { flex-wrap: wrap; }
   .feed-status { margin-left: 0; width: 100%; justify-content: flex-start; flex-wrap: wrap; }
   .hud-text { white-space: normal; }
   canvas.camera-output, .cal-live canvas { width: 100%; }
   .card .title { padding-inline: 14px; }
-  .rig-actions, .rig-test-body, .rig-analysis, .cal-capture-body, .cal-actions { padding-inline: 14px; }
-  .rig-controls .rig-actions { padding-inline: 0; }
+  .rig-test-body, .cal-capture-body, .cal-actions { padding-inline: 14px; }
   .rig-card > .field-note, .cal-page .field-note { padding-inline: 14px; }
   .empty-state { padding: 14px 16px; }
 }
@@ -594,14 +572,13 @@ h3 { font-size: 14.5px; }
   :root { font-size: 14.5px; }
   h1 { font-size: 22px; }
   .config-bar .actions button { flex: 1 1 45%; font-size: 13px; }
-  .cal-view-item { height: 30px; font-size: 11.5px; }
-  .rig-analysis { gap: 12px; }
+  
 }
 
 /* 相机占位文字压在画面上，不再另起一块把卡片撑高 */
 .feed > .placeholder { position: absolute; inset: 0; background: #101418; }
 /* 延迟预览按列宽收着放，不占满整个卡片高度 */
-.delay-preview { max-width: 460px; }
+
 
 /* 单张棋盘格抓拍预览 */
 .view-dialog { border: 0; border-radius: 10px; padding: 0; max-width: min(94vw, 1100px); width: max-content; background: #fff; box-shadow: 0 18px 60px #0004; }
@@ -613,10 +590,6 @@ h3 { font-size: 14.5px; }
 /* 棋盘格抓拍：实时预览角点覆盖层、回看栏 */
 .cal-overlay { position: absolute; left: 0; top: 0; width: 100%; height: auto; aspect-ratio: 16 / 9; pointer-events: none; border-radius: 8px; }
 .cal-board-toggle { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
-.cal-review figure { position: relative; margin: 0; display: grid; gap: 6px; }
-.cal-review .empty-state { aspect-ratio: 16 / 9; align-items: center; text-align: center; border-radius: 8px; border: 1px dashed var(--line); }
-.cal-view-item { cursor: pointer; }
-.cal-view-item.selected { outline: 2px solid #1e9d80; outline-offset: 1px; }
 
 /* 诊断导出：时间轴右侧的保存控件，系统页的文件列表 */
 .timeline-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 2px; }
@@ -641,19 +614,20 @@ h3 { font-size: 14.5px; }
 
 /* 标定页：每块单独成框，图和文字各在自己的框里，列表单独一块 */
 .cal-block { display: grid; gap: 8px; align-content: start; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfdfc; min-width: 0; }
-.cal-block figure { margin: 0; display: grid; gap: 6px; position: relative; }
-/* 空状态压在画布上：只占 16:9 的画面区域，不把实时 / 回看两块撑出不同高度 */
+.cal-block figure { margin: 0; display: grid; gap: 6px; position: relative; max-width: 620px; }
+/* 空状态压在画布上：只占 16:9 的画面区域 */
 .cal-block figure > .placeholder { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 16 / 9; border-radius: 8px; }
-/* 实时与回看两块画面同宽同高：画布与图片都按 16:9 撑满，切块不再一高一矮 */
 /* 只给底图画布铺色：角点叠加画布在上面，铺色会把实时画面盖住 */
-.cal-block figure > canvas:not(.cal-overlay),
-.cal-block figure > img.cal-preview { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; border-radius: 8px; background: #101418; object-fit: contain; }
+.cal-block figure > canvas:not(.cal-overlay) { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; border-radius: 8px; background: #101418; object-fit: contain; }
 .cal-block figure > canvas.cal-overlay { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+/* 抓拍记入哪一批：内参 / 外参两段式，选中填色 */
+.cal-target { display: flex; align-items: center; gap: 6px; }
+.cal-target > span { font-size: 12.5px; color: var(--muted); }
+.cal-target button { min-height: 32px; padding: 0 14px; }
+.cal-target button[aria-pressed=true] { background: #dcf0e6; border-color: #1e9d80; color: #146b52; }
 /* 预览按钮按下时给出明确状态，和「开始 / 停止」一致 */
 #cal-board-preview[aria-pressed=true] { background: #dcf0e6; border-color: #1e9d80; color: #146b52; }
 .cal-block > h3 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; color: var(--muted); display: flex; align-items: baseline; gap: 8px; }
-.cal-list-block { margin: 0 16px 16px; }
-.cal-list-block .cal-view-list { max-height: 96px; overflow-y: auto; }
 .cal-capture-body .cal-actions { padding: 0; }
 .cal-capture-body .cal-pattern { display: grid; grid-template-columns: 1fr; gap: 6px; }
 .cal-grid { display: grid; gap: 6px; max-width: 430px; }

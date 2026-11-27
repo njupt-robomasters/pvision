@@ -34,6 +34,9 @@ class LiveLink:
         self.received = None
         self.start = None
         self.latest = {}
+        # 云台测试期间车端按 IMU 速率推的姿态：暂存到下一帧一起带给网页
+        self.poses = deque(maxlen=4096)
+        self.pose_last = None
         self.image = None  # (帧时刻 s, JPEG bytes, 缩放)
         # 最近画面：诊断导出时一起打包；只留 10 fps，再密对分析没有帮助
         self.images = deque(maxlen=IMAGE_SAMPLES)
@@ -315,6 +318,8 @@ class LiveLink:
                     last = self.images[-1][0] if self.images else None
                     if last is None or message['t'] - last >= IMAGE_MIN_GAP_S:
                         self.images.append((message['t'], payload))
+            elif kind == 'imu':
+                self.receive_pose(message)
             elif kind == 'capture':
                 with self.lock:
                     self.captures[message['id']] = {'png': payload, 'q_wxyz': message['q_wxyz']}
@@ -323,6 +328,22 @@ class LiveLink:
                 with self.lock:
                     self.acks[message['id']] = message
                     self.lock.notify_all()
+
+    def receive_pose(self, message):
+        """车端 200 Hz 姿态：时间戳与画面同一时钟，网页按时间对齐算图像滞后。"""
+        pose = message.get('pose_rad')
+        if not pose:
+            return
+        with self.lock:
+            if self.start is None:
+                return
+            # 串口没来新样本时车端不重复发；这里再挡一次完全相同的点，防止差分为 0
+            value = (pose[0], pose[1], message.get('setpoint_rad'))
+            if value == self.pose_last:
+                return
+            self.pose_last = value
+            self.poses.append((message['t'] - self.start, pose[0], pose[1],
+                               message.get('setpoint_rad')))
 
     def receive_frame(self, message):
         now = time.monotonic()
@@ -357,6 +378,9 @@ class LiveLink:
                                                        'bullet_speed_reported', 'image_size')}
             while len(self.history) > 1 and frame['time'] - self.history[0]['time'] > self.window_s:
                 self.history.popleft()
+            # 上一帧之后积攒的高频姿态随这一帧下发：30 Hz 的帧、200 Hz 的点，一起算延迟
+            frame['pose_history'] = list(self.poses)
+            self.poses.clear()
 
 
 def finite(value):
