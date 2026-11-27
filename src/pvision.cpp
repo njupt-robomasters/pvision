@@ -33,33 +33,25 @@ namespace
 constexpr double RAD2DEG = 57.29577951308232;
 constexpr double DEG2RAD = 1 / RAD2DEG;
 
-// 云台响应测试：在测试开始时的姿态上叠加阶跃或正弦，测试期间强制不开火
+// 云台响应测试：在测试开始时的姿态上叠加方波或正弦，一直摆动到停止，测试期间强制不开火
 struct GimbalTest
 {
   bool active = false;
   std::string mode, axis;
-  double amplitude = 0, frequency = 0, duration = 0;
+  double amplitude = 0, frequency = 1.0;
   double base_yaw = 0, base_pitch = 0;
   steady_clock::time_point start;
 
-  // 返回该时刻的设定角（rad）；超时自动结束
+  // 返回该时刻的设定角（rad）；点停止才结束
   std::optional<std::pair<double, double>> setpoint(steady_clock::time_point now)
   {
     if (!active) return std::nullopt;
     const double t = tools::delta_time(now, start);
-    if (t > duration) {
-      active = false;
-      return std::nullopt;
-    }
     double signal;
-    if (mode == "step") {
-      signal = t >= 0.5 ? amplitude : 0.0;
-    } else if (mode == "sweep") {
-      // 对数扫频：一个十倍频程（起始频率 → 10 倍），相位为瞬时角频率的积分
-      constexpr double RATIO = 10.0;
-      const double omega0 = 2 * M_PI * frequency;
-      const double k = std::log(RATIO) / std::max(1e-6, duration);
-      signal = amplitude * std::sin(omega0 / k * (std::exp(k * t) - 1));
+    if (mode == "square") {
+      // 方波：前半周期 +幅度，后半周期 -幅度，起始即跳变，便于看纯延迟
+      const double phase = std::fmod(t * frequency, 1.0);
+      signal = amplitude * (phase < 0.5 ? 1.0 : -1.0);
     } else {
       signal = amplitude * std::sin(2 * M_PI * frequency * t);
     }
@@ -233,10 +225,9 @@ int main(int argc, char * argv[])
             test.axis = message.at("axis");
             test.amplitude = std::clamp(message.at("amplitude_deg").get<double>(), -30.0, 30.0) * DEG2RAD;
             test.frequency = std::clamp(message.value("frequency_hz", 1.0), 0.05, 20.0);
-            test.duration = std::clamp(message.value("duration_s", 5.0), 0.5, 30.0);
-            if ((mode != "step" && mode != "sine" && mode != "sweep") ||
+            if ((mode != "square" && mode != "sine") ||
                 (test.axis != "yaw" && test.axis != "pitch")) {
-              throw std::invalid_argument("gimbal_test needs mode step|sine|sweep and axis yaw|pitch");
+              throw std::invalid_argument("gimbal_test needs mode square|sine and axis yaw|pitch");
             }
             test.base_yaw = ypr[0];
             test.base_pitch = ypr[1];

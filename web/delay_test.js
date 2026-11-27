@@ -1,22 +1,19 @@
 import { post } from './workbench.js';
 import { setEmpty } from './empty.js';
 
-// IMU 与视觉延迟：车端逐帧算画面角增量，网页取一段时间内的画面角速度与 IMU 偏航角速度做互相关
-// 采集与拟合都在服务端（web/live.py 的 start_delay / delay_fit），这里管开始、停止、展示、写盘
-// 画面角速度与 IMU 偏航角速度一直画着，采集只是把服务端的拟合窗口圈出来
+// 视觉延迟：云台测试摆动期间，车端逐帧算画面角增量（相位相关），
+// 网页把画面角速度与 IMU 偏航角速度做互相关，找图像相对 IMU 的滞后。
+// 与云台测试同起同停：不点「开始」不采样、不拟合，只显示画面与说明。
 
 const WINDOW_S = 20;      // 常驻曲线保留最近 20 s
 const PAD = {left: 46, right: 12, top: 26, bottom: 24};
-const DEG = 180 / Math.PI;
+const FIT_EVERY_MS = 1500;  // 测试期间拟合周期，数值跟手
+const FIT_SECONDS = 6;      // 拟合窗口
 
 export function setupDelayTest() {
   const get = id => document.getElementById(id);
-  const start = get('delay-start');
   const write = get('delay-write');
-  const badge = get('delay-badge');
-  const status = get('delay-status');
   const results = get('delay-results');
-  const verdict = get('delay-verdict');
   const canvas = get('delay-chart');
   const empty = get('delay-chart-empty');
   const flowLabel = get('delay-flow');
@@ -26,26 +23,16 @@ export function setupDelayTest() {
   let previous = null;      // 上一帧的 (t, yaw)，用来求 IMU 偏航角速度
 
   const set = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
-  const setBadge = (text, active) => {
-    if (!badge) return;
-    if (badge.textContent !== text) badge.textContent = text;
-    badge.dataset.state = active ? 'active' : '';
-  };
 
-  // 延迟标定只走实车：车端逐帧算 flow_rad，网页只负责开始、拟合与写盘
+  // 延迟标定只走实车：车端逐帧算 flow_rad，网页负责拟合与写盘
   function refresh(connected = online) {
     online = connected;
-    if (start) {
-      const label = running ? '停止并拟合' : '开始采集';
-      if (start.textContent !== label) start.textContent = label;
-      start.disabled = !online && !running;
-      start.dataset.running = String(running);
+    if (write) write.disabled = !result;
+    if (empty) {
+      setEmpty(empty, online ? 'ok' : 'error', online ? '等待采样' : '车端未连接',
+        running ? '' : '点「开始」后显示画面角速度与 IMU 偏航角速度');
+      empty.hidden = series.length >= 2;
     }
-    if (write) write.disabled = !online && !result;
-    if (!badge) return;
-    const text = !online ? '未连接' : running ? '采集中' : result ? '已测' : '待机';
-    if (badge.textContent !== text) badge.textContent = text;
-    badge.dataset.state = !online ? 'off' : running ? 'active' : '';
   }
 
   function paint() {
@@ -64,10 +51,7 @@ export function setupDelayTest() {
       return div;
     }));
     results.hidden = false;
-    const trusted = result.correlation >= 0.6 && result.samples >= 40;
-    set(verdict, trusted
-      ? `图像比 IMU 滞后 ${(result.delay_s * 1000).toFixed(1)} ms，相关系数 ${result.correlation.toFixed(3)}，可以写入配置。`
-      : `这一次不可信：相关系数 ${result.correlation.toFixed(3)}、样本 ${result.samples} 对。摆动幅度加大、速度匀速些再测。`);
+    refresh();
   }
 
   // ---- 曲线与画面标注 ----
@@ -80,24 +64,18 @@ export function setupDelayTest() {
   }
 
   function sample(frame) {
-    if (!frame || frame.time == null) return;
+    if (!running || !frame || frame.time == null) return;
     const yaw = yawOf(frame);
     let imu = null;
     if (yaw != null && previous && frame.time > previous.t) {
       imu = Math.atan2(Math.sin(yaw - previous.yaw), Math.cos(yaw - previous.yaw)) / (frame.time - previous.t);
     }
     if (yaw != null) previous = {t: frame.time, yaw};
-    const flowDelta = frame.flow_rad?.[0];
-    let flow = null;
-    if (Number.isFinite(flowDelta)) {
-      const last = series.at(-1);
-      if (!last || frame.time > last.t) {
-        // flow_rad 对应的就是这一帧与前一张图的间隔
-        flow = last ? flowDelta / Math.max(1e-3, frame.time - last.t) : null;
-      }
-    }
     const last = series.at(-1);
     if (last && frame.time <= last.t) return;
+    const flowDelta = frame.flow_rad?.[0];
+    let flow = null;
+    if (Number.isFinite(flowDelta) && last) flow = flowDelta / Math.max(1e-3, frame.time - last.t);
     series.push({t: frame.time, flow, imu});
     while (series.length > 4 && series.at(-1).t - series[0].t > WINDOW_S) series.shift();
     paintFlow(frame);
@@ -109,15 +87,10 @@ export function setupDelayTest() {
     if (!flowLabel) return;
     const delta = frame?.flow_rad?.[0];
     if (!Number.isFinite(delta)) { flowLabel.hidden = true; return; }
-    const rate = series.at(-1)?.flow;
     const last = series.at(-1);
-    const imu = last?.imu;
     flowLabel.hidden = false;
-    const parts = [`画面 ${rate == null ? '—' : rate.toFixed(2)} rad/s`];
-    parts.push(`IMU ${imu == null ? '—' : imu.toFixed(2)} rad/s`);
-    if (rate != null && imu != null && (Math.abs(rate) > 1e-3 || Math.abs(imu) > 1e-3)) {
-      parts.push(`同向差 ${(rate - imu).toFixed(2)}`);
-    }
+    const parts = [`画面 ${last?.flow == null ? '—' : last.flow.toFixed(2)} rad/s`,
+                   `IMU ${last?.imu == null ? '—' : last.imu.toFixed(2)} rad/s`];
     set(flowLabel, parts.join(' · '));
   }
 
@@ -155,9 +128,8 @@ export function setupDelayTest() {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const usable = series.filter(point => point.flow != null || point.imu != null);
-    if (empty) setEmpty(empty, online ? 'ok' : 'error', online ? '等待采样' : '车端未连接');
-    if (usable.length < 2) { if (empty) empty.hidden = false; return; }
-    if (empty) empty.hidden = true;
+    if (empty) empty.hidden = usable.length >= 2;
+    if (usable.length < 2) return;
     const start = series[0].t, end = series.at(-1).t;
     const span = Math.max(1, end - start);
     const values = usable.flatMap(point => [point.flow, point.imu]).filter(Number.isFinite);
@@ -173,8 +145,6 @@ export function setupDelayTest() {
       ctx.beginPath(); ctx.moveTo(left, py); ctx.lineTo(right, py); ctx.stroke();
       ctx.fillText(`${value.toFixed(2)}`, left - 6, py + 4);
     }
-    ctx.textAlign = 'left';
-    ctx.fillText(`${start - start >= 0 ? '0.0' : ''}`, left, height - 6);
     ctx.textAlign = 'right'; ctx.fillText(`${span.toFixed(0)} s`, right, height - 6);
 
     const line = (read, color) => {
@@ -196,54 +166,46 @@ export function setupDelayTest() {
     ctx.fillStyle = '#1766a1'; ctx.fillText('— IMU 偏航角速度', left + 100, top - 10);
   }
 
-  async function finish() {
-    clearTimeout(timer); timer = null;
-    if (!running) return;
-    running = false; refresh();
-    setBadge('拟合中', true);
-    const seconds = Number(get('delay-seconds')?.value) || 6;
-    const limit = Number(get('delay-limit')?.value) || 0.2;
+  async function fit(final = false) {
     try {
-      result = await post('live/delay-fit', {seconds, limit});
+      result = await post('live/delay-fit', {seconds: FIT_SECONDS, limit: 0.2});
       paint();
-      setBadge('已测', false);
-      set(status, '拟合完成，结果见下方指标');
     } catch (error) {
-      result = null; paint();
-      setBadge('待机', false);
-      set(status, `拟合失败：${error.message}`);
+      if (final) set(results ? document.querySelector('#delay-results') : null, '');
     }
   }
 
+  // 云台测试点开始：打开车端光流并每 1.5 s 拟合一次
   async function begin() {
-    if (!online || running) return;
-    const seconds = Math.max(2, Math.min(20, Number(get('delay-seconds')?.value) || 6));
-    result = null; paint();
-    running = true; refresh();
-    set(status, `采集 ${seconds} s：现在摆动云台`);
-    try {
-      await post('live/delay-begin', {seconds});
-      clearTimeout(timer);
-      timer = setTimeout(finish, (seconds + 0.3) * 1000);
-    } catch (error) {
-      running = false; refresh();
-      set(status, `启动失败：${error.message}`);
-    }
+    running = true; result = null; series = []; previous = null;
+    paint(); draw();
+    try { await post('live/delay-flow', {on: true}); } catch {}
+    clearInterval(timer);
+    timer = setInterval(() => fit(false), FIT_EVERY_MS);
+  }
+
+  // 云台测试点停止：关掉光流，做最后一次拟合
+  async function finish() {
+    if (!running) return;
+    running = false;
+    clearInterval(timer); timer = null;
+    try { await post('live/delay-flow', {on: false}); } catch {}
+    await fit(true);
+    draw(); refresh();
   }
 
   async function writeConfig() {
     if (!result) return;
     try {
       const data = await post('live/delay-write', {value: result.delay_s});
-      set(status, data.applied
+      set(document.querySelector('#gt-verdict'), data.applied
         ? `已写入 ${data.path} 的 image_delay_s = ${data.value}，车端已按新值重建自瞄`
         : `已写入 ${data.path} 的 image_delay_s = ${data.value}，车端未连接，重载配置后生效`);
     } catch (error) {
-      set(status, `写入失败：${error.message}`);
+      set(document.querySelector('#gt-verdict'), `写入失败：${error.message}`);
     }
   }
 
-  if (start) start.onclick = () => { if (running) finish(); else begin(); };
   if (write) write.onclick = writeConfig;
   window.addEventListener('resize', draw);
   refresh();
@@ -251,13 +213,14 @@ export function setupDelayTest() {
   return {
     sample,
     overlay,
-    // 每帧同步连接状态：断开时按钮禁用、徽标显示未连接
+    begin,
+    finish,
     refresh,
     show() { draw(); },
     reset() {
-      result = null; running = false; clearTimeout(timer); timer = null;
+      result = null; running = false; clearInterval(timer); timer = null;
       series = []; previous = null;
-      paint(); refresh(); draw();
+      paint(); draw(); refresh();
     },
   };
 }

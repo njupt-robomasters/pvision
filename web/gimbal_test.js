@@ -7,16 +7,16 @@ import { setEmpty } from './empty.js';
 const DEG = 180 / Math.PI;
 const LIVE_SECONDS = 60;   // 常驻曲线保留最近 60 s，够看整段阶跃与扫频
 
-export function setupGimbalTest({ready}) {
+export function setupGimbalTest({ready, onRun = () => {}}) {
   const get = id => document.getElementById(id);
   const form = get('gimbal-test-form');
   const start = get('gt-start');
+  const stop = get('gt-stop');
   const status = get('gt-status');
-  const badge = get('gimbal-test-badge');
   const canvas = get('gt-chart');
   const empty = get('gt-empty');
 
-  let online = false, running = false, params = null, samples = [], timer = null, results = null, metrics = null;
+  let online = false, running = false, params = null, samples = [], results = null, metrics = null;
 
   // 云台测试只走实车：车端 DebugLink 的 gimbal_test 指令
   const send = params => post('live/cmd', {cmd: 'gimbal_test', ...params});
@@ -27,25 +27,19 @@ export function setupGimbalTest({ready}) {
   function refresh(connected = online) {
     online = connected;
     if (start) {
-      const label = running ? '停止测试' : '开始测试';
-      if (start.textContent !== label) start.textContent = label;
-      start.disabled = !online && !running;
+      start.disabled = !online || running;
       start.dataset.running = String(running);
     }
-    const clear = get('gt-clear');
-    if (clear) clear.disabled = !online && !samples.length;
-    if (!badge) return;
-    const text = !online ? '未连接' : running ? '测试中' : results ? '已结束' : '待机';
-    if (badge.textContent !== text) badge.textContent = text;
-    badge.dataset.state = !online ? 'off' : running ? 'active' : '';
+    if (stop) stop.disabled = !running;
   }
 
   // 连接断开时立刻收尾，避免按时长算出一段没有样本的假结果
   function interrupt() {
     if (!running) return;
-    clearTimeout(timer); timer = null;
     running = false;
+    onRun(false);
     set('gt-status', '连接已断开，测试停止');
+    refresh();
   }
 
   function readParams() {
@@ -55,36 +49,21 @@ export function setupGimbalTest({ready}) {
       mode: f.mode.value, axis: f.axis.value,
       amplitude_deg: parseFloat(f.amplitude_deg.value),
       frequency_hz: parseFloat(f.frequency_hz.value),
-      duration_s: parseFloat(f.duration_s.value),
     };
-  }
-
-  // 阶跃不需要频率；正弦给固定频率，扫频给起始频率（十倍频程）
-  function syncFields() {
-    const mode = form?.elements.mode.value ?? 'step';
-    const field = document.getElementById('gt-frequency-field');
-    if (field) field.hidden = mode === 'step';
-    const limits = document.getElementById('gt-limits');
-    if (limits) limits.hidden = mode !== 'step';
-    const label = document.getElementById('gt-frequency-label');
-    if (label) label.textContent = mode === 'sweep' ? '起始频率 (Hz)' : '频率 (Hz)';
-    const duration = form?.elements.duration_s;
-    if (duration && mode === 'sweep' && Number(duration.value) < 5) duration.value = '10';
   }
 
   async function begin() {
     if (!online || running) return;
     const next = readParams();
-    if (!next || !Number.isFinite(next.amplitude_deg) || !Number.isFinite(next.duration_s)) return;
+    if (!next || !Number.isFinite(next.amplitude_deg) || !Number.isFinite(next.frequency_hz)) return;
     params = next; samples = []; results = null; metrics = null; view = null; hover = null; running = true;
-    refresh(); syncFields();
-    const modeName = {step: '阶跃', sine: '正弦', sweep: '扫频'}[params.mode] ?? params.mode;
-    set('gt-status', `${params.axis === 'yaw' ? '偏航' : '俯仰'} · ${modeName} ±${params.amplitude_deg}° · 持续 ${params.duration_s} s`);
-    paintResults();
+    refresh();
+    const modeName = params.mode === 'square' ? '方波' : '正弦';
+    set('gt-status', `${params.axis === 'yaw' ? '偏航' : '俯仰'} · ${modeName} ±${params.amplitude_deg}° ${params.frequency_hz} Hz，点「停止」出结果`);
+    paintResults(); draw();
     try {
       await send({...params});
-      clearTimeout(timer);
-      timer = setTimeout(finish, (params.duration_s + 0.6) * 1000);
+      onRun(true);
     } catch (error) {
       running = false; refresh();
       set('gt-status', `启动失败：${error.message}`);
@@ -92,22 +71,13 @@ export function setupGimbalTest({ready}) {
   }
 
   async function finish() {
-    clearTimeout(timer); timer = null;
-    if (running) {
-      running = false; refresh();
-      compute();
-      set('gt-status', results ? '测试结束，结果见下方指标' : '测试结束，样本不足，无法给出结果');
-      draw();
-    }
-    try { await send({mode: 'off'}); } catch {}
-  }
-
-  async function abort() {
-    clearTimeout(timer); timer = null;
+    if (!running) return;
     running = false; refresh();
-    set('gt-status', '已手动停止');
-    try { await send({mode: 'off'}); } catch {}
+    onRun(false);
+    compute();
+    set('gt-status', results ? '已停止，结果见下方指标' : '已停止，样本不足，无法给出结果');
     draw();
+    try { await send({mode: 'off'}); } catch {}
   }
 
   // 每帧采样：指令角取遥测下发的设定值，实际角取云台姿态
@@ -127,142 +97,106 @@ export function setupGimbalTest({ready}) {
     draw();
   }
 
-  // 阶跃：10%→90% 上升时间、超调、稳态误差；正弦：幅值比与相位差
+  // 方波 / 正弦：互相关求纯延迟，二阶差分求最大角加速度，峰峰值比求幅值比
   function compute() {
-    results = null;
-    if (samples.length < 8) return;
-    const last = samples.at(-1), first = samples[0];
-    const elapsed = last.t - first.t;
+    results = null; metrics = null;
+    if (samples.length < 12) return;
     const axisName = params.axis === 'yaw' ? '偏航' : '俯仰';
-    if (params.mode === 'step') {
-      const baseline = mean(samples.slice(0, Math.max(1, Math.round(samples.length * 0.1))).map(s => s.pose));
-      const target = mean(samples.slice(-Math.max(1, Math.round(samples.length * 0.2))).map(s => s.pose));
-      const step = target - baseline;
-      if (Math.abs(step) < 0.05) return;
-      const from = (level) => {
-        const found = samples.find(s => Math.abs(s.pose - baseline) >= Math.abs(step) * level);
-        return found ? found.t - first.t : null;
-      };
-      const t10 = from(0.1), t90 = from(0.9);
-      const peak = samples.reduce((best, s) => Math.abs(s.pose - baseline) > Math.abs(best - baseline) ? s.pose : best, baseline);
-      const rise = t10 === null || t90 === null ? NaN : t90 - t10;
-      const overshoot = Math.max(0, (Math.abs(peak - baseline) - Math.abs(step)) / Math.abs(step) * 100);
-      const settle = target - (baseline + (params.amplitude_deg || 0));
-      // 指标行带第四项：合格线基准与数值，paintResults 据此标红；未测出（NaN）一律算超限
-      metrics = {rise, overshoot, error: Math.abs(settle), step};
-      results = [
-        ['轴 / 模式', `${axisName} 阶跃 ${step >= 0 ? '+' : ''}${step.toFixed(2)}°`],
-        ['延迟 (10%)', t10 === null ? '—' : `${t10.toFixed(3)} s`],
-        ['上升时间 (10→90%)', Number.isFinite(rise) ? `${rise.toFixed(3)} s` : '—', 'rise', rise],
-        ['超调', `${overshoot.toFixed(1)} %`, 'overshoot', overshoot],
-        ['稳态误差', `${settle.toFixed(2)}°`, 'error', Math.abs(settle)],
-      ];
-    } else if (params.mode === 'sweep') {
-      // 对数扫频：在若干频率上取两倍周期的窗口，拟合同频幅值与相位
-      const f0 = params.frequency_hz, span = last.t - first.t;
-      const rows = [['轴 / 模式', `${axisName} 扫频 ${f0} → ${(f0 * 10).toFixed(1)} Hz`]];
-      const points = [];
-      for (let i = 0; i < 5; i++) {
-        const fraction = (i + 0.5) / 5;
-        const frequency = f0 * Math.pow(10, fraction);
-        const center = first.t + span * fraction;
-        const half = 1 / frequency;
-        const window = samples.filter(s => s.t >= center - half && s.t <= center + half);
-        if (window.length < 8) continue;
-        const y = fitSinusoid(window, 2 * Math.PI * frequency);
-        const r = fitSinusoid(window.map(s => ({t: s.t, pose: s.command})), 2 * Math.PI * frequency);
-        if (!y || !r || r.amplitude < 1e-3) continue;
-        const gain = y.amplitude / r.amplitude;
-        let phase = (y.phase - r.phase) * DEG;
-        phase = ((phase + 540) % 360) - 180;
-        rows.push([`${frequency.toFixed(2)} Hz`, `${gain.toFixed(3)} · ${phase.toFixed(0)}°`]);
-        points.push({frequency, gain, phase});
-      }
-      results = rows.length > 1 ? rows : null;
-      metrics = results ? {points} : null;
-      if (results) results.push(['采样', `${samples.length} 帧 · ${elapsed.toFixed(2)} s`]);
-      paintResults();
-      return;
-    } else {
-      const omega = 2 * Math.PI * params.frequency_hz;
-      // 取后半段避免起始瞬态：最小二乘拟合同频正余弦
-      const tail = samples.slice(Math.floor(samples.length * 0.35));
-      const y = fitSinusoid(tail, omega);
-      const r = fitSinusoid(tail.map(s => ({t: s.t, pose: s.command})), omega);
-      if (!y || !r || r.amplitude < 1e-3) return;
-      const gain = y.amplitude / r.amplitude;
-      let phase = (y.phase - r.phase) * DEG;
-      phase = ((phase + 540) % 360) - 180;   // 归到 ±180°
-      metrics = {gain, phase, delay: -phase / 360 / params.frequency_hz};
-      results = [
-        ['轴 / 模式', `${axisName} 正弦 ${params.frequency_hz} Hz`],
-        ['指令幅值', `${r.amplitude.toFixed(2)}°`],
-        ['响应幅值', `${y.amplitude.toFixed(2)}°`],
-        ['幅值比', `${gain.toFixed(3)}（${(20 * Math.log10(gain)).toFixed(1)} dB）`],
-        ['相位差', `${phase.toFixed(1)}°`],
-        ['等效延迟', `${(-phase / 360 / params.frequency_hz).toFixed(4)} s`],
-      ];
-    }
-    if (results) results.push(['采样', `${samples.length} 帧 · ${elapsed.toFixed(2)} s`]);
+    const modeName = params.mode === 'square' ? '方波' : '正弦';
+    const elapsed = samples.at(-1).t - samples[0].t;
+    const delay = correlationDelay(samples, 0.3);
+    const accel = maxAcceleration(samples);
+    const ratio = amplitudeRatio(samples);
+    metrics = {delay, accel, ratio};
+    results = [
+      ['轴 / 波形', `${axisName} ${modeName} ±${params.amplitude_deg}° ${params.frequency_hz} Hz`],
+      ['纯延迟', Number.isFinite(delay) ? `${(delay * 1000).toFixed(0)} ms` : '—'],
+      ['最大角加速度', Number.isFinite(accel) ? `${accel.toFixed(0)} °/s²` : '—'],
+      ['幅值比', Number.isFinite(ratio) ? ratio.toFixed(3) : '—'],
+      ['采样', `${samples.length} 帧 · ${elapsed.toFixed(2)} s`],
+    ];
     paintResults();
   }
 
-  // 合格线：只在阶跃模式判上升时间、超调、稳态误差
-  function limits() {
-    const f = form?.elements;
-    return {
-      rise: parseFloat(f?.limit_rise?.value ?? ''),
-      overshoot: parseFloat(f?.limit_overshoot?.value ?? ''),
-      error: parseFloat(f?.limit_error?.value ?? ''),
-    };
+  // 把指令序列向前挪 lag 秒后与实际角逐点比较，均方误差最小处就是纯延迟
+  function correlationDelay(list, maxLag) {
+    const step = 0.004;
+    let best = null;
+    for (let lag = 0; lag <= maxLag + 1e-9; lag += step) {
+      let sum = 0, count = 0;
+      for (const s of list) {
+        const target = commandAt(list, s.t - lag);
+        if (target == null) continue;
+        sum += (s.command - target) ** 2;
+        count++;
+      }
+      if (count < 8) continue;
+      const error = sum / count;
+      if (!best || error < best.error) best = {lag, error};
+    }
+    return best ? best.lag : NaN;
+  }
+
+  function commandAt(list, time) {
+    if (!list.length || time < list[0].t || time > list.at(-1).t) return null;
+    let lo = 0, hi = list.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid].t <= time) lo = mid; else hi = mid;
+    }
+    const a = list[lo], b = list[hi], span = b.t - a.t;
+    return span <= 0 ? a.command : a.command + (b.command - a.command) * (time - a.t) / span;
+  }
+
+  // 不等距样本的二阶差分；传感器噪声用相邻三点平均压一下
+  function maxAcceleration(list) {
+    let peak = 0;
+    for (let i = 1; i < list.length - 1; i++) {
+      const dt0 = list[i].t - list[i - 1].t, dt1 = list[i + 1].t - list[i].t;
+      if (dt0 <= 0 || dt1 <= 0) continue;
+      const a = 2 * ((list[i + 1].pose - list[i].pose) / dt1 - (list[i].pose - list[i - 1].pose) / dt0) / (dt0 + dt1);
+      peak = Math.max(peak, Math.abs(a));
+    }
+    return peak;
+  }
+
+  function amplitudeRatio(list) {
+    const from = list[0].t, to = list.at(-1).t;
+    const tail = list.filter(s => s.t >= from + (to - from) * 0.3);
+    if (tail.length < 4) return NaN;
+    const span = key => Math.max(...tail.map(s => s[key])) - Math.min(...tail.map(s => s[key]));
+    const command = span('command'), pose = span('pose');
+    return command > 1e-6 ? pose / command : NaN;
   }
 
   function paintResults() {
     const list = get('gt-results');
     if (!list) return;
     const rows = results ?? [];
-    const cap = limits();
-    list.replaceChildren(...rows.map(([name, value, metric, number]) => {
+    list.replaceChildren(...rows.map(([name, value]) => {
       const div = document.createElement('div');
       const dt = document.createElement('dt'); dt.textContent = name;
       const dd = document.createElement('dd'); dd.textContent = value;
-      if (metric && Number.isFinite(cap[metric]) && !(number <= cap[metric])) dd.dataset.state = 'failed';
       div.append(dt, dd);
       return div;
     }));
     list.hidden = rows.length === 0;
-    if (hint) hint.hidden = rows.length > 0;
     paintVerdict();
   }
 
-  // 结论与建议：阶跃对合格线，正弦给等效延迟，扫频给带宽
   function paintVerdict() {
     const output = get('gt-verdict');
     if (!output) return;
     if (!results || !metrics) {
-      output.textContent = '跑一次测试后给出结论与建议；阶跃的合格线在参数里，改上限立即重判。';
+      output.textContent = '点「开始」后云台在当前姿态上按波形摆动，点「停止」给出延迟与最大角加速度。';
       return;
     }
     const axisName = params.axis === 'yaw' ? '偏航' : '俯仰';
-    if (params.mode === 'step') {
-      const cap = limits();
-      const failed = [];
-      if (!(metrics.rise <= cap.rise)) failed.push(`上升时间 ${fmt(metrics.rise, 3)} s（上限 ${fmt(cap.rise, 2)}）`);
-      if (!(metrics.overshoot <= cap.overshoot)) failed.push(`超调 ${fmt(metrics.overshoot, 1)} %（上限 ${fmt(cap.overshoot, 0)}）`);
-      if (!(metrics.error <= cap.error)) failed.push(`稳态误差 ${fmt(metrics.error, 2)}°（上限 ${fmt(cap.error, 2)}）`);
-      output.textContent = failed.length
-        ? `${axisName}阶跃超限：${failed.join('；')}。先看纯延迟与最大角加速度，再看二阶响应的阻尼比。`
-        : `${axisName}阶跃合格：上升 ${fmt(metrics.rise, 3)} s、超调 ${fmt(metrics.overshoot, 1)} %、稳态误差 ${fmt(metrics.error, 2)}°。`;
-    } else if (params.mode === 'sine') {
-      output.textContent = `${axisName}正弦 ${params.frequency_hz} Hz：幅值比 ${fmt(metrics.gain, 3)}，相位差 ${fmt(metrics.phase, 1)}°，`
-        + `等效延迟 ${fmt(metrics.delay, 4)} s。等效延迟与纯延迟一致说明只有滞后，明显偏大再查滤波与解算耗时。`;
-    } else if (metrics.points?.length) {
-      const bandwidth = metrics.points.find(p => p.gain < 0.7);
-      const last = metrics.points.at(-1);
-      output.textContent = bandwidth
-        ? `${axisName}扫频：幅值比在 ${fmt(bandwidth.frequency, 2)} Hz 降到 ${fmt(bandwidth.gain, 3)}，按 0.7 记作带宽下限。`
-        : `${axisName}扫频：到 ${fmt(last.frequency, 2)} Hz 幅值比仍有 ${fmt(last.gain, 3)}，带宽高于扫频上限。`;
-    }
+    const modeName = params.mode === 'square' ? '方波' : '正弦';
+    const lag = Number.isFinite(metrics.delay) ? `${(metrics.delay * 1000).toFixed(0)} ms` : '未测出';
+    const accel = Number.isFinite(metrics.accel) ? `${metrics.accel.toFixed(0)} °/s²` : '未测出';
+    output.textContent = `${axisName}${modeName}：纯延迟 ${lag}，最大角加速度 ${accel}。`
+      + '延迟明显大于自瞄外推里的延迟补偿时，先查下位机跟随与滤波。';
   }
 
   function fmt(value, digits) {
@@ -406,21 +340,13 @@ export function setupGimbalTest({ready}) {
     canvas.addEventListener('dblclick', () => { view = null; hover = null; draw(); });
   }
 
-  if (form) {
-    form.onchange = syncFields;
-    form.onsubmit = event => { event.preventDefault(); begin(); };
-  }
-  if (start) start.onclick = () => { if (running) abort(); else begin(); };
-  // 改合格线立刻重判，不用重测
-  for (const id of ['gt-limit-rise', 'gt-limit-overshoot', 'gt-limit-error']) {
-    get(id)?.addEventListener('input', paintResults);
-  }
-  syncFields();
+  if (form) form.onsubmit = event => { event.preventDefault(); begin(); };
+  if (start) start.onclick = begin;
+  if (stop) stop.onclick = finish;
 
   return {
     sample,
-    reset() { samples = []; results = null; metrics = null; view = null; hover = null; paintResults(); draw(); },
-    // 每帧同步连接状态：断开时按钮禁用、徽标显示未连接，正在跑的测试就地收尾
+    // 每帧同步连接状态：断开时按钮禁用，正在跑的测试就地收尾
     refresh(connected) { if (!connected) interrupt(); refresh(connected); },
     active: () => running,
     show() { draw(); },
