@@ -223,6 +223,8 @@ class Handler(SimpleHTTPRequestHandler):
             if path == '/api/diagnostics/remove':
                 payload = self.read_body()
                 return self.send_json(200, diagnostics.remove(payload['name']))
+            if path == '/api/diagnostics/clear':
+                return self.send_json(200, diagnostics.clear())
             if path == '/api/system/action':
                 payload = self.read_body()
                 sys_run(payload.get('action'))
@@ -651,6 +653,9 @@ def live_command(handler, path, payload):
     if path == 'delay-begin':
         live.start_delay(payload['seconds'])
         return {}
+    if path == 'delay-flow':
+        live.set_flow(bool(payload.get('on')))
+        return {'flow': bool(payload.get('on'))}
     if path == 'delay-fit':
         return live.delay_fit(payload.get('seconds', 6.0), payload.get('limit', 0.2))
     if path == 'delay-write':

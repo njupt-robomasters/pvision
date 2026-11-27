@@ -4,6 +4,7 @@
 重启命令经 sudo -n 执行，install 会写入只放行这几条命令的 /etc/sudoers.d/aim。
 """
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -36,12 +37,12 @@ log:
   # 车端日志级别 trace | debug | info | warn | error
   level: {level}
   # logs/*.log 总量上限 MB，超出后从最旧的日志删起；0 表示不删
-  max_mb: {max_mb}
+  max_mb: {log_max_mb}
 export:
   # 「保存诊断」默认导出的秒数，页面上的选择会覆盖它
   seconds: {seconds}
   # logs/diag-*.zip 总量上限 MB，超出后从最旧的删起；0 表示不删
-  max_mb: {max_mb}
+  max_mb: {export_max_mb}
   # 是否把最近的画面帧一起打进诊断包
   images: {images}
 """
@@ -68,33 +69,28 @@ def cpu_model():
     return '—'
 
 
-def gpu_info():
-    """显卡型号与占用：NVIDIA 走 nvidia-smi，Intel / AMD 读 DRM 设备名，占用不可读时留空。"""
-    result = {'name': None, 'utilization': None, 'memory': None}
-    if shutil.which('nvidia-smi'):
-        try:
-            out = subprocess.run(['nvidia-smi', '--query-gpu=name,utilization.gpu,memory.used,memory.total',
-                                  '--format=csv,noheader,nounits'], capture_output=True, text=True, timeout=4)
-            line = out.stdout.strip().splitlines()[0] if out.returncode == 0 and out.stdout.strip() else ''
-            if line:
-                name, used, mem_used, mem_total = [part.strip() for part in line.split(',', 3)]
-                result.update(name=name, utilization=float(used), memory=f'{int(float(mem_used))} / {int(float(mem_total))} MB')
-                return result
-        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
-            pass
+def gpu_model():
+    """显卡型号：取 lspci 的控制器行，去掉厂商前缀、PCI ID 与版本号。"""
     try:
-        for card in sorted(Path('/sys/class/drm').glob('card[0-9]*')):
-            uevent = (card / 'device/uevent')
-            if not uevent.exists():
+        out = subprocess.run(['lspci'], capture_output=True, text=True, timeout=3)
+        for line in out.stdout.splitlines():
+            if not any(tag in line for tag in ('VGA compatible controller', '3D controller', 'Display controller')):
                 continue
-            fields = dict(line.split('=', 1) for line in uevent.read_text().splitlines() if '=' in line)
-            driver = fields.get('DRIVER', '').strip()
-            result['name'] = {'i915': 'Intel 集成显卡', 'xe': 'Intel 集成显卡', 'amdgpu': 'AMD 显卡'}.get(driver) or driver or None
-            if result['name']:
-                break
-    except OSError:
+            name = line.split(': ', 1)[1] if ': ' in line else line
+            name = re.sub(r'\s*\[[0-9a-fA-F]{4}:[0-9a-fA-F]{4}\].*$', '', name)
+            name = re.sub(r'\s*\(rev [0-9a-fA-F]+\)$', '', name)
+            for prefix in ('Intel Corporation ', 'Advanced Micro Devices, Inc. [AMD/ATI] ',
+                           'NVIDIA Corporation '):
+                if name.startswith(prefix):
+                    name = name[len(prefix):]
+            return name.strip() or None
+    except (OSError, subprocess.SubprocessError):
         pass
-    return result
+    return None
+
+
+def gpu_info():
+    return {'name': gpu_model()}
 
 
 def service_uptime(name):
@@ -174,7 +170,10 @@ def _number(section, key, default):
 
 
 def write_prefs(prefs):
-    text = PREF_TEMPLATE.format(**prefs['stream'], **prefs['log'], **prefs['export'])
+    # log 与 export 都有 max_mb，模板占位符按用途分开取名，避免 format 关键字冲突
+    text = PREF_TEMPLATE.format(**prefs['stream'], level=prefs['log']['level'],
+                                log_max_mb=prefs['log']['max_mb'], seconds=prefs['export']['seconds'],
+                                export_max_mb=prefs['export']['max_mb'], images=prefs['export']['images'])
     PREF_FILE.parent.mkdir(parents=True, exist_ok=True)
     PREF_FILE.write_text(text, encoding='utf-8')
 

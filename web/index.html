@@ -34,7 +34,7 @@
           <div id="camera-empty" class="placeholder empty-state" hidden><b>等待画面</b></div></div>
       </section>
       <aside class="rail"><section class="card model-card"><div class="title"><h2>EKF 模型</h2><span id="model-state" class="badge">—</span></div>
-          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>目标颜色</dt><dd id="model-color">—</dd></div><div><dt>机器人编号</dt><dd id="model-armor">—</dd></div><div><dt>中心距离</dt><dd id="center">—</dd></div><div><dt>双半径</dt><dd id="radius">—</dd></div></dl>
+          <canvas id="model" width="704" height="310" aria-label="机器人状态模型"></canvas><dl id="model-data"><div><dt>目标颜色</dt><dd id="model-color">—</dd></div><div><dt>目标名称</dt><dd id="model-armor">—</dd></div><div><dt>中心距离</dt><dd id="center">—</dd></div><div><dt>双半径</dt><dd id="radius">—</dd></div></dl>
         </section></aside>
     </div>
     <div class="analysis-layout">
@@ -102,12 +102,11 @@
               <div class="orbit-buttons"><button id="link-imu-reset" type="button">视角复位</button></div></div>
             <div class="readout"><div id="link-euler" class="readings"></div></div>
           </section>
-          <section class="card"><div class="title"><h2>下位机上报</h2><span id="link-source" class="badge">—</span></div>
+          <section class="card"><div class="title"><h2>下位机上报</h2></div>
             <dl id="link-data" class="sys-info">
               <div><dt>敌方颜色</dt><dd id="link-enemy">—</dd></div>
               <div><dt>己方颜色</dt><dd id="link-self">—</dd></div>
               <div><dt>上报弹速</dt><dd id="link-speed">—</dd></div>
-              <div><dt>接收频率</dt><dd id="link-hz">—</dd></div>
             </dl>
           </section>
         </div>
@@ -129,10 +128,10 @@
                 <label>方格边长 (mm) <input id="cal-square" type="number" min="1" max="500" step="any" value="30"></label>
               </div>
               <div class="cal-actions">
+                <button id="cal-board-preview" type="button" aria-pressed="false" disabled>开始预览</button>
                 <button id="cal-capture" class="primary" disabled>从实车抓拍</button>
                 <button id="cal-clear" disabled>清空</button>
               </div>
-              <label class="cal-board-toggle"><input id="cal-board-preview" type="checkbox"> 预览棋盘格（开启后才检测角点）</label>
               <output id="cal-status" role="status"></output>
             </div>
             <div class="cal-block">
@@ -159,7 +158,7 @@
           </div>
         </section>
         <section class="card cal-result-card">
-          <div class="title"><h2>相机内参</h2><span id="cal-intrinsics-badge" class="badge">未求解</span></div>
+          <div class="title"><h2>相机内参</h2></div>
           <p class="field-note">焦距、光心与畸变。至少 6 张有效抓拍，建议 15 张以上，覆盖画面四角与不同倾角。</p>
           <div class="cal-actions">
             <button id="cal-calibrate" class="primary" disabled>求解内参</button>
@@ -174,15 +173,14 @@
             </dl>
           </div>
           <div class="cal-matrix">
-            <div class="cal-matrix-head"><span>内参矩阵</span><span class="cal-hint">横向焦距 fx、纵向焦距 fy、光心 cx / cy</span></div>
+            <div class="cal-matrix-head"><span>内参矩阵</span></div>
             <div class="cal-grid cal-grid-3" data-matrix="camera_matrix"></div>
-            <div class="cal-matrix-head"><span>畸变系数</span><span class="cal-hint">径向 1、径向 2、切向 1、切向 2、径向 3</span></div>
+            <div class="cal-matrix-head"><span>畸变系数</span></div>
             <div class="cal-grid cal-grid-5" data-matrix="distort_coeffs"></div>
-            <p class="field-note">每个格子对应一个数，默认取当前配置文件；求解结果会填到这里，改完用页头「应用到内存」「保存到文件」。</p>
           </div>
         </section>
         <section class="card cal-result-card">
-          <div class="title"><h2>相机外参</h2><span id="cal-handeye-badge" class="badge">未求解</span></div>
+          <div class="title"><h2>相机外参</h2></div>
           <p class="field-note">相机到云台的旋转与平移，用同一批抓拍求解：每张抓拍同时取当时的云台姿态（IMU 四元数），所以抓拍时云台要覆盖多个偏航和俯仰角。需先完成内参。</p>
           <div class="cal-actions">
             <button id="cal-handeye" class="primary" disabled>求解外参</button>
@@ -196,106 +194,52 @@
             </dl>
           </div>
           <div class="cal-matrix">
-            <div class="cal-matrix-head"><span>旋转：相机 → 云台</span><span class="cal-hint">行 = 云台轴，列 = 相机轴</span></div>
+            <div class="cal-matrix-head"><span>旋转：相机 → 云台</span></div>
             <div class="cal-grid cal-grid-3" data-matrix="R_camera2gimbal"></div>
-            <div class="cal-matrix-head"><span>平移：相机 → 云台</span><span class="cal-hint">单位 m</span></div>
+            <div class="cal-matrix-head"><span>平移：相机 → 云台</span></div>
             <div class="cal-grid cal-grid-3" data-matrix="t_camera2gimbal"></div>
           </div>
         </section>
       </div>
     </section>
 
-    <!-- ================= 测试：云台响应与延迟 ================= -->
+    <!-- ================= 测试：云台响应与视觉延迟 ================= -->
     <section id="calibration" role="tabpanel" aria-labelledby="tab-cal" tabindex="-1" hidden>
       <div class="rig-page">
         <section class="card rig-card" id="gimbal-test-card">
-          <div class="title"><h2>云台响应测试</h2><span id="gimbal-test-badge" class="badge">未连接</span></div>
-          <p class="field-note">在云台上叠加阶跃、正弦或扫频，测试期间强制不开火，测试指令会覆盖自瞄输出。曲线一直记录期望角与实际角，拖动平移、滚轮缩放、双击回到全段。</p>
+          <div class="title"><h2>云台响应与视觉延迟</h2></div>
           <div class="rig-test-body">
             <div class="rig-controls">
               <form id="gimbal-test-form" class="fields rig-form" novalidate>
-                <label>轴
-                  <select id="gt-axis" name="axis">
-                    <option value="yaw">偏航</option>
-                    <option value="pitch">俯仰</option>
-                  </select>
-                </label>
-                <label>模式
-                  <select id="gt-mode" name="mode">
-                    <option value="step">阶跃</option>
-                    <option value="sine">正弦</option>
-                    <option value="sweep">扫频</option>
-                  </select>
-                </label>
-                <label>幅度 (°) <input id="gt-amplitude" name="amplitude_deg" type="number" value="5" min="-30" max="30" step="any" required></label>
-                <label id="gt-frequency-field"><span id="gt-frequency-label">频率 (Hz)</span> <input id="gt-frequency" name="frequency_hz" type="number" value="1" min="0.05" max="20" step="any" required></label>
-                <label>持续 (s) <input id="gt-duration" name="duration_s" type="number" value="5" min="0.5" max="30" step="any" required></label>
-                <span id="gt-limits" class="gt-limits">
-                  <label>上升时间上限 (s) <input id="gt-limit-rise" name="limit_rise" type="number" value="0.10" min="0" step="any"></label>
-                  <label>超调上限 (%) <input id="gt-limit-overshoot" name="limit_overshoot" type="number" value="15" min="0" step="any"></label>
-                  <label>稳态误差上限 (°) <input id="gt-limit-error" name="limit_error" type="number" value="0.5" min="0" step="any"></label>
-                </span>
+                <label>轴<select id="gt-axis" name="axis"><option value="yaw">偏航</option><option value="pitch">俯仰</option></select></label>
+                <label>波形<select id="gt-mode" name="mode"><option value="sine">正弦</option><option value="square">方波</option></select></label>
+                <label>幅度 (°) <input id="gt-amplitude" name="amplitude_deg" type="number" value="5" min="1" max="30" step="any" required></label>
+                <label>频率 (Hz) <input id="gt-frequency" name="frequency_hz" type="number" value="1" min="0.1" max="5" step="any" required></label>
               </form>
               <div class="rig-actions">
-                <button id="gt-start" class="primary" disabled>开始测试</button>
-                <button id="gt-clear" type="button" disabled>清空曲线</button>
+                <button id="gt-start" class="primary" disabled>开始</button>
+                <button id="gt-stop" type="button" disabled>停止</button>
+                <button id="delay-write" type="button" disabled>写入图像时延</button>
               </div>
               <output id="gt-status" role="status"></output>
+              <div class="delay-preview"><canvas id="delay-camera" aria-label="实车画面与画面角速度箭头"></canvas>
+                <div id="delay-camera-empty" class="empty-state"><b>等待画面</b><p>点「开始」后云台按所选波形在当前姿态上摆动，箭头是这一帧的画面角速度</p></div>
+                <span id="delay-flow" class="delay-flow" hidden>—</span></div>
             </div>
             <div class="rig-plot">
               <div class="plot"><canvas id="gt-chart" aria-label="云台期望角与实际角曲线"></canvas>
-                <div id="gt-empty" class="empty-state"><b>等待数据</b></div>
-              </div>
+                <div id="gt-empty" class="empty-state"><b>点「开始」后显示指令与实际角</b></div></div>
+              <div class="plot delay-plot"><canvas id="delay-chart" aria-label="画面角速度与 IMU 偏航角速度曲线"></canvas>
+                <div id="delay-chart-empty" class="empty-state"><b>点「开始」后显示画面角速度与 IMU 偏航角速度</b></div></div>
             </div>
           </div>
           <div class="rig-analysis">
-            <section class="rig-metrics">
-              <h3>指标</h3>
-              <dl id="gt-results" class="metrics-grid" hidden></dl>
-            </section>
-            <section class="rig-verdict">
-              <h3>分析</h3>
-              <p id="gt-verdict">跑一次测试后给出结论；阶跃的合格线在左边参数里，改上限立即重判。</p>
-            </section>
-          </div>
-        </section>
-
-        <section class="card rig-card delay-card" id="delay-card">
-          <div class="title"><h2>IMU 与视觉延迟</h2><span id="delay-badge" class="badge">未连接</span></div>
-          <p class="field-note">让云台做正弦或匀速摆动：车端逐帧算画面角增量（相位相关），网页把画面角速度与 IMU 偏航角速度做互相关，找图像相对 IMU 的滞后。画面上的箭头是这一帧的画面角速度方向与大小。</p>
-          <div class="rig-test-body">
-            <div class="rig-controls">
-              <form id="delay-form" class="fields rig-form" novalidate>
-                <label>采集时长 (s) <input id="delay-seconds" name="seconds" type="number" value="6" min="2" max="20" step="1"></label>
-                <label>搜索范围 (±s) <input id="delay-limit" name="limit" type="number" value="0.2" min="0.05" max="0.5" step="0.05"></label>
-              </form>
-              <div class="rig-actions">
-                <button id="delay-start" class="primary" disabled>开始采集</button>
-                <button id="delay-write" type="button" disabled>写入配置</button>
-              </div>
-              <output id="delay-status" role="status"></output>
-            </div>
-            <div class="rig-plot">
-              <div class="delay-preview"><canvas id="delay-camera" aria-label="实车画面与画面角速度箭头"></canvas>
-                <div id="delay-camera-empty" class="empty-state"><b>等待画面</b><p>连上实车后显示画面与画面角速度箭头</p></div>
-                <span id="delay-flow" class="delay-flow" hidden>—</span></div>
-              <div class="plot"><canvas id="delay-chart" aria-label="画面角速度与 IMU 偏航角速度曲线"></canvas>
-                <div id="delay-chart-empty" class="empty-state"><b>等待数据</b></div></div>
-            </div>
-          </div>
-          <div class="rig-analysis">
-            <section class="rig-metrics">
-              <h3>指标</h3>
-              <dl id="delay-results" class="metrics-grid" hidden></dl>
-            </section>
-            <section class="rig-verdict">
-              <h3>分析</h3>
-              <p id="delay-verdict">采集完成后给出滞后、相关系数与样本数；相关系数低于 0.6 时这一次不算数，摆动幅度再大些重测。</p>
-            </section>
+            <section class="rig-metrics"><h3>云台</h3><dl id="gt-results" class="metrics-grid" hidden></dl></section>
+            <section class="rig-metrics"><h3>视觉延迟</h3><dl id="delay-results" class="metrics-grid" hidden></dl></section>
+            <section class="rig-verdict"><h3>分析</h3><p id="gt-verdict">点「开始」后云台在当前姿态上按波形摆动，点「停止」给出延迟与最大加速度。</p></section>
           </div>
         </section>
       </div>
-    </section>
     </section>
 
     <!-- ================= 仿真：只吃仿真数据 ================= -->
@@ -330,7 +274,6 @@
             <div><dt>CPU</dt><dd id="sys-cpu">—</dd></div>
             <div><dt>CPU 占用</dt><dd id="sys-load">—</dd></div>
             <div><dt>GPU</dt><dd id="sys-gpu">—</dd></div>
-            <div><dt>GPU 占用</dt><dd id="sys-gpu-load">—</dd></div>
             <div><dt>内存</dt><dd id="sys-memory">—</dd></div>
             <div><dt>硬盘</dt><dd id="sys-disk">—</dd></div>
             <div><dt>系统运行时长</dt><dd id="sys-uptime">—</dd></div>
@@ -346,24 +289,32 @@
           <p class="field-note">需通过 pvision.sh install 安装 sudoers 规则后才能从网页触发重启。</p>
         </section>
         <section class="card sys-prefs-card">
-          <div class="title"><h2>画面与日志</h2><span id="sys-logs" class="badge">—</span></div>
-          <form id="sys-prefs" class="fields" novalidate>
+          <div class="title"><h2>画面</h2></div>
+          <form id="sys-stream-form" class="fields" novalidate>
             <label>推流帧率<select id="pref-fps"><option value="10">10 fps</option><option value="15">15 fps</option><option value="20">20 fps</option><option value="25">25 fps</option><option value="30">30 fps</option><option value="40">40 fps</option><option value="50">50 fps</option><option value="60">60 fps（上限）</option></select></label>
             <label>缩放比例<select id="pref-scale"><option value="0.3">0.30（最省带宽）</option><option value="0.5">0.50</option><option value="0.75">0.75</option><option value="1">1.00（原尺寸）</option></select></label>
             <label>目标码率<select id="pref-bitrate"><option value="500">500 kbps（省流量）</option><option value="1000">1 Mbps</option><option value="2000">2 Mbps</option><option value="4000">4 Mbps</option><option value="8000">8 Mbps</option></select></label>
-            <label>日志级别<select id="pref-level"><option value="debug">调试 debug</option><option value="info">常规 info</option><option value="warn">警告 warn</option><option value="error">仅错误 error</option></select></label>
-            
-            <label>日志总量上限<select id="pref-max"><option value="50">50 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="1000">1 GB</option><option value="0">不按体积删</option></select></label>
-            <label>导出总量上限<select id="pref-export-max"><option value="50">50 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="2000">2 GB</option><option value="0">不按体积删</option></select></label><label class="check"><input id="pref-export-images" type="checkbox" checked> 诊断包带画面帧</label>
           </form>
-          <div class="sys-buttons"><button id="sys-prefs-apply" class="primary">应用</button></div>
-          <output id="sys-prefs-status" role="status"></output>
-          <p class="field-note">码率按每帧字节预算在车端自适应 JPEG 质量，缩放先决定分辨率：0.5 缩放 + 2 Mbps 在 WiFi 下最稳。日志与诊断包各自按总量回收，不分日期。</p>
+          <div class="sys-buttons"><button id="sys-stream-apply" class="primary">应用</button></div>
+          <output id="sys-stream-status" role="status"></output>
         </section>
         <section class="card sys-prefs-card">
+          <div class="title"><h2>日志</h2><span id="sys-logs" class="badge">—</span></div>
+          <form id="sys-log-form" class="fields" novalidate>
+            <label>日志级别<select id="pref-level"><option value="debug">调试 debug</option><option value="info">常规 info</option><option value="warn">警告 warn</option><option value="error">仅错误 error</option></select></label>
+            <label>总量上限<select id="pref-max"><option value="50">50 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="1000">1 GB</option><option value="0">不按体积删</option></select></label>
+          </form>
+          <div class="sys-buttons"><button id="sys-log-apply" class="primary">应用</button></div>
+          <output id="sys-log-status" role="status"></output>
+        </section>
+        <section class="card sys-prefs-card sys-export-card">
           <div class="title"><h2>诊断文件</h2><button id="diag-refresh" type="button">刷新列表</button></div>
+          <form id="sys-export-form" class="fields" novalidate>
+            <label>总量上限<select id="pref-export-max"><option value="50">50 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="2000">2 GB</option><option value="0">不按体积删</option></select></label>
+          </form>
+          <div class="sys-buttons"><button id="sys-export-apply" class="primary">应用</button><button id="diag-clear" type="button" class="danger">删除全部</button></div>
+          <output id="sys-export-status" role="status"></output>
           <div id="diag-files" class="diag-files" aria-live="polite"></div>
-          <p class="field-note">「保存诊断」把车端最近一段遥测与当前参数写成 JSONL 存在 <code>logs/</code>，下载后可直接交给 AI 分析。超过保留份数从最旧的删起。</p>
         </section>
       </div>
     </section>

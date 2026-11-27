@@ -363,7 +363,19 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 
 /* 系统页：单列罗列，数字带含义 */
 /* 系统页三张卡并排，窄屏自动堆成上下（auto-fit 会按宽度决定 1~3 列） */
-.sys-page { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; max-width: none; align-items: start; }
+.sys-page { display: grid; grid-template-columns: minmax(0, 1.05fr) repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+/* 运行状态占左列两行，画面 / 日志并排，诊断文件在右侧跨两列，避免一行四卡留大片空白 */
+.sys-page > .sys-status-card { grid-row: span 2; }
+.sys-page > .sys-export-card { grid-column: 2 / -1; }
+#system .sys-prefs-card .sys-buttons { justify-content: flex-start; }
+#system .sys-prefs-card .sys-buttons button { flex: 0 0 auto; min-width: 96px; max-width: 140px; }
+.sys-export-card .fields { grid-template-columns: minmax(0, 240px); }
+@media (max-width: 1180px) {
+  .sys-page { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sys-page > .sys-status-card { grid-row: auto; grid-column: 1 / -1; }
+  .sys-page > .sys-export-card { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) { .sys-page { grid-template-columns: minmax(0, 1fr); } }
 .sys-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 16px 10px; margin: 0; }
 .sys-info > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid #eef3f0; }
 .sys-info > div:last-child { border-bottom: 0; }
@@ -471,7 +483,7 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .rig-plot { display: grid; gap: 10px; min-width: 0; }
 .rig-plot .plot { margin: 0; }
 #gt-chart { height: clamp(230px, 34vh, 360px); cursor: crosshair; }
-#delay-chart { height: clamp(130px, 18vh, 200px); }
+#delay-chart { height: clamp(150px, 20vh, 230px); }
 .rig-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 16px 12px; }
 .rig-controls .rig-actions { padding: 0; }
 .rig-actions output, #gt-status, #delay-status { min-width: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
@@ -629,6 +641,16 @@ h3 { font-size: 14.5px; }
 
 /* 标定页：每块单独成框，图和文字各在自己的框里，列表单独一块 */
 .cal-block { display: grid; gap: 8px; align-content: start; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fbfdfc; min-width: 0; }
+.cal-block figure { margin: 0; display: grid; gap: 6px; position: relative; }
+/* 空状态压在画布上：只占 16:9 的画面区域，不把实时 / 回看两块撑出不同高度 */
+.cal-block figure > .placeholder { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 16 / 9; border-radius: 8px; }
+/* 实时与回看两块画面同宽同高：画布与图片都按 16:9 撑满，切块不再一高一矮 */
+/* 只给底图画布铺色：角点叠加画布在上面，铺色会把实时画面盖住 */
+.cal-block figure > canvas:not(.cal-overlay),
+.cal-block figure > img.cal-preview { width: 100%; height: auto; aspect-ratio: 16 / 9; display: block; border-radius: 8px; background: #101418; object-fit: contain; }
+.cal-block figure > canvas.cal-overlay { width: 100%; height: auto; aspect-ratio: 16 / 9; }
+/* 预览按钮按下时给出明确状态，和「开始 / 停止」一致 */
+#cal-board-preview[aria-pressed=true] { background: #dcf0e6; border-color: #1e9d80; color: #146b52; }
 .cal-block > h3 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; color: var(--muted); display: flex; align-items: baseline; gap: 8px; }
 .cal-list-block { margin: 0 16px 16px; }
 .cal-list-block .cal-view-list { max-height: 96px; overflow-y: auto; }

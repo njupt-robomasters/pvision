@@ -233,8 +233,6 @@ UNIT
 # sp_cdc 网页调试台维护命令
 $USER_NAME ALL=(ALL) NOPASSWD: /bin/systemctl restart $SERVICE
 $USER_NAME ALL=(ALL) NOPASSWD: /bin/systemctl reboot
-# 核显占用：intel_gpu_top 需要 root 读性能计数器，只放行这一条
-$USER_NAME ALL=(ALL) NOPASSWD: /usr/bin/intel_gpu_top
 RULES
     sudo chmod 440 "$SUDOERS"
     sudo systemctl daemon-reload

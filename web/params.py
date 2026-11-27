@@ -32,6 +32,7 @@ BACKEND_GROUPS = [
         ('apparent_speed_threshold', '高速判定', 'rad/s', 'float', 0, 50, '视在角速度 = 车心方位角速度 + |自旋|，超过即用高速延迟'),
         ('high_speed_delay_time', '高速延迟', 's', 'float', 0, 0.5, '目标预测外推的额外时间（另含弹丸飞行时间）'),
         ('low_speed_delay_time', '低速延迟', 's', 'float', 0, 0.5, '视在角速度不超过阈值时的外推时间'),
+        ('image_delay_s', '图像时延', 's', 'float', 0, 0.5, '图像相对 IMU 的滞后，由云台响应测试页的延迟标定写入；叠加在高速/低速延迟之上'),
     ]),
     ('shooter', '开火判定', 'shooter.cpp', [
         ('first_tolerance', '近距离容差', '°', 'float', 0, 30, '目标水平距离不超过分界时的容差'),
@@ -47,6 +48,22 @@ BACKEND_GROUPS = [
 ]
 
 FRONTEND_GROUPS = [
+    ('camera', '相机', 'hikrobot.cpp', [
+        ('exposure_ms', '曝光', 'ms', 'float', 0.05, 50, '应用时重开相机，约 1 s 无画面'),
+        ('gain', '增益', 'dB', 'float', 0, 24, ''),
+        ('use_roi', '启用 ROI 裁剪', '', 'bool', None, None, '勾选后才在 ROI 内识别，下面的裁剪参数才对识别生效'),
+        ('roi_x', 'ROI 左边缘', 'px', 'int', 0, 4000, ''),
+        ('roi_y', 'ROI 上边缘', 'px', 'int', 0, 4000, ''),
+        ('roi_width', 'ROI 宽', 'px', 'int', -1, 4000, '-1 表示到图像右边缘'),
+        ('roi_height', 'ROI 高', 'px', 'int', -1, 4000, '-1 表示到图像下边缘'),
+    ]),
+    ('detector', '识别网络', 'yolo.cpp', [
+        ('model_path', '模型文件', '', 'choice', None, None, 'assets/ 下的 OpenVINO 模型，V5/V8 按输出形状自动识别'),
+        ('device', '推理设备', '', 'choice:AUTO|GPU|CPU', None, None, 'AUTO：有 GPU 用 GPU，否则 CPU'),
+        ('use_traditional', '传统灯条修正角点', '', 'bool', None, None, '用二值化灯条二次修正网络角点，仅不裁切 ROI 时生效'),
+        ('model_confidence', '置信度下限', '', 'float', 0.05, 0.99, 'V5 为目标置信度，V8 为最大类别分'),
+        ('threshold', '灯条二值化阈值', '', 'int', 0, 255, '传统修正的灰度阈值'),
+    ]),
 ]
 
 # 下位机通信：串口链路与下位机上报的弹速区间

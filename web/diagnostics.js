@@ -94,6 +94,21 @@ export function setupDiagnostics({ seconds, save, download, status, files, refre
     if (latest) location.href = `api/diagnostics/${encodeURIComponent(latest.name)}`;
   });
   refresh()?.addEventListener('click', load);
+  document.getElementById('diag-clear')?.addEventListener('click', async () => {
+    if (!state.files.length || state.busy) return;
+    state.busy = true;
+    try {
+      const data = await post('diagnostics/clear', {});
+      const output = status();
+      if (output) output.textContent = data.removed ? `已删除 ${data.removed} 份 · ${data.mb} MB` : '没有可删的诊断包';
+      await load();
+    } catch (error) {
+      const output = status();
+      if (output) output.textContent = `删除失败：${error.message}`;
+    } finally {
+      state.busy = false;
+    }
+  });
   load();
 
   return {load, render};

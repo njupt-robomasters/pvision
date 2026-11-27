@@ -699,7 +699,7 @@ function display() {
     // 对方颜色与装甲板编号：一眼确认跟踪的是哪块板
     const team = {red: '红方', blue: '蓝方'}[frame?.team_color] ?? '—';
     get('model-color').textContent = frame ? team : '—';
-    get('model-armor').textContent = frame?.aim?.target ? `#${frame.aim.target}` : '—';
+    get('model-armor').textContent = frame?.aim?.target ?? '—';
     // 中心距离：车体系里目标中心到相机的直线距离，比 XYZ 三个数好判断远近距离
     get('center').textContent = model ? `${Math.hypot(model[0], model[1], model[2]).toFixed(2)} m` : '—';
     get('radius').textContent = model ? `${model[4].toFixed(2)} / ${(model[4] + model[5]).toFixed(2)} m` : '—';
@@ -721,11 +721,6 @@ function display() {
     displayLink(store.newest ?? store.frames.at(-1) ?? null, sourceChoice === 'sim' ? 'sim' : 'real');
   } else if (page === 'frontend') {
     displayLive();
-    // 前端页只关心识别本身的耗时与设备
-    const liveFrame = live.newest ?? live.frames.at(-1);
-    const armorText = liveFrame?.armor_num != null ? `${liveFrame.armor_num} 块装甲板` : '无观测';
-    const inferText = Number.isFinite(liveFrame?.infer_ms) ? `推理 ${liveFrame.infer_ms.toFixed(1)} ms` : '推理 —';
-    get('front-detections').textContent = `${armorText} · ${inferText} · ${liveFrame?.device ?? '—'}`;
   } else if (page === 'camera-cal') {
     // 相机标定页：标定卡与实时画面都在这里绘制，方便对准棋盘格
     const hasImage = Boolean(liveImage?.bitmap);
@@ -895,9 +890,9 @@ get('approve-fire').onclick = async () => {
 };
 
 // ---- 云台测试：叠加阶跃/正弦并记录响应曲线；与延迟标定都只走实车 ----
-gimbalTest = setupGimbalTest({ready: liveReady});
 delayTest = setupDelayTest();
-get('gt-clear').onclick = () => gimbalTest.reset();
+gimbalTest = setupGimbalTest({ready: liveReady,
+  onRun: on => (on ? delayTest.begin() : delayTest.finish())});
 
 // 拖动即回看：直接进入暂停态，按钮变成「继续」；滚轮再一滚回到实时
 function seek(id) {

@@ -243,6 +243,10 @@ export function setupCalibration({ready}) {
     // 抓拍要车端在线：没连上车端时抓不到图，按钮直接置灰
     const ok = views.filter(view => view.ok).length;
     if (find('cal-capture')) find('cal-capture').disabled = busy || !ready();
+    if (find('cal-board-preview')) {
+      find('cal-board-preview').disabled = busy || !ready();
+      if (!ready()) toggleBoardPreview(false);
+    }
     if (find('cal-calibrate')) find('cal-calibrate').disabled = busy || ok < 6;
     if (find('cal-clear')) find('cal-clear').disabled = busy || !views.length;
     if (find('cal-handeye')) find('cal-handeye').disabled = busy || !intrinsics;
@@ -410,7 +414,7 @@ export function setupCalibration({ready}) {
     const button = find('cal-board-preview');
     if (button) {
       button.setAttribute('aria-pressed', String(on));
-      button.textContent = on ? '停止预览' : '开始预览棋盘格';
+      button.textContent = on ? '停止预览' : '开始预览';
     }
     if (on) { pollBoard(); boardTimer = setInterval(pollBoard, 400); }
     else { boardCorners = []; drawBoardCorners(); setText('cal-status', ''); }

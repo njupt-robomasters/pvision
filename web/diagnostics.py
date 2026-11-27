@@ -117,6 +117,21 @@ def remove(name):
     return info | {'removed': True}
 
 
+def clear():
+    """删除全部诊断包，返回删除个数与总体积。"""
+    removed, total = 0, 0
+    for path in sorted(LOG_DIR.glob(f'{PREFIX}*{SUFFIX}')):
+        if not path.is_file() or not NAME.match(path.name):
+            continue
+        try:
+            total += path.stat().st_size
+            path.unlink()
+            removed += 1
+        except OSError:
+            pass
+    return {'removed': removed, 'mb': round(total / 1024 / 1024, 2)}
+
+
 def sweep(prefs=None):
     """按 export.max_mb 回收诊断包：总量超了从最旧的删。返回删除个数。"""
     limit_mb = 200 if not prefs else float(prefs.get('export', {}).get('max_mb', 200))

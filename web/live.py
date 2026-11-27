@@ -109,6 +109,13 @@ class LiveLink:
         self.touch(flow=True)
         self.sync_stream()
 
+    def set_flow(self, on):
+        """云台测试期间持续算画面角增量：on 打开，off 关闭；车端未连接时只记状态。"""
+        with self.lock:
+            self.flow_until = time.monotonic() + 3600 if on else 0.0
+        self.touch(flow=True)
+        self.sync_stream()
+
     def delay_fit(self, seconds=6.0, limit=0.2, step=0.002):
         """画面运动对 IMU 偏航角速度做互相关，找图像相对 IMU 的滞后。
 

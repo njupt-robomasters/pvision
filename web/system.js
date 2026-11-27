@@ -1,6 +1,6 @@
 import { request, post } from './workbench.js';
 
-// 系统设置选项卡：系统状态与维护操作；参数已并入各业务页，这里不再放参数
+// 系统设置选项卡：系统状态、画面推流、日志、诊断文件；参数已并入各业务页，这里不再放参数
 
 export function setupSystem(section) {
   if (!section) return () => {};
@@ -26,8 +26,6 @@ export function setupSystem(section) {
       setText('sys-hostname', d.hostname || '—');
       setText('sys-cpu', d.cpu || '—');
       setText('sys-gpu', d.gpu?.name || '未识别');
-      setText('sys-gpu-load', d.gpu?.utilization != null
-        ? `${d.gpu.utilization.toFixed(0)} %${d.gpu.memory ? ` · 显存 ${d.gpu.memory}` : ''}` : '不可读');
       // 服务由 pvision.sh install 注册成 systemd 的 aim；这里说明是否被托管、当前是否在跑
       const aimState = d.services?.aim;
       setText('sys-aim-state', aimState === 'no-systemd' || aimState == null ? '未托管（手动运行）'
@@ -39,7 +37,7 @@ export function setupSystem(section) {
         setText('sys-memory', `${used} / ${d.memory_mb.MemTotal} MB`);
       }
       if (d.disk?.total_gb) {
-        setText('sys-disk', `剩余 ${d.disk.free_gb} / 共 ${d.disk.total_gb} GB`);
+        setText('sys-disk', `已用 ${(d.disk.total_gb - d.disk.free_gb).toFixed(1)} / 共 ${d.disk.total_gb} GB`);
       }
       setText('sys-uptime', formatUptime(d.uptime_s));
       setText('sys-service-uptime', formatUptime(d.service_uptime_s));
@@ -50,16 +48,13 @@ export function setupSystem(section) {
         setText('sys-load', `${used.toFixed(0)} %（1/5/15 分钟 ${d.load.map(v => v.toFixed(2)).join(' · ')} · ${cores} 核）`);
       }
       setText('sys-time', d.time || '');
-      if (d.disk?.total_gb) {
-        setText('sys-disk', `已用 ${(d.disk.total_gb - d.disk.free_gb).toFixed(1)} / 共 ${d.disk.total_gb} GB`);
-      }
       if (d.log_files) setText('sys-logs', `日志 ${d.log_files.count} 份 · ${d.log_files.mb} MB`);
       fillPrefs(d.prefs);
     } catch {}
   }
   function setText(id, text) { const el = find(id); if (el) el.textContent = text; }
 
-  // ---- 画面与日志 ----
+  // ---- 画面 / 日志 / 诊断包三张卡各自的「应用」----
   const PREF_FIELDS = [['fps', 'pref-fps'], ['scale', 'pref-scale'], ['bitrate', 'pref-bitrate'],
                        ['level', 'pref-level'], ['max_mb', 'pref-max']];
   let prefsFilled = false;
@@ -67,7 +62,7 @@ export function setupSystem(section) {
   function fillPrefs(prefs) {
     if (!prefs || prefsFilled) return;
     prefsFilled = true;
-    const values = {...prefs.stream, ...prefs.log, ...prefs.export};
+    const values = {...prefs.stream, ...prefs.log};
     for (const [key, id] of PREF_FIELDS) {
       const el = find(id);
       if (!el) continue;
@@ -76,22 +71,42 @@ export function setupSystem(section) {
       if (![...el.options].some(option => option.value === value)) el.add(new Option(value, value));
       el.value = value;
     }
+    const exportMax = find('pref-export-max');
+    if (exportMax) {
+      const value = String(prefs.export?.max_mb ?? 200);
+      if (![...exportMax.options].some(option => option.value === value)) exportMax.add(new Option(value, value));
+      exportMax.value = value;
+    }
   }
 
-  async function applyPrefs() {
-    const button = find('sys-prefs-apply');
-    const statusEl = find('sys-prefs-status');
-    const number = id => Number(find(id)?.value);
+  const number = id => Number(find(id)?.value);
+
+  // 三张卡各管一组：只提交自己那组，其余沿用文件里的值
+  const PREF_GROUPS = {
+    stream: {
+      button: 'sys-stream-apply', status: 'sys-stream-status',
+      payload: () => ({stream: {fps: number('pref-fps'), scale: number('pref-scale'), bitrate: number('pref-bitrate')}}),
+    },
+    log: {
+      button: 'sys-log-apply', status: 'sys-log-status',
+      payload: () => ({log: {level: find('pref-level').value, max_mb: number('pref-max')}}),
+    },
+    export: {
+      button: 'sys-export-apply', status: 'sys-export-status',
+      // 诊断包固定带画面帧，接口仍保留 images 字段
+      payload: () => ({export: {max_mb: number('pref-export-max'), images: true}}),
+    },
+  };
+
+  async function applyPrefs(group) {
+    const spec = PREF_GROUPS[group];
+    if (!spec) return;
+    const button = find(spec.button);
+    const statusEl = find(spec.status);
     if (button) button.disabled = true;
     if (statusEl) statusEl.textContent = '正在应用…';
     try {
-      const result = await post('system/prefs', {
-        stream: {fps: number('pref-fps'), scale: number('pref-scale'), bitrate: number('pref-bitrate')},
-        log: {level: find('pref-level').value, max_mb: number('pref-max')},
-        export: {seconds: Number(document.querySelector('#view-window')?.value ?? 60),
-                 max_mb: number('pref-export-max'),
-                 images: Boolean(find('pref-export-images')?.checked)},
-      });
+      const result = await post('system/prefs', spec.payload());
       if (statusEl) statusEl.textContent = `已应用${result?.removed ? `，回收 ${result.removed} 份旧日志` : ''}`;
       loadStatus();
     } catch (error) {
@@ -126,8 +141,10 @@ export function setupSystem(section) {
     const btn = find(`sys-${action}`);
     if (btn) btn.onclick = () => runAction(action);
   }
-  const applyBtn = find('sys-prefs-apply');
-  if (applyBtn) applyBtn.onclick = applyPrefs;
+  for (const group of Object.keys(PREF_GROUPS)) {
+    const btn = find(PREF_GROUPS[group].button);
+    if (btn) btn.onclick = () => applyPrefs(group);
+  }
 
   return {
     show(show) {

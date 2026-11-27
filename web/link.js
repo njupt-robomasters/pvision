@@ -182,7 +182,7 @@ export function setupLink(section) {
       const paths = data.ports ?? [];
       if (!hint) return;
       if (!paths.length) { hint.textContent = '未探测到串口，可直接填写设备路径'; return; }
-      hint.replaceChildren(document.createTextNode('本机串口，点击即填入：'));
+      hint.replaceChildren(document.createTextNode('本机串口，点一下填入；也可直接输入'));
       for (const path of paths) {
         const chip = document.createElement('button');
         chip.type = 'button'; chip.className = 'port-chip'; chip.textContent = path;
@@ -319,9 +319,7 @@ export function displayLink(frame, sourceName) {
   const enemy = frame?.team_color;
   const own = frame?.is_red != null ? (frame.is_red ? 'red' : 'blue') : {red: 'blue', blue: 'red'}[enemy] ?? null;
   const speed = sourceName === 'sim' ? frame?.bullet_speed : frame?.bullet_speed_reported;
-  set('link-source', sourceName === 'sim' ? '仿真上报' : '实车上报');
   set('link-speed', Number.isFinite(speed) ? `${speed.toFixed(1)} m/s` : '未上报');
   set('link-enemy', colorName(enemy));
   set('link-self', colorName(own));
-  set('link-hz', Number.isFinite(frame?.link_hz) ? `${frame.link_hz.toFixed(0)} Hz` : '未上报');
 }
