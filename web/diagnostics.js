@@ -20,14 +20,12 @@ export function setupDiagnostics({ seconds, save, download, status, files, refre
       const time = document.createElement('span');
       time.className = 'muted';
       time.textContent = info.time;
-      const link = document.createElement('a');
-      link.href = `api/diagnostics/${encodeURIComponent(info.name)}`;
-      link.textContent = '下载';
+      // 下载走「保存并下载诊断」，列表里只留删除
       const drop = document.createElement('button');
       drop.type = 'button';
       drop.textContent = '删除';
       drop.onclick = () => remove(info.name);
-      row.append(name, time, link, drop);
+      row.append(name, time, drop);
       return row;
     }));
     if (!state.files.length) {
@@ -95,7 +93,6 @@ export function setupDiagnostics({ seconds, save, download, status, files, refre
     const info = await run();
     if (info?.name) location.href = `api/diagnostics/${encodeURIComponent(info.name)}`;
   });
-  refresh()?.addEventListener('click', load);
   document.getElementById('diag-clear')?.addEventListener('click', async () => {
     if (!state.files.length || state.busy) return;
     state.busy = true;

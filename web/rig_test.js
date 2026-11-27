@@ -1,4 +1,4 @@
-import { post } from './workbench.js';
+import { post, request } from './workbench.js';
 import { setEmpty } from './empty.js';
 
 // 云台响应与图像延迟：云台按正弦 / 方波摆动一次，同时测两件事
@@ -11,6 +11,7 @@ const DEG = 180 / Math.PI;
 const LIVE_SECONDS = 120;
 const FIT_SECONDS = 6;      // 服务端拟合窗口
 const FIT_EVERY_MS = 1000;  // 测试期间向服务端要结果的周期
+const PULL_EVERY_MS = 200;  // 测试期间拉原始曲线的周期
 const PAD = {left: 54, right: 18, top: 34, bottom: 24};
 
 const ANGLE_COLOR = {pose: '#1766a1', command: '#8aa79a'};
@@ -22,14 +23,13 @@ export function setupRigTest({ready}) {
   const toggle = get('rt-toggle');
   const empty = get('rt-empty');
   const lagOut = get('rt-lag');
-  const write = get('rt-write');
 
-  let online = false, running = false, result = null, timer = null;
+  let online = false, running = false, result = null, timer = null, pullTimer = null;
   let angles = [];      // {t, pose(°), command(°)}，200~250 Hz
   let flows = [];       // {t, rate(rad/s)}，相机帧率，落在两张图中点
   let imus = [];        // {t, rate(rad/s)}，200~250 Hz，落在两个姿态点中点
-  let yawLast = null;   // 上一个姿态点 {t, yaw}
-  let frameLast = null; // 上一帧的 {t}：画面角增量只对相邻两帧有意义
+  let cursor = null;    // 曲线游标：服务端只发比它新的点
+  let counts = null;    // 服务端窗口内的样本数，用于左上角标注
   let lastSeen = null;  // 最近一帧遥测，开始测试时取它当起点
   let startedAt = 0;    // 测试起点（遥测时刻）：更早的样本不算
   let startedWall = 0;  // 点开始的墙上时刻：判断车端有没有真的开始
@@ -57,7 +57,6 @@ export function setupRigTest({ready}) {
       set(get('rt-status'), '连接已断开，测试停止');
     }
     paintToggle();
-    if (write) write.disabled = !result?.lag;
     if (empty) {
       setEmpty(empty, online ? 'ok' : 'error', online ? '等待采样' : '车端未连接',
         running ? '' : '点「开始」后云台摆动，曲线和指标跟着出来');
@@ -65,50 +64,61 @@ export function setupRigTest({ready}) {
     }
   }
 
-  // ---- 采样（只为画曲线，指标由服务端算）----
+  // ---- 曲线数据：全部从服务端拉，网页不再按帧攒姿态 ----
   function trim(list) {
     const cutoff = (list.at(-1)?.t ?? 0) - LIVE_SECONDS;
     while (list.length > 2 && list[0].t < cutoff) list.shift();
   }
 
-  // 姿态点：pose_history 的每项是 [t, yaw, pitch, setpoint]；老车端没有就退回单帧
-  function ingestAngle(t, yaw, pitch, setpoint) {
-    if (!running || !Number.isFinite(t) || t < startedAt) return;
+  function append(rows) {
+    if (!Array.isArray(rows)) return;
     const index = axisIndex();
-    const pose = (index ? pitch : yaw) * DEG;
-    if (!Number.isFinite(pose)) return;
-    const last = angles.at(-1);
-    if (last && t <= last.t) return;
-    // IMU 偏航角速度始终用偏航算：图像滞后只能靠偏航摆动来对
-    if (Number.isFinite(yaw)) {
-      if (yawLast && t > yawLast.t) {
-        const dt = t - yawLast.t;
-        imus.push({t: (t + yawLast.t) / 2,
-                   rate: Math.atan2(Math.sin(yaw - yawLast.yaw), Math.cos(yaw - yawLast.yaw)) / dt});
-      }
-      yawLast = {t, yaw};
+    for (const row of rows) {
+      // [t, yaw, pitch, setpoint_yaw, setpoint_pitch]，弧度
+      const t = row[0];
+      if (!Number.isFinite(t) || t < startedAt) continue;
+      const pose = (index ? row[2] : row[1]) * DEG;
+      const command = row[index + 3] == null ? null : row[index + 3] * DEG;
+      if (!Number.isFinite(pose)) continue;
+      const last = angles.at(-1);
+      if (last && t <= last.t) continue;
+      angles.push({t, pose, command: Number.isFinite(command) ? command : null});
+      cursor = Math.max(cursor ?? t, t);
     }
-    const command = Array.isArray(setpoint) ? setpoint[index] * DEG : null;
-    angles.push({t, pose, command: Number.isFinite(command) ? command : null});
+    trim(angles);
   }
 
-  // 画面角速度：车端 flow_rad 是相邻两张图之间的角增量，落在两张图的中点
-  function ingestFlow(frame) {
-    const delta = frame?.flow_rad?.[0];
-    const time = frame?.time;
-    if (!Number.isFinite(delta) || !Number.isFinite(time)) { frameLast = null; return; }
-    const previous = frameLast;
-    frameLast = {t: time};
-    if (!previous || time <= previous.t || !running || time < startedAt) return;
-    flows.push({t: (time + previous.t) / 2, rate: delta / (time - previous.t)});
+  function appendRate(list, rows) {
+    if (!Array.isArray(rows)) return;
+    for (const [t, rate] of rows) {
+      if (!Number.isFinite(t) || !Number.isFinite(rate) || t < startedAt) continue;
+      const last = list.at(-1);
+      if (last && t <= last.t) continue;
+      list.push({t, rate});
+      cursor = Math.max(cursor ?? t, t);
+    }
+    trim(list);
   }
 
+  async function pull() {
+    try {
+      const data = await request(`live/rig-series${cursor == null ? '' : `?since=${cursor}`}`);
+      append(data.poses);
+      appendRate(imus, data.yaw_rate);
+      appendRate(flows, data.flow);
+      counts = data.counts ?? counts;
+      if (angles.length > 1 && empty) empty.hidden = true;
+      draw();
+    } catch {}
+  }
+
+  // 车端遥测只用来判断测试状态，曲线与指标都不从这里取
   function ingestFrame(frame) {
     if (!frame) return;
     lastSeen = frame;
     // 车端没接受开始 / 停止指令时，以遥测为准把按钮状态拉回来，免得页面和云台各说各话
     if (running && Date.now() - startedWall > 2000 && !frame.test) {
-      running = false; clearInterval(timer); timer = null;
+      running = false; clearInterval(timer); timer = null; clearInterval(pullTimer); pullTimer = null;
       set(get('rt-status'), '车端没有进入测试状态，已按未测试处理');
       paintToggle();
     }
@@ -118,18 +128,6 @@ export function setupRigTest({ready}) {
       post('live/cmd', {cmd: 'gimbal_test', mode: 'off'}).catch(() => {});
       set(get('rt-status'), '车端仍在测试状态，已补发停止指令');
     }
-    if (running) {
-      const poses = frame.pose_history;
-      if (Array.isArray(poses) && poses.length) {
-        for (const [t, yaw, pitch, setpoint] of poses) ingestAngle(t, yaw, pitch, setpoint);
-      } else if (frame.rig?.pose_rad) {
-        ingestAngle(frame.time, frame.rig.pose_rad[0], frame.rig.pose_rad[1], frame.rig.setpoint_rad);
-      }
-    }
-    ingestFlow(frame);
-    trim(angles); trim(flows); trim(imus);
-    if (angles.length > 1 && empty) empty.hidden = true;
-    draw();
   }
 
   // ---- 服务端结果 ----
@@ -186,7 +184,6 @@ export function setupRigTest({ready}) {
     const lag = result?.lag;
     set(lagOut, lag ? `${lag.delay_s >= 0 ? '晚' : '早'} ${Math.abs(lag.delay_s * 1000).toFixed(1)} ms` : '—');
     if (lagOut) lagOut.dataset.state = lag && lag.correlation > 0.6 ? 'ok' : lag ? 'warn' : '';
-    if (write) write.disabled = !lag;
     set(get('rt-lag-conf'), lag ? `相关 ${lag.correlation.toFixed(3)}` : '');
 
     const samples = get('rt-samples');
@@ -210,13 +207,11 @@ export function setupRigTest({ready}) {
     {canvas: get('rt-chart'), unit: '°', decimals: 1, minimum: 0.5, lines: [
       {list: () => angles, read: s => s.command, color: ANGLE_COLOR.command, dash: true, label: '设定'},
       {list: () => angles, read: s => s.pose, color: ANGLE_COLOR.pose, dash: false, label: '实际'},
-    ], hint: () => (angles.length
-      ? `姿态 ${angles.length} 点 · ${rateOf(angles)} 点/s` : '')},
+    ], hint: () => (counts ? `姿态 ${counts.poses} 点 · ${rateOf(angles)} 点/s` : '')},
     {canvas: get('rt-rate'), unit: '°/s', decimals: 0, minimum: 4, lines: [
       {list: () => flows, read: p => p.rate * DEG, color: RATE_COLOR.flow, dash: false, label: '画面角速度'},
       {list: () => imus, read: p => p.rate * DEG, color: RATE_COLOR.imu, dash: true, label: 'IMU 角速度'},
-    ], hint: () => (flows.length
-      ? `画面 ${flows.length} 点 · IMU ${imus.length} 点 · ${rateOf(flows)} 帧/s` : '')},
+    ], hint: () => (counts ? `画面 ${counts.flow} 点 · IMU ${counts.yaw_rate} 点 · ${rateOf(flows)} 帧/s` : '')},
   ].filter(plot => plot.canvas);
 
   function rateOf(list) {
@@ -315,12 +310,12 @@ export function setupRigTest({ready}) {
       lx += 24 + ctx.measureText(line.label).width;
     }
 
-    // 左上角样本数：一眼看出这一轮到底采到了多少点
+    // 采样点数贴在曲线区域内侧左下角，图表上方只留图例
     const hint = plot.hint?.();
     if (hint) {
-      ctx.textAlign = 'right'; ctx.font = '11px Consolas, monospace';
-      ctx.fillStyle = '#537365';
-      ctx.fillText(hint, right, top - 7);
+      ctx.textAlign = 'left'; ctx.font = '11px Consolas, monospace';
+      ctx.fillStyle = '#789085';
+      ctx.fillText(hint, left + 4, bottom - 6);
     }
 
     if (hover !== null && angles.length) {
@@ -403,7 +398,8 @@ export function setupRigTest({ready}) {
     if (!Number.isFinite(params.amplitude_deg) || !Number.isFinite(params.frequency_hz)) return;
     running = true; result = null;
     angles = []; flows = []; imus = [];
-    yawLast = null; frameLast = null; view = null; hover = null; stopAt = 0; offSent = 0;
+    // 游标从这一轮起点开始：服务端只发新点，不把窗口里的旧数据重发一遍
+    cursor = startedAt; counts = null; view = null; hover = null; stopAt = 0; offSent = 0;
     // 起点取最新遥测时刻：网页卡顿积压的旧帧不算进这一轮
     startedAt = (Number.isFinite(lastSeen?.time) ? lastSeen.time : 0) + 1e-6;
     startedWall = Date.now();
@@ -420,37 +416,27 @@ export function setupRigTest({ready}) {
     }
     clearInterval(timer);
     timer = setInterval(() => { compute(); }, FIT_EVERY_MS);
+    clearInterval(pullTimer);
+    pull();
+    pullTimer = setInterval(pull, PULL_EVERY_MS);
   }
 
   async function finish() {
     if (!running) return;
     running = false;
     clearInterval(timer); timer = null;
+    clearInterval(pullTimer); pullTimer = null;
     stopAt = Date.now(); offSent = stopAt;
     paintToggle();
     try { await post('live/cmd', {cmd: 'gimbal_test', mode: 'off'}); } catch {}
     try { await post('live/delay-flow', {on: false}); } catch {}
+    await pull();
     await compute();
-    set(get('rt-status'), result?.fit ? '已停止，结果见左上' : '已停止，样本不足');
+    set(get('rt-status'), '');
     draw();
   }
 
-  async function writeConfig() {
-    const lag = result?.lag;
-    if (!lag) return;
-    const value = Math.max(0, Math.round(lag.delay_s * 10000) / 10000);
-    try {
-      const data = await post('live/delay-write', {value});
-      set(get('rt-status'), data.applied
-        ? `已写入 ${data.path} 的 image_delay_s = ${data.value} s，车端已按新值重建自瞄`
-        : `已写入 ${data.path} 的 image_delay_s = ${data.value} s，车端未连接，重载配置后生效`);
-    } catch (error) {
-      set(get('rt-status'), `写入失败：${error.message}`);
-    }
-  }
-
   if (toggle) toggle.onclick = () => (running ? finish() : begin());
-  if (write) write.onclick = writeConfig;
   if (form) form.onsubmit = event => { event.preventDefault(); if (!running) begin(); };
   window.addEventListener('resize', draw);
   refresh();

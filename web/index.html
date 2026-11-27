@@ -216,7 +216,6 @@
                   <span>图像滞后</span>
                   <output id="rt-lag">—</output>
                   <small id="rt-lag-conf" class="rig-conf"></small>
-                  <button id="rt-write" type="button" disabled>写入图像延时</button>
                 </div>
               </section>
               <output id="rt-status" role="status"></output>
@@ -273,7 +272,7 @@
                 <label>总量上限 (MB)<input id="pref-export-max" type="number" min="0" max="2000" step="10" value="100"></label>
               </div>
               <p class="field-note">超出上限后从最旧的删起，0 表示不按体积删。清单见下方「已保存的诊断」。</p>
-              <div class="sys-buttons"><button id="diag-clear" type="button" class="danger">删除全部诊断文件</button><button id="diag-refresh" type="button">刷新列表</button></div>
+              <div class="sys-buttons"><button id="diag-clear" type="button" class="danger">删除全部诊断文件</button></div>
               <div id="diag-files" class="diag-files" aria-live="polite"></div>
             </section>
             <section class="pref-group">
@@ -290,7 +289,7 @@
           <output id="sys-prefs-status" role="status"></output>
         </section>
         <section class="card sys-status-card">
-          <div class="title"><h2>运行状态</h2><span id="sys-service-state" class="badge">—</span></div>
+          <div class="title"><h2>运行状态</h2></div>
           <dl class="sys-info">
             <div><dt>主机名</dt><dd id="sys-hostname">—</dd></div>
             <div><dt>CPU</dt><dd id="sys-cpu">—</dd></div>
@@ -307,7 +306,7 @@
             <button id="sys-reboot" class="danger">重启小电脑</button>
           </div>
           <output id="sys-action-status" role="status"></output>
-          <p class="field-note">自瞄与调试台由 <code>bash pvision.sh install</code> 注册成开机自启的服务，注册后这两个按钮才能在网页上生效。</p>
+          <p class="field-note">网页重启需先执行 <code>bash pvision.sh install</code>。</p>
         </section>
       </div>
     </section>

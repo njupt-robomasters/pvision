@@ -19,6 +19,7 @@ HISTORY_SAMPLES = 8192
 STALE_S = 1.0
 IMAGE_SAMPLES = 900      # 导出用画面缓冲：约 10 fps × 90 s
 IMAGE_MIN_GAP_S = 0.1
+RIG_WINDOW_S = 120.0     # 响应测试曲线保留的秒数
 STEP_S = 0.002          # 延迟扫描步长，s
 DEG = 180.0 / math.pi
 
@@ -39,6 +40,12 @@ class LiveLink:
         # 云台测试期间车端按 IMU 速率推的姿态：暂存到下一帧一起带给网页
         self.poses = deque(maxlen=4096)
         self.pose_last = None
+        # 响应测试的曲线由这里出：姿态、IMU 偏航角速度、画面角速度各存一条，
+        # 网页按 since 拉增量。挂在帧上跟着帧下发会随丢帧一起丢，曲线就被抽稀
+        self.rig_poses = deque(maxlen=40000)
+        self.rig_yaw_rate = deque(maxlen=40000)
+        self.rig_flow = deque(maxlen=8000)
+        self.flow_last = None
         self.image = None  # (帧时刻 s, JPEG bytes, 缩放)
         # 最近画面：诊断导出时一起打包；只留 10 fps，再密对分析没有帮助
         self.images = deque(maxlen=IMAGE_SAMPLES)
@@ -413,6 +420,46 @@ class LiveLink:
                     self.acks[message['id']] = message
                     self.lock.notify_all()
 
+    def record_flow(self, message):
+        """画面角速度：flow_rad 是相邻两张图之间的角增量，落在两帧中点。"""
+        flow = message.get('flow_rad')
+        with self.lock:
+            if self.start is None:
+                return
+            stamp = message['t'] - self.start
+            if not flow:
+                self.flow_last = None
+                return
+            last = self.flow_last
+            self.flow_last = (stamp, flow[0])
+            if last is not None and stamp > last[0]:
+                self.rig_flow.append(((stamp + last[0]) / 2, flow[0] / (stamp - last[0])))
+
+    def rig_series(self, since=None):
+        """响应测试的原始序列：姿态（含设定角）、IMU 偏航角速度、画面角速度。
+
+        网页每 200 ms 带 since 拉一次增量，曲线由服务端给的数据画，
+        不再从每帧带下来的姿态点里攒，页面卡顿也不会把曲线抽稀。
+        """
+        with self.lock:
+            poses = list(self.rig_poses)
+            rates = list(self.rig_yaw_rate)
+            flows = list(self.rig_flow)
+        end = poses[-1][0] if poses else 0.0
+        cutoff = end - RIG_WINDOW_S
+        start = cutoff if since is None else max(cutoff, float(since))
+
+        def pick(rows):
+            return [list(row) for row in rows if row[0] > start]
+
+        return {'poses': pick(poses), 'yaw_rate': pick(rates), 'flow': pick(flows),
+                'counts': {'poses': sum(1 for row in poses if row[0] >= cutoff),
+                           'flow': sum(1 for row in flows if row[0] >= cutoff),
+                           'yaw_rate': sum(1 for row in rates if row[0] >= cutoff)},
+                'end': end,
+                # 窗口内姿态的起止时刻，网页据此算实测采样率
+                'from': poses[0][0] if poses else end}
+
     def receive_pose(self, message):
         """车端 200 Hz 姿态：时间戳与画面同一时钟，网页按时间对齐算图像滞后。"""
         pose = message.get('pose_rad')
@@ -422,11 +469,20 @@ class LiveLink:
             if self.start is None:
                 return
             # 车端已按上行帧序号去重，这里不再比数值：云台小角度摆动时数值会长时间不变
-            self.poses.append((message['t'] - self.start, pose[0], pose[1],
-                               message.get('setpoint_rad')))
+            now = message['t'] - self.start
+            setpoint = message.get('setpoint_rad')
+            command = tuple(setpoint) if isinstance(setpoint, (list, tuple)) and len(setpoint) >= 2                 else (None, None)
+            self.poses.append((now, pose[0], pose[1], message.get('setpoint_rad')))
+            self.rig_poses.append((now, pose[0], pose[1], command[0], command[1]))
+            last = self.pose_last
+            if last is not None and now > last[0]:
+                self.rig_yaw_rate.append(
+                    (now, math.remainder(pose[0] - last[1], math.tau) / (now - last[0])))
+            self.pose_last = (now, pose[0])
 
     def receive_frame(self, message):
         now = time.monotonic()
+        self.record_flow(message)
         fields = backend_fields(message['backend'])
         sent = message['sent']
         yaw, pitch = message['backend']['gimbal']

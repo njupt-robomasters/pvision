@@ -294,6 +294,12 @@ class Handler(SimpleHTTPRequestHandler):
     def handle_live_get(self, endpoint, url):
         if self.live is None:
             return self.error(503, '车端调试链路未启动')
+        if endpoint == 'rig-series':
+            # 响应测试的原始曲线：网页带 since 拉增量，数据全部出自服务端
+            query = parse_qs(url.query, max_num_fields=3)
+            since = query.get('since', [None])[0]
+            return self.send_json(200, self.live.rig_series(
+                None if since in (None, '', 'null') else float(since)))
         if endpoint == 'telemetry':
             query = parse_qs(url.query, max_num_fields=3)
             epoch = int(query.get('epoch', [-1])[0])
