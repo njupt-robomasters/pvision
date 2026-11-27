@@ -238,7 +238,7 @@ int main(int argc, char * argv[])
       try {
         if (cmd == "stream") {
           stream_image = message.at("image").get<bool>();
-          stream_fps = std::clamp(message.value("fps", 10.0), 1.0, 60.0);
+          stream_fps = std::clamp(message.value("fps", 10.0), 1.0, 120.0);
           stream_scale = std::clamp(message.value("scale", 0.5), 0.1, 1.0);
           // 目标码率：质量由每帧字节预算自适应，网页只需要说想要多少带宽
           stream_bitrate = std::clamp(message.value("bitrate", 2000.0), 100.0, 20000.0);

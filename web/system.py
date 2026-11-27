@@ -141,8 +141,8 @@ def validate_prefs(payload):
     seconds = _number(export, 'seconds', prefs['export']['seconds'])
     export_mb = _number(export, 'max_mb', prefs['export']['max_mb'])
     images = export.get('images', prefs['export']['images'])
-    if not 1 <= fps <= 60:
-        raise ValueError('推流帧率须在 1~60 fps')
+    if not 1 <= fps <= 120:
+        raise ValueError('推流帧率须在 1~120 fps')
     if not 0.1 <= scale <= 1:
         raise ValueError('缩放比例须在 0.1~1')
     if not 100 <= bitrate <= 20000:
