@@ -2,17 +2,16 @@ import { post } from './workbench.js';
 import { setEmpty } from './empty.js';
 
 // 云台响应与图像延迟：云台按正弦 / 方波摆动一次，同时测两件事
-//   云台：设定角（车端测试波形）与实际角的纯延迟、最大角加速度、幅值比
-//   图像：画面角速度相对 IMU 偏航角速度的滞后，正值表示图像比 IMU 晚，正是 image_delay_s 要补的量
-// 角度用云台 200 Hz 姿态流（帧里带的 pose_history），画面角速度用相机逐帧的 flow_rad，
-// 两者都是 steady_clock 时间戳，按时间插值对齐后再做互相关。
+//   云台：设定角与实际角的纯延迟、幅值比、均方根角加速度
+//   图像：画面角速度相对 IMU 偏航角速度的滞后，正是 image_delay_s 要补的量
+// 所有拟合都在服务端（web/live.py 的 rig_fit / delay_fit）完成，网页只拿到数字和
+// 原始序列：浏览器画曲线、显示结论，不做任何解算，避免页面卡顿把时间戳带偏。
 
 const DEG = 180 / Math.PI;
 const LIVE_SECONDS = 120;
-const FIT_SECONDS = 6;      // 结果取最后 6 s，和之前车端 delay_fit 的窗口一致
-const FIT_EVERY_MS = 1200;  // 测试期间的跟手读数
-const FIT_HALF = 0.04;      // 求角加速度的局部拟合半窗：±40 ms 时时间戳抖动影响降到 1% 以内
-const PAD = {left: 54, right: 18, top: 28, bottom: 24};
+const FIT_SECONDS = 6;      // 服务端拟合窗口
+const FIT_EVERY_MS = 1000;  // 测试期间向服务端要结果的周期
+const PAD = {left: 54, right: 18, top: 34, bottom: 24};
 
 const ANGLE_COLOR = {pose: '#1766a1', command: '#8aa79a'};
 const RATE_COLOR = {flow: '#985113', imu: '#7b3fa0'};
@@ -26,9 +25,9 @@ export function setupRigTest({ready}) {
   const write = get('rt-write');
 
   let online = false, running = false, result = null, timer = null;
-  let angles = [];      // {t, pose(°), command(°)}，200 Hz
-  let flows = [];       // {t, rate(rad/s)}，30 Hz，落在两张图中点
-  let imus = [];        // {t, rate(rad/s)}，200 Hz，落在两个姿态点中点
+  let angles = [];      // {t, pose(°), command(°)}，200~250 Hz
+  let flows = [];       // {t, rate(rad/s)}，相机帧率，落在两张图中点
+  let imus = [];        // {t, rate(rad/s)}，200~250 Hz，落在两个姿态点中点
   let yawLast = null;   // 上一个姿态点 {t, yaw}
   let frameLast = null; // 上一帧的 {t}：画面角增量只对相邻两帧有意义
   let lastSeen = null;  // 最近一帧遥测，开始测试时取它当起点
@@ -66,7 +65,7 @@ export function setupRigTest({ready}) {
     }
   }
 
-  // ---- 采样 ----
+  // ---- 采样（只为画曲线，指标由服务端算）----
   function trim(list) {
     const cutoff = (list.at(-1)?.t ?? 0) - LIVE_SECONDS;
     while (list.length > 2 && list[0].t < cutoff) list.shift();
@@ -133,189 +132,76 @@ export function setupRigTest({ready}) {
     draw();
   }
 
-  // ---- 指标 ----
-  // 实际角 ≈ 设定角(t - L)：把设定序列前移 L 秒与实际角逐点比，误差最小处就是纯延迟
-  function responseDelay(list, maxLag) {
-    const step = 0.002;
-    let best = null;
-    for (let lag = 0; lag <= maxLag + 1e-9; lag += step) {
-      let sum = 0, count = 0;
-      for (const s of list) {
-        if (s.command == null) continue;
-        const target = sampleAt(list, s.t - lag, 'command');
-        if (target == null) continue;
-        sum += (s.pose - target) ** 2;
-        count++;
-      }
-      if (count < 20) continue;
-      const error = sum / count;
-      if (!best || error < best.error) best = {lag, error};
+  // ---- 服务端结果 ----
+  // 云台三项出自同一次拟合：实际角 ≈ 增益 × 设定角(t - 延迟)，相关系数是这次拟合的吻合度
+  async function compute() {
+    if (!online) return;
+    const request = {seconds: FIT_SECONDS};
+    const next = {...(result ?? {})};
+    try {
+      next.fit = await post('live/rig-fit', {...request, limit: 0.3,
+        axis: form?.elements.axis.value ?? 'yaw', mode: form?.elements.mode.value ?? 'sine'});
+      next.error = '';
+    } catch (error) {
+      next.fit = next.fit ?? null;
+      next.error = error.message;
     }
-    if (!best) return null;
-    const pairs = [];
-    for (const s of list) {
-      if (s.command == null) continue;
-      const target = sampleAt(list, s.t - best.lag, 'command');
-      if (target == null) continue;
-      pairs.push([s.pose, target]);
-    }
-    return {lag: best.lag, correlation: correlation(pairs), samples: pairs.length};
+    try {
+      next.lag = await post('live/delay-fit', {...request, limit: 0.2});
+    } catch {}
+    result = next;
+    paintResult();
   }
 
-  function sampleAt(list, time, key) {
-    if (!list.length || time < list[0].t || time > list.at(-1).t) return null;
-    let lo = 0, hi = list.length - 1;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (list[mid].t <= time) lo = mid; else hi = mid;
-    }
-    const a = list[lo], b = list[hi];
-    const av = a[key], bv = b[key];
-    if (!Number.isFinite(av) || !Number.isFinite(bv)) return Number.isFinite(av) ? av : bv;
-    const span = b.t - a.t;
-    return span <= 0 ? av : av + (bv - av) * (time - a.t) / span;
+  function row(name, value, note) {
+    const div = document.createElement('div');
+    const dt = document.createElement('dt'); dt.textContent = name;
+    const dd = document.createElement('dd'); dd.textContent = value;
+    if (note) { const small = document.createElement('small'); small.textContent = note; dd.append(small); }
+    div.append(dt, dd);
+    return div;
   }
 
-  // 角加速度：200 Hz 下每个姿态的时间戳比它的真实时刻晚 0~2.5 ms（先取 now 再读 q()），
-  // 直接二阶差分会把这点抖动放大成假尖峰：5° / 1 Hz 理论峰值只有 197 °/s²，却读出 3600 °/s²。
-  // 改成 ±40 ms 窗口内局部二次拟合求二阶导（这一段平均角加速度），再对稳态段取均方根。
-  function curvature(list, index, key) {
-    const centre = list[index].t, near = [];
-    for (let j = index; j >= 0 && centre - list[j].t <= FIT_HALF; j--) near.unshift(list[j]);
-    for (let j = index + 1; j < list.length && list[j].t - centre <= FIT_HALF; j++) near.push(list[j]);
-    if (near.length < 8 || near.at(-1).t - near[0].t < FIT_HALF * 1.4) return NaN;
-    const base = near[0].t;
-    let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, t0 = 0, t1 = 0, t2 = 0;
-    for (const point of near) {
-      const x = point.t - base, y = point[key];
-      if (!Number.isFinite(y)) return NaN;
-      const x2 = x * x;
-      s0 += 1; s1 += x; s2 += x2; s3 += x2 * x; s4 += x2 * x2;
-      t0 += y; t1 += y * x; t2 += y * x2;
-    }
-    const det = s0 * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s3 * s2) + s2 * (s1 * s3 - s2 * s2);
-    if (Math.abs(det) < 1e-18) return NaN;
-    const det2 = s0 * (s2 * t2 - t1 * s3) - s1 * (s1 * t2 - t1 * s2) + t0 * (s1 * s3 - s2 * s2);
-    return 2 * det2 / det;  // pose = a0 + a1·τ + a2·τ²，二阶导为 2a2
-  }
-
-  // 稳态段：最后 FIT_SECONDS，掐掉开头 0.2 s 起动和末尾 0.1 s 停止的过渡
-  function steadyIndexes(list) {
-    if (list.length < 3) return [];
-    const to = list.at(-1).t - 0.1;
-    const from = Math.max(list[0].t + 0.2, list.at(-1).t - FIT_SECONDS);
-    const rows = [];
-    for (let index = 1; index < list.length - 1; index++) {
-      if (list[index].t >= from && list[index].t <= to) rows.push(index);
-    }
-    return rows;
-  }
-
-  function rmsAcceleration(list, key) {
-    let sum = 0, count = 0;
-    for (const index of steadyIndexes(list)) {
-      const value = curvature(list, index, key);
-      if (!Number.isFinite(value)) continue;
-      sum += value * value; count++;
-    }
-    return count >= 5 ? Math.sqrt(sum / count) : NaN;
-  }
-
-  function amplitudeRatio(list) {
-    const usable = list.filter(s => s.command != null);
-    if (usable.length < 8) return NaN;
-    const from = usable[0].t, to = usable.at(-1).t;
-    const tail = usable.filter(s => s.t >= from + (to - from) * 0.3);
-    if (tail.length < 4) return NaN;
-    const span = key => Math.max(...tail.map(s => s[key])) - Math.min(...tail.map(s => s[key]));
-    const command = span('command'), pose = span('pose');
-    return command > 1e-6 ? pose / command : NaN;
-  }
-
-  // 画面角速度相对 IMU 偏航角速度的滞后：lag > 0 表示图像比 IMU 晚
-  function imageLag(seconds, limit) {
-    const end = Math.max(flows.at(-1)?.t ?? 0, imus.at(-1)?.t ?? 0);
-    const from = end - seconds;
-    const image = flows.filter(point => point.t >= from);
-    const imuWindow = imus.filter(point => point.t >= from);
-    if (image.length < 10 || imuWindow.length < 20) return null;
-    let best = null;
-    for (let lag = -limit; lag <= limit + 1e-9; lag += 0.002) {
-      const pairs = [];
-      for (const point of image) {
-        const other = sampleAt(imuWindow, point.t - lag, 'rate');
-        if (Number.isFinite(other)) pairs.push([point.rate, other]);
-      }
-      if (pairs.length < 10) continue;
-      const score = correlation(pairs);
-      if (!best || score > best.score) best = {score, lag, pairs: pairs.length};
-    }
-    if (!best) return null;
-    return {lag: best.lag, correlation: best.score, samples: best.pairs,
-            seconds: (image.at(-1).t - image[0].t)};
-  }
-
-  function correlation(pairs) {
-    const n = pairs.length;
-    const mx = pairs.reduce((sum, [x]) => sum + x, 0) / n;
-    const my = pairs.reduce((sum, [, y]) => sum + y, 0) / n;
-    let sxy = 0, sxx = 0, syy = 0;
-    for (const [x, y] of pairs) {
-      sxy += (x - mx) * (y - my); sxx += (x - mx) ** 2; syy += (y - my) ** 2;
-    }
-    return sxx > 0 && syy > 0 ? sxy / Math.sqrt(sxx * syy) : 0;
-  }
-
-  function compute() {
-    result = null;
-    if (angles.length < 8) return;
-    result = {delay: responseDelay(angles, 0.3),
-              accel: rmsAcceleration(angles, 'pose'), commandAccel: rmsAcceleration(angles, 'command'),
-              ratio: amplitudeRatio(angles), lag: imageLag(FIT_SECONDS, 0.2),
-              count: angles.length, elapsed: angles.at(-1).t - angles[0].t, frames: flows.length};
-  }
+  const ms = seconds => `${(seconds * 1000).toFixed(0)} ms`;
+  const match = score => (Number.isFinite(score) ? `吻合度 ${(score * 100).toFixed(0)}%` : '');
 
   function paintResult() {
+    const fit = result?.fit ?? null;
     const box = get('rt-results');
-    if (!box) return;
-    const rows = result ? [
-      ['纯延迟', result.delay ? `${(result.delay.lag * 1000).toFixed(0)} ms` : '—',
-       result.delay ? `吻合度 ${result.delay.correlation.toFixed(3)}` : ''],
-      ['均方根角加速度', Number.isFinite(result.accel) ? `${result.accel.toFixed(0)} °/s²` : '—',
-       Number.isFinite(result.commandAccel) ? `设定 ${result.commandAccel.toFixed(0)} °/s²` : ''],
-      ['幅值比', Number.isFinite(result.ratio) ? result.ratio.toFixed(3) : '—',
-       result.delay ? `吻合度 ${result.delay.correlation.toFixed(3)}` : ''],
-    ] : [];
-    box.replaceChildren(...rows.map(([name, value, note, state]) => {
-      const div = document.createElement('div');
-      const dt = document.createElement('dt'); dt.textContent = name;
-      const dd = document.createElement('dd'); dd.textContent = value;
-      if (state) dd.dataset.state = state;
-      if (note) { const small = document.createElement('small'); small.textContent = note; dd.append(small); }
-      div.append(dt, dd);
-      return div;
-    }));
-    box.hidden = rows.length === 0;
-
-    // 样本数单独放在结果下面一行，不占结论卡片
-    const samples = get('rt-samples');
-    if (samples) {
-      if (result && result.elapsed > 0) {
-        const rate = ((result.count - 1) / result.elapsed).toFixed(0);
-        samples.textContent = `姿态样本 ${result.count} 点 / ${result.elapsed.toFixed(2)} s（${rate} 点/s）`
-          + ` · IMU 速率样本 ${imus.length} 点 · 画面样本 ${result.frames} 点`;
-        samples.hidden = false;
-      } else {
-        samples.textContent = '';
-        samples.hidden = true;
+    if (box) {
+      const rows = [];
+      if (fit) {
+        rows.push(['纯延迟', ms(fit.delay_s), match(fit.correlation)]);
+        rows.push(['幅值比', fit.ratio?.toFixed(3) ?? '—', match(fit.correlation)]);
+        const accel = Number.isFinite(fit.accel_rms) ? `${fit.accel_rms.toFixed(0)} °/s²` : '—';
+        const note = fit.accel_command
+          ? `设定 ${fit.accel_command.toFixed(0)} °/s² · ${match(fit.accel_match)}`
+          : '方波：设定为阶跃，只给实测值';
+        rows.push(['均方根角加速度', accel, note]);
       }
+      box.replaceChildren(...rows.map(([name, value, note]) => row(name, value, note)));
+      box.hidden = rows.length === 0;
     }
 
     const lag = result?.lag;
-    set(lagOut, lag ? `${lag.lag >= 0 ? '晚' : '早'} ${Math.abs(lag.lag * 1000).toFixed(1)} ms` : '—');
+    set(lagOut, lag ? `${lag.delay_s >= 0 ? '晚' : '早'} ${Math.abs(lag.delay_s * 1000).toFixed(1)} ms` : '—');
     if (lagOut) lagOut.dataset.state = lag && lag.correlation > 0.6 ? 'ok' : lag ? 'warn' : '';
     if (write) write.disabled = !lag;
     set(get('rt-lag-conf'), lag ? `相关 ${lag.correlation.toFixed(3)}` : '');
+
+    const samples = get('rt-samples');
+    if (samples) {
+      if (fit) {
+        samples.textContent = `服务端拟合：姿态 ${fit.points} 点 / ${fit.seconds.toFixed(2)} s`
+          + `（${fit.rate.toFixed(0)} 点/s）· 画面样本 ${result?.lag?.samples ?? '—'} 点`;
+        samples.hidden = false;
+      } else if (result?.error) {
+        samples.textContent = `车端还没算出来：${result.error}`;
+        samples.hidden = false;
+      } else {
+        samples.hidden = true;
+      }
+    }
   }
 
   // ---- 曲线：角度一张、角速度一张，上下排列，共用时间轴 ----
@@ -324,12 +210,20 @@ export function setupRigTest({ready}) {
     {canvas: get('rt-chart'), unit: '°', decimals: 1, minimum: 0.5, lines: [
       {list: () => angles, read: s => s.command, color: ANGLE_COLOR.command, dash: true, label: '设定'},
       {list: () => angles, read: s => s.pose, color: ANGLE_COLOR.pose, dash: false, label: '实际'},
-    ]},
+    ], hint: () => (angles.length
+      ? `姿态 ${angles.length} 点 · ${rateOf(angles)} 点/s` : '')},
     {canvas: get('rt-rate'), unit: '°/s', decimals: 0, minimum: 4, lines: [
       {list: () => flows, read: p => p.rate * DEG, color: RATE_COLOR.flow, dash: false, label: '画面角速度'},
       {list: () => imus, read: p => p.rate * DEG, color: RATE_COLOR.imu, dash: true, label: 'IMU 角速度'},
-    ]},
+    ], hint: () => (flows.length
+      ? `画面 ${flows.length} 点 · IMU ${imus.length} 点 · ${rateOf(flows)} 帧/s` : '')},
   ].filter(plot => plot.canvas);
+
+  function rateOf(list) {
+    if (list.length < 2) return '0';
+    const span = list.at(-1).t - list[0].t;
+    return span > 0 ? ((list.length - 1) / span).toFixed(0) : '0';
+  }
 
   // 起点、终点只取有数据的序列：空序列按 0 算会把时间轴拉到车端开机时刻，
   // 新点就先挤在右边一小坨，等另一条序列有数据才被拉开
@@ -419,6 +313,14 @@ export function setupRigTest({ready}) {
       ctx.beginPath(); ctx.moveTo(lx, top - 11); ctx.lineTo(lx + 14, top - 11); ctx.stroke(); ctx.setLineDash([]);
       ctx.fillStyle = '#537365'; ctx.fillText(line.label, lx + 18, top - 7);
       lx += 24 + ctx.measureText(line.label).width;
+    }
+
+    // 左上角样本数：一眼看出这一轮到底采到了多少点
+    const hint = plot.hint?.();
+    if (hint) {
+      ctx.textAlign = 'right'; ctx.font = '11px Consolas, monospace';
+      ctx.fillStyle = '#537365';
+      ctx.fillText(hint, right, top - 7);
     }
 
     if (hover !== null && angles.length) {
@@ -517,7 +419,7 @@ export function setupRigTest({ready}) {
       return;
     }
     clearInterval(timer);
-    timer = setInterval(() => { compute(); paintResult(); }, FIT_EVERY_MS);
+    timer = setInterval(() => { compute(); }, FIT_EVERY_MS);
   }
 
   async function finish() {
@@ -528,16 +430,15 @@ export function setupRigTest({ready}) {
     paintToggle();
     try { await post('live/cmd', {cmd: 'gimbal_test', mode: 'off'}); } catch {}
     try { await post('live/delay-flow', {on: false}); } catch {}
-    compute();
-    paintResult();
-    set(get('rt-status'), result ? '已停止，结果见下方' : '已停止，样本不足');
+    await compute();
+    set(get('rt-status'), result?.fit ? '已停止，结果见左上' : '已停止，样本不足');
     draw();
   }
 
   async function writeConfig() {
     const lag = result?.lag;
     if (!lag) return;
-    const value = Math.max(0, Math.round(lag.lag * 10000) / 10000);
+    const value = Math.max(0, Math.round(lag.delay_s * 10000) / 10000);
     try {
       const data = await post('live/delay-write', {value});
       set(get('rt-status'), data.applied

@@ -21,8 +21,8 @@ SERVICE = 'pvision'
 
 # 系统设置：画面推流与日志。数值范围见 validate_prefs，越界直接拒绝并给出可用区间
 STREAM_DEFAULTS = {'fps': 30, 'scale': 0.5, 'bitrate': 2000}
-LOG_DEFAULTS = {'level': 'info', 'max_mb': 200}
-EXPORT_DEFAULTS = {'seconds': 60, 'max_mb': 200, 'images': True}
+LOG_DEFAULTS = {'level': 'info', 'max_mb': 100}
+EXPORT_DEFAULTS = {'seconds': 60, 'max_mb': 100, 'images': True}
 LOG_LEVELS = ('trace', 'debug', 'info', 'warn', 'error')
 PREF_TEMPLATE = """\
 # 系统设置（网页「系统设置」页读写）。点「应用」后画面参数立即生效，日志级别立即下发车端。
@@ -190,6 +190,24 @@ def write_prefs(prefs):
                                 registry=registry_block())
     PREF_FILE.parent.mkdir(parents=True, exist_ok=True)
     PREF_FILE.write_text(text, encoding='utf-8')
+
+
+def clear_logs():
+    """把 logs/*.log 清空（不删文件）：spdlog 以追加方式打开，截断后从 0 继续写。"""
+    removed = 0
+    freed = 0
+    try:
+        files = [p for p in LOG_DIR.glob('*.log') if p.is_file()]
+    except OSError:
+        return {'removed': 0, 'mb': 0.0}
+    for path in files:
+        try:
+            freed += path.stat().st_size
+            path.write_bytes(b'')
+            removed += 1
+        except OSError:
+            pass
+    return {'removed': removed, 'mb': round(freed / 1024 / 1024, 1)}
 
 
 def sweep_logs(prefs=None):

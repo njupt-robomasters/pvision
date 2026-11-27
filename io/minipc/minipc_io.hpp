@@ -4,6 +4,7 @@
 #include <Eigen/Geometry>
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -30,6 +31,8 @@ public:
   double bullet_speed() const;   // m/s
   bool connected() const;        // 100ms 内是否收到有效上行帧
   double rx_hz() const;          // 上行帧接收频率，Hz；断流 300ms 后报 0
+  // 上行帧序号：每收到一帧 0xA2 加一。取姿态时先读它，序号变了才说明是新的 IMU 样本
+  std::uint64_t seq() const;
   void set_port(const std::string & port);  // 换串口设备，读线程自行关闭并重开
   double imu_yaw() const;        // 由四元数解出的 yaw，deg
   double imu_pitch() const;      // 由四元数解出的 pitch，deg
@@ -59,6 +62,7 @@ private:
   bool connected_{false};
   std::chrono::steady_clock::time_point last_rx_{};
   double rx_hz_{0};
+  std::uint64_t seq_{0};
   int rx_count_{0};
   std::chrono::steady_clock::time_point rx_window_{};
 

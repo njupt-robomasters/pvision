@@ -71,7 +71,7 @@ python3 -X utf8 agents/tmp/ekf_spin/spin_dump.py 10 6 0.5 /tmp/spin.csv
   - 按输出形状自动区分契约：V5 输出 `N×22`（0-7 四点、8 目标置信度 logit、9-12 颜色、13-21 九类）；
     V8 输出 `21×N`（0-3 颜色、4-12 九类、13-20 四点），置信度取最大类别分。
   - 四点顺序统一为左上、左下、右下、右上；预处理居中 letterbox、填充 124、BGR→RGB、/255，与深大部署库一致。
-  - `device` 支持 `AUTO|CPU|GPU`；`model_confidence`、`color_order`、`use_roi`、
+  - `device` 支持 `AUTO|CPU|GPU`；`model_confidence`、`color_order`、
     `use_traditional`（传统灯条二次修正角点）从 yaml 读取并在构造时校验。
   - 删除上游 `tasks/auto_aim/yolos/`（三套模型实现）与 `multithread/`（多线程调度，改由 `backend.cpp` 承担）。
 - 分类：`classifier.cpp` 用 `assets/tiny_resnet.onnx` 做传统方法的数字分类（原版同路径，未改算法）。
@@ -111,5 +111,5 @@ python3 -X utf8 agents/tmp/ekf_spin/spin_dump.py 10 6 0.5 /tmp/spin.csv
 ## 待验证
 
 - 朝向观测门控：仿真实测通过（见上），上车需在小陀螺上对比门控前后的转速读数与命中。
-- 深大模型识别：`use_traditional` 的灯条修正、ROI 裁切坐标、颜色顺序需上车核对。
+- 深大模型识别：`use_traditional` 的灯条修正、颜色顺序需上车核对；ROI 裁切已移除，固定全幅识别。
 - hikrobot 关自动白平衡：`7281f43` 未上车验证。

@@ -87,6 +87,12 @@ void MinipcIO::set_port(const std::string & port)
   port_changed_ = true;
 }
 
+std::uint64_t MinipcIO::seq() const
+{
+  std::lock_guard<std::mutex> lock(mutex_);
+  return seq_;
+}
+
 double MinipcIO::rx_hz() const
 {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -129,6 +135,7 @@ void MinipcIO::handle_down(const uint8_t * frame)
   const Eigen::Vector3d ypr = tools::eulers(q, 2, 1, 0) * RAD2DEG;  // ZYX -> (yaw,pitch,roll)
 
   std::lock_guard<std::mutex> lock(mutex_);
+  seq_++;
   q_ = q;
   is_red_ = is_red;
   bullet_speed_ = bullet_speed;

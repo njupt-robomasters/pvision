@@ -229,6 +229,8 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 #sys-params-status { display: block; min-height: 18px; padding: 4px 0 8px; color: var(--muted); font-size: 11px; }
 .sys-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 14px 16px 10px; }
 .sys-buttons button { flex: 1 1 0; min-width: 130px; max-width: 220px; }
+button.warn { color: #8a5a05; border-color: #e2c07a; background: #fdf4dd; }
+button.warn:not(:disabled):hover { background: #fbe9bd; border-color: #c99a2a; }
 button.danger { color: #ae4051; border-color: #e8b4bb; background: #fdf2f4; }
 button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070; }
 #sys-action-status { display: block; min-height: 18px; padding: 0 16px 10px; color: var(--muted); font-size: 11px; text-align: center; }
@@ -358,20 +360,21 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 #scatter-canvas { display: block; width: 100%; height: 132px; border: 1px solid var(--line); border-radius: 7px; background: #f4f7f5; }
 
 /* 系统页：单列罗列，数字带含义 */
-/* 系统页三张卡并排，窄屏自动堆成上下（auto-fit 会按宽度决定 1~3 列） */
-.sys-page { display: grid; grid-template-columns: minmax(0, 1.05fr) repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
-/* 运行状态占左列两行，画面 / 日志并排，诊断文件在右侧跨两列，避免一行四卡留大片空白 */
-.sys-page > .sys-status-card { grid-row: span 2; }
-.sys-page > .sys-export-card { grid-column: 2 / -1; }
+/* 系统页：左列是画面 / 诊断文件 / 日志，右列是运行状态，窄屏堆成上下 */
+.sys-page { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 #system .sys-prefs-card .sys-buttons { justify-content: flex-start; }
-#system .sys-prefs-card .sys-buttons button { flex: 0 0 auto; min-width: 96px; max-width: 140px; }
-.sys-export-card .fields { grid-template-columns: minmax(0, 240px); }
-@media (max-width: 1180px) {
-  .sys-page { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sys-page > .sys-status-card { grid-row: auto; grid-column: 1 / -1; }
-  .sys-page > .sys-export-card { grid-column: 1 / -1; }
-}
-@media (max-width: 760px) { .sys-page { grid-template-columns: minmax(0, 1fr); } }
+#system .sys-prefs-card .sys-buttons button { flex: 0 0 auto; min-width: 96px; max-width: 190px; }
+@media (max-width: 1180px) { .sys-page { grid-template-columns: minmax(0, 1fr); } }
+/* 三组设置共用一次「应用」：组间留分隔线和呼吸，控件不贴卡片边框 */
+.sys-prefs-card form { display: grid; padding: 2px 16px 6px; }
+.pref-group { display: grid; gap: 8px; padding: 12px 0 14px; border-top: 1px solid #eef3f0; }
+.pref-group:first-child { border-top: 0; padding-top: 4px; }
+.pref-group h3 { margin: 0; font-size: 12.5px; font-weight: 700; letter-spacing: .05em; color: var(--muted); }
+.pref-group .fields { gap: 10px 14px; }
+.pref-group > .field-note { margin: 0; padding: 0; text-align: left; }
+.pref-group #diag-files { margin-top: 2px; }
+.sys-apply-row { padding: 6px 16px 4px; }
+.sys-apply-row button { min-width: 120px; }
 .sys-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 16px 10px; margin: 0; }
 .sys-info > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid #eef3f0; }
 .sys-info > div:last-child { border-bottom: 0; }
@@ -472,6 +475,9 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .rig-toggle { width: 100%; min-height: 38px; }
 .rig-toggle[data-running=true] { background: #dcf0e6; border-color: #1e9d80; color: #146b52; }
 /* 图像滞后放在开始按钮下面，替代原来的画面预览位置 */
+.rig-group { display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid #eef3f0; }
+.rig-group h3 { margin: 0; font-size: 12.5px; font-weight: 700; letter-spacing: .05em; color: var(--muted); }
+.rig-group .metrics-grid { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
 .rig-lag { display: flex; align-items: baseline; gap: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
 .rig-lag > span { font-size: 12.5px; color: var(--muted); }
 .rig-lag output { font: 650 17px/1.2 Consolas, monospace; color: var(--pine); font-variant-numeric: tabular-nums; }
@@ -495,6 +501,7 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .badge[data-state=active] { color: #147a53; background: #e2f3e9; }
 .badge[data-state=warn] { color: #7a5a06; background: #fdf8e6; }
 .badge[data-state=off] { color: var(--muted); background: #eef1ef; }
+.badge[data-state=inactive], .badge[data-state=failed] { color: #a3392d; background: #fbe9e7; }
 
 
 /* 画面状态条：帧率、推理、环路、分辨率、设备写在卡片标题右侧，画面上不再叠文字 */

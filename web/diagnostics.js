@@ -52,7 +52,7 @@ export function setupDiagnostics({ seconds, save, download, status, files, refre
   }
 
   async function run() {
-    if (state.busy) return;
+    if (state.busy) return undefined;
     state.busy = true;
     const output = status();
     const button = save();
@@ -69,12 +69,14 @@ export function setupDiagnostics({ seconds, save, download, status, files, refre
         output.append(link);
       }
       await load();
+      return info;
     } catch (error) {
       if (output) output.textContent = `导出失败：${error.message}`;
     } finally {
       state.busy = false;
       if (button) button.disabled = false;
     }
+    return undefined;
   }
 
   async function remove(name) {
@@ -88,10 +90,10 @@ export function setupDiagnostics({ seconds, save, download, status, files, refre
   }
 
   save()?.addEventListener('click', run);
-  // 下载最新一份诊断包：不用先去系统页列表里找
-  download()?.addEventListener('click', () => {
-    const latest = state.files[0];
-    if (latest) location.href = `api/diagnostics/${encodeURIComponent(latest.name)}`;
+  // 存好再下载：一次点击拿到这一段的诊断包，不用先去系统页列表里找
+  download()?.addEventListener('click', async () => {
+    const info = await run();
+    if (info?.name) location.href = `api/diagnostics/${encodeURIComponent(info.name)}`;
   });
   refresh()?.addEventListener('click', load);
   document.getElementById('diag-clear')?.addEventListener('click', async () => {

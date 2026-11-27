@@ -39,17 +39,6 @@ YOLO::YOLO(const std::string & config_path) : detector_(config_path, false)
     throw std::invalid_argument("model_confidence must be in (0, 1)");
   }
   use_traditional_ = yaml["use_traditional"].as<bool>();
-  use_roi_ = yaml["use_roi"].as<bool>();
-  roi_ = cv::Rect(
-    yaml["roi"]["x"].as<int>(), yaml["roi"]["y"].as<int>(), yaml["roi"]["width"].as<int>(),
-    yaml["roi"]["height"].as<int>());
-  // width/height 为 -1 表示该维度不裁切，其他值必须为正
-  if (
-    use_roi_ && (roi_.x < 0 || roi_.y < 0 || (roi_.width != -1 && roi_.width <= 0) ||
-                 (roi_.height != -1 && roi_.height <= 0))) {
-    throw std::invalid_argument(
-      "roi must satisfy x >= 0, y >= 0, and width/height either -1 or positive");
-  }
   color_order_ = parse_yolov5_color_order(yaml["color_order"].as<std::string>());
 
   auto model = core_.read_model(model_path_);
@@ -115,31 +104,14 @@ YOLO::YOLO(const std::string & config_path) : detector_(config_path, false)
     COLORS[color_order_[3]]);
 }
 
-cv::Rect YOLO::resolve_roi(const cv::Size & img_size) const
-{
-  cv::Rect roi = roi_;
-  if (roi.width == -1) roi.width = img_size.width - roi.x;
-  if (roi.height == -1) roi.height = img_size.height - roi.y;
-  return roi;
-}
-
 std::list<Armor> YOLO::detect(const cv::Mat & raw_img)
 {
   if (raw_img.empty()) {
     tools::logger()->warn("[YOLO] empty image");
     return {};
   }
-  cv::Mat bgr_img = raw_img;
-  cv::Point2f offset(0, 0);
-  if (use_roi_) {
-    const auto roi = resolve_roi(raw_img.size());
-    if (roi.x + roi.width > raw_img.cols || roi.y + roi.height > raw_img.rows) {
-      tools::logger()->error("[YOLO] ROI exceeds image {}x{}", raw_img.cols, raw_img.rows);
-      return {};
-    }
-    bgr_img = raw_img(roi);
-    offset = cv::Point2f(roi.x, roi.y);
-  }
+  // 全幅识别：相机内参按 1440x1080 标定，裁切会让 PnP 距离失准
+  const cv::Mat & bgr_img = raw_img;
 
   const double scale =
     std::min(static_cast<double>(input_width_) / bgr_img.cols, static_cast<double>(input_height_) / bgr_img.rows);
@@ -155,12 +127,11 @@ std::list<Armor> YOLO::detect(const cv::Mat & raw_img)
   request_.infer();
   last_infer_ms_ =
     std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-  return parse(request_.get_output_tensor(), scale, pad, bgr_img, offset);
+  return parse(request_.get_output_tensor(), scale, pad, bgr_img);
 }
 
 std::list<Armor> YOLO::parse(
-  const ov::Tensor & output, double scale, cv::Point2f pad, const cv::Mat & bgr_img,
-  cv::Point2f offset)
+  const ov::Tensor & output, double scale, cv::Point2f pad, const cv::Mat & bgr_img)
 {
   const auto shape = output.get_shape();
   const float * data = output.data<const float>();
@@ -210,13 +181,13 @@ std::list<Armor> YOLO::parse(
     bool inside = true;
     for (const auto & p : points) inside = inside && p.x >= 0 && p.y >= 0 && p.x <= bgr_img.cols && p.y <= bgr_img.rows;
     if (!inside) continue;
-    Armor armor(color_ids[i], class_ids[i], scores[i], boxes[i], points, offset, color_order_);
+    Armor armor(color_ids[i], class_ids[i], scores[i], boxes[i], points, color_order_);
     armor.class_id = class_ids[i];
     if (armor.name == ArmorName::not_armor) continue;
     // 兵种与大小装甲的关系见 armor_type_allowed()，长宽比只做一致性校验
     if (!armor_type_allowed(armor.name, armor.type) || !armor_ratio_consistent(armor.type, armor.ratio)) continue;
-    // 传统方法二次矫正角点（在 ROI 图内进行，坐标已含偏移时先减回）
-    if (use_traditional_ && offset == cv::Point2f(0, 0)) {
+    // 传统方法二次矫正角点
+    if (use_traditional_) {
       const auto raw = armor.points;
       if (detector_.detect(armor, bgr_img)) armor.points_raw = raw;
     }

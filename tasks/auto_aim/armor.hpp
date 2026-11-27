@@ -165,15 +165,8 @@ struct Armor
   Armor(
     int class_id, float confidence, const cv::Rect & box, std::vector<cv::Point2f> armor_keypoints);
   Armor(
-    int class_id, float confidence, const cv::Rect & box, std::vector<cv::Point2f> armor_keypoints,
-    cv::Point2f offset);
-  Armor(
     int color_id, int num_id, float confidence, const cv::Rect & box,
     std::vector<cv::Point2f> armor_keypoints,
-    const ColorOrder & color_order = DEFAULT_YOLOV5_COLOR_ORDER);
-  Armor(
-    int color_id, int num_id, float confidence, const cv::Rect & box,
-    std::vector<cv::Point2f> armor_keypoints, cv::Point2f offset,
     const ColorOrder & color_order = DEFAULT_YOLOV5_COLOR_ORDER);
 };
 

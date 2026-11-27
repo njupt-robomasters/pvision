@@ -94,16 +94,6 @@ export function setupFrontendProfile(container) {
     for (const input of inputs.values()) input.disabled = busy;
   }
 
-  // ROI 裁剪项只在勾选「启用 ROI 裁剪」后显示
-  function syncRoi() {
-    const toggle = inputs.get('use_roi');
-    const enabled = !toggle || toggle.checked;
-    for (const name of ['roi_x', 'roi_y', 'roi_width', 'roi_height']) {
-      const input = inputs.get(name);
-      if (input) input.closest('label').hidden = !enabled;
-    }
-  }
-
   async function loadProfile() {
     busy = true; refreshButtons();
     const statusEl = find('fe-status');
@@ -112,7 +102,6 @@ export function setupFrontendProfile(container) {
       const data = await request(endpoint('frontend'));
       buildGroups(data.fields);
       applied = data.current; writeAll(applied); loaded = true;
-      syncRoi();
       if (statusEl) statusEl.textContent = '';
     } catch (error) {
       if (statusEl) statusEl.textContent = `读取失败：${error.message}`;
@@ -153,24 +142,12 @@ export function setupFrontendProfile(container) {
   }
   if (find('fe-save')) find('fe-save').onclick = () => editParams('save');
   if (find('fe-reload')) find('fe-reload').onclick = () => editParams('reload');
-  const roiToggle = inputs.get('use_roi');
-  if (roiToggle) roiToggle.onchange = syncRoi;
 
   const pending = () => [...inputs].filter(([name, input]) => readInput(input) !== applied[name]).length;
   const dirty = () => pending() > 0;
 
-  // ROI：页面据此在识别画面上画出裁剪框，并显示真正送进网络的裁剪结果
-  function roi() {
-    const enabled = Boolean(inputs.get('use_roi')?.checked);
-    const value = name => { const input = inputs.get(name); return input ? input.valueAsNumber : NaN; };
-    return {enabled, x: value('roi_x'), y: value('roi_y'), width: value('roi_width'), height: value('roi_height')};
-  }
-
-
   return {
     dirty, pending,
-    roi,
-    sync: syncRoi,
     apply: () => editParams('apply'),
     save: () => editParams('save'),
     reload: () => editParams('reload'),

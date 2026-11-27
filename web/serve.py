@@ -33,7 +33,7 @@ from sim.session import Simulation, needs_tracker_rebuild
 from sim.settings import FIELDS, FLAGS, drive_command, read_settings
 from sim.world import FlatWorld
 from system import (describe as sys_describe, run as sys_run, read_prefs, validate_prefs,
-                    write_prefs, sweep_logs)
+                    write_prefs, sweep_logs, clear_logs)
 
 BUILD = Path(__file__).resolve().parents[1] / 'build'
 ROOT = Path(__file__).resolve().parents[1]
@@ -228,6 +228,9 @@ class Handler(SimpleHTTPRequestHandler):
                 payload = self.read_body()
                 sys_run(payload.get('action'))
                 return self.send_json(200, {})
+            if path == '/api/system/logs/clear':
+                self.read_body()
+                return self.send_json(200, clear_logs())
             if path == '/api/system/prefs':
                 payload = self.read_body()
                 prefs = validate_prefs(payload)
@@ -329,7 +332,8 @@ class Handler(SimpleHTTPRequestHandler):
     def handle_live_post(self, endpoint):
         if self.live is None:
             return self.error(503, '车端调试链路未启动')
-        if endpoint == 'cmd':
+        if endpoint in ('cmd', 'rig-fit', 'delay-fit', 'delay-flow', 'delay-begin', 'delay-write'):
+            # 网页走 WebSocket，这几条同时开 HTTP 口，方便命令行复算与排查
             payload = self.read_body()
             return self.send_json(200, live_command(self, endpoint, payload))
         if endpoint == 'enemy-color':
@@ -647,6 +651,10 @@ def live_command(handler, path, payload):
         return {'flow': bool(payload.get('on'))}
     if path == 'delay-fit':
         return live.delay_fit(payload.get('seconds', 6.0), payload.get('limit', 0.2))
+    if path == 'rig-fit':
+        # 云台响应的延迟、幅值比、角加速度都在服务端拟合，网页只显示
+        return live.rig_fit(payload.get('seconds', 6.0), payload.get('limit', 0.3),
+                            payload.get('axis', 'yaw'), payload.get('mode', 'sine'))
     if path == 'delay-write':
         value = round(float(payload['value']), 4)
         handler.car_profile.write_keys({'image_delay_s': value})

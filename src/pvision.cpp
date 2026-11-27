@@ -194,22 +194,23 @@ int main(int argc, char * argv[])
   // 测试期间单开一路按 IMU 上报速率把云台姿态与设定角发给网页，时间戳与图像同一时钟。
   // 网页按时间对齐画面与姿态算延迟，所以这里的 t 必须是采样这一刻的 steady_clock。
   std::thread pose_thread([&] {
-    Eigen::Vector4d last{0, 0, 0, 0};
+    std::uint64_t last_seq = 0;
     while (!exiter.exit()) {
       if (!test.running() || !link.connected()) {
-        last = Eigen::Vector4d::Zero();
+        last_seq = 0;
         std::this_thread::sleep_for(milliseconds(8));
         continue;
       }
-      const auto now = steady_clock::now();
-      const auto q = minipc.q();
-      const Eigen::Vector4d raw{q.w(), q.x(), q.y(), q.z()};
-      // 串口还没来新样本时不要重复发：重复点的差分是 0 rad/s，会把相关性拉偏
-      if ((raw - last).cwiseAbs().maxCoeff() == 0.0) {
+      // 按上行帧序号判断有没有新样本。四元数是否变化不能当判据：云台静止或只摆几度时
+      // 数值长时间不变，点会被抽稀到 10 Hz 上下，3 Hz 的摆动看起来就成了三角波。
+      const auto seq = minipc.seq();
+      if (seq == last_seq) {
         std::this_thread::sleep_for(milliseconds(1));
         continue;
       }
-      last = raw;
+      last_seq = seq;
+      const auto now = steady_clock::now();
+      const auto q = minipc.q();
       const auto R_g2i = test.gimbal2imubody();
       const Eigen::Matrix3d R = R_g2i.transpose() * q.normalized().toRotationMatrix() * R_g2i;
       const auto ypr = tools::eulers(R, 2, 1, 0);

@@ -32,10 +32,9 @@ private:
   std::string model_path_, device_;
   Contract contract_;
   int input_width_, input_height_;
-  bool use_roi_, use_traditional_;
+  bool use_traditional_;
   double min_confidence_;
   const float nms_threshold_ = 0.3F;
-  cv::Rect roi_;
   ColorOrder color_order_;
   double last_infer_ms_ = 0;
 
@@ -45,10 +44,8 @@ private:
   cv::Mat letterbox_;
   Detector detector_;
 
-  cv::Rect resolve_roi(const cv::Size & img_size) const;
   std::list<Armor> parse(
-    const ov::Tensor & output, double scale, cv::Point2f pad, const cv::Mat & bgr_img,
-    cv::Point2f offset);
+    const ov::Tensor & output, double scale, cv::Point2f pad, const cv::Mat & bgr_img);
 };
 
 }  // namespace auto_aim

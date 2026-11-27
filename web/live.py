@@ -19,6 +19,8 @@ HISTORY_SAMPLES = 8192
 STALE_S = 1.0
 IMAGE_SAMPLES = 900      # 导出用画面缓冲：约 10 fps × 90 s
 IMAGE_MIN_GAP_S = 0.1
+STEP_S = 0.002          # 延迟扫描步长，s
+DEG = 180.0 / math.pi
 
 
 class LiveLink:
@@ -171,6 +173,88 @@ class LiveLink:
             raise ValueError('窗口内没有可对齐的样本，换个幅度再测')
         return {'delay_s': best[1], 'correlation': best[0], 'samples': best[2],
                 'seconds': window[-1]['time'] - window[0]['time']}
+
+    def rig_fit(self, seconds=6.0, limit=0.3, axis='yaw', mode='sine'):
+        """云台响应：纯延迟、幅值比、均方根角加速度，全部在服务端算。
+
+        设定角与 IMU 姿态取自同一条 200~250 Hz 姿态流，时间戳同为车端 steady_clock，
+        网页只显示这里的结果，不在浏览器里做任何拟合。三个量出自同一次拟合：
+        实际角 ≈ 增益 × 设定角(t - 延迟)，延迟扫描取残差最小处，增益取最小二乘斜率，
+        相关系数就是这次拟合的吻合度。
+        """
+        if axis not in ('yaw', 'pitch'):
+            raise ValueError('axis 须为 yaw 或 pitch')
+        seconds = max(1.0, min(30.0, float(seconds)))
+        limit = max(0.01, min(0.5, float(limit)))
+        index = 0 if axis == 'yaw' else 1
+        with self.lock:
+            frames = list(self.history)
+        if len(frames) < 10:
+            raise ValueError('实车遥测太少：确认车端在运行')
+        end = frames[-1]['time']
+        points = []
+        for frame in frames:
+            if frame['time'] < end - seconds:
+                continue
+            for entry in frame.get('pose_history') or []:
+                # [t, yaw, pitch, setpoint_rad]：设定角是 [yaw, pitch]，弧度
+                if len(entry) < 4 or not isinstance(entry[3], (list, tuple)):
+                    continue
+                if len(entry[3]) <= index:
+                    continue
+                pose, command = entry[index + 1], entry[3][index]
+                if not finite(pose) or not finite(command):
+                    continue
+                points.append((entry[0], pose, command))
+        if len(points) < 40:
+            raise ValueError('姿态样本不足：点「开始」后云台要摆动')
+        times = [point[0] for point in points]
+        span = times[-1] - times[0]
+        if span <= 0.2:
+            raise ValueError('姿态样本时间跨度太短')
+
+        commands = [(point[0], point[2]) for point in points]
+        best = None
+        for step in range(int(round(limit / STEP_S)) + 1):
+            lag = step * STEP_S
+            pairs = []
+            for t, pose, _ in points:
+                target = sample_at(commands, times, t - lag)
+                if target is None:
+                    continue
+                pairs.append((pose, target))
+            if len(pairs) < 30:
+                continue
+            mean_pose = sum(a for a, _ in pairs) / len(pairs)
+            mean_command = sum(b for _, b in pairs) / len(pairs)
+            sxx = sum((b - mean_command) ** 2 for _, b in pairs)
+            if sxx <= 1e-12:
+                continue
+            gain = sum((a - mean_pose) * (b - mean_command) for a, b in pairs) / sxx
+            residual = sum((a - mean_pose - gain * (b - mean_command)) ** 2 for a, b in pairs)
+            total = sum((a - mean_pose) ** 2 for a, _ in pairs)
+            if total <= 1e-12:
+                continue
+            score = 1.0 - residual / total
+            if best is None or score > best['correlation']:
+                best = {'delay_s': lag, 'ratio': gain, 'correlation': score,
+                        'samples': len(pairs)}
+        if best is None:
+            raise ValueError('窗口内没有可对齐的样本，换个幅度再测')
+
+        # 角加速度：实际角按 ±40 ms 局部二次拟合求二阶导，设定角用同一个算子，
+        # 两者均方根之比接近 1 说明云台的加速度响应跟得上指令
+        actual = [point[1] * DEG for point in points]
+        target = [point[2] * DEG for point in points]
+        accel = _rms_second_derivative(times, actual)
+        accel_command = None if mode == 'square' else _rms_second_derivative(times, target)
+        best.update({
+            'accel_rms': accel, 'accel_command': accel_command,
+            'accel_match': (max(0.0, 1.0 - abs(accel - accel_command) / accel_command)
+                            if accel is not None and accel_command else None),
+            'points': len(points), 'rate': (len(points) - 1) / span, 'seconds': span,
+        })
+        return best
 
     def latest_image(self):
         self.touch(image=True)
@@ -337,11 +421,7 @@ class LiveLink:
         with self.lock:
             if self.start is None:
                 return
-            # 串口没来新样本时车端不重复发；这里再挡一次完全相同的点，防止差分为 0
-            value = (pose[0], pose[1], message.get('setpoint_rad'))
-            if value == self.pose_last:
-                return
-            self.pose_last = value
+            # 车端已按上行帧序号去重，这里不再比数值：云台小角度摆动时数值会长时间不变
             self.poses.append((message['t'] - self.start, pose[0], pose[1],
                                message.get('setpoint_rad')))
 
@@ -381,6 +461,37 @@ class LiveLink:
             # 上一帧之后积攒的高频姿态随这一帧下发：30 Hz 的帧、200 Hz 的点，一起算延迟
             frame['pose_history'] = list(self.poses)
             self.poses.clear()
+
+
+def _rms_second_derivative(times, values, half=0.04):
+    """±half 秒窗口内局部二次拟合求二阶导，再取均方根（°/s²）。
+
+    直接二阶差分会把 5 ms 采样的时间戳抖动放大成假尖峰；窗口拟合把噪声压下去，
+    3 Hz 以内的摆动在这一段里近似抛物线，拟合本身不引入明显偏差。
+    """
+    samples = []
+    for centre_index in range(len(times)):
+        centre = times[centre_index]
+        lo = bisect.bisect_left(times, centre - half)
+        hi = bisect.bisect_right(times, centre + half)
+        if hi - lo < 8 or times[hi - 1] - times[lo] < half * 1.4:
+            continue
+        base = times[lo]
+        s0 = s1 = s2 = s3 = s4 = u0 = u1 = u2 = 0.0
+        for index in range(lo, hi):
+            x = times[index] - base
+            y = values[index]
+            x2 = x * x
+            s0 += 1.0; s1 += x; s2 += x2; s3 += x2 * x; s4 += x2 * x2
+            u0 += y; u1 += y * x; u2 += y * x2
+        det = s0 * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s3 * s2) + s2 * (s1 * s3 - s2 * s2)
+        if abs(det) < 1e-18:
+            continue
+        det2 = s0 * (s2 * u2 - u1 * s3) - s1 * (s1 * u2 - u1 * s2) + u0 * (s1 * s3 - s2 * s2)
+        samples.append(2 * det2 / det)
+    if len(samples) < 5:
+        return None
+    return math.sqrt(sum(value * value for value in samples) / len(samples))
 
 
 def finite(value):

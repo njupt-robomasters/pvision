@@ -34,7 +34,6 @@ cd build && ctest --output-on-failure   # 必须 7/7 通过
 | `yolo_name` | `yolov5` | 当前只验证过 YOLOv5 路径 |
 | `yolov5_color_order` | red/blue/gray/purple 的一个排列 | 必须与模型一致，见第 1 节第 1 项 |
 | `device` | 车载用 `GPU` | 用 iGPU 推理；`CPU` 只用于开发机 |
-| `use_roi` / `roi` | `use_roi: true` 时 x、y ≥ 0，宽高为 -1 或正数 | 越界会在构造时报错 |
 | `min_spin_speed` | 有限且 ≥ 0，单位 rad/s | 角速度绝对值不超过此值视为不转 |
 | `decision_speed` | 有限，单位 rad/s | 角速度绝对值超过此值用高速延迟 |
 | `pitch_offset` | 标量（度），或 `near`/`far` 两点 | 两点格式要求 `0 <= near.distance < far.distance`，超出范围取端点值 |

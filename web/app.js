@@ -487,47 +487,6 @@ function drawLiveCanvas(canvas, frame, withBoxes, drawPlaceholder = true, single
 // 实车画面随遥测一起推送：二进制帧带图像帧时刻，用来和数据对齐
 let imageSequence = 0;
 
-// ROI：识别画面直接画裁剪结果，检测框同步平移到裁剪坐标系
-function drawRoiCanvas(canvas, frame, single = false) {
-  const roi = frontendProfile.roi?.();
-  const bitmap = liveImage?.bitmap;
-  if (!roi?.enabled || !bitmap) return;
-  const scale = liveImage.scale || 1;
-  const x = roi.x * scale, y = roi.y * scale;
-  const width = (roi.width < 0 ? bitmap.width / scale - roi.x : roi.width) * scale;
-  const height = (roi.height < 0 ? bitmap.height / scale - roi.y : roi.height) * scale;
-  if (width < 8 || height < 8) return;
-  if (canvas.width !== Math.round(width) || canvas.height !== Math.round(height)) {
-    canvas.width = Math.round(width); canvas.height = Math.round(height);
-  }
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(bitmap, x, y, width, height, 0, 0, canvas.width, canvas.height);
-  // 后端只标参与自瞄的装甲板：未亮的（extinguish）只在前端识别画面里看颜色
-  const armors = single ? [primaryArmor(frame)].filter(Boolean)
-    : (frame?.armors ?? []).filter(armor => armor.color !== 'extinguish');
-  if (!armors.length) return;
-  ctx.lineWidth = 2; ctx.font = '13px sans-serif';
-  for (const armor of armors) {
-    const points = armor.points ?? [];
-    if (points.length < 4) continue;
-    ctx.strokeStyle = armorColor(armor);
-    ctx.fillStyle = ctx.strokeStyle;
-    ctx.beginPath();
-    points.forEach(([px, py], index) => {
-      const sx = px * scale - x, sy = py * scale - y;
-      if (index === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-    });
-    ctx.closePath(); ctx.stroke();
-    // 前端页标名称、置信度与 PnP 距离：这三个数看图看不出来
-    const [fx, fy] = points[0];
-    const parts = [armor.name ?? ''];
-    if (Number.isFinite(armor.confidence)) parts.push(armor.confidence.toFixed(2));
-    if (Number.isFinite(armor.distance)) parts.push(`${armor.distance.toFixed(2)} m`);
-    ctx.fillStyle = ctx.strokeStyle;
-    ctx.fillText(parts.join(' ').trim(), fx * scale - x, fy * scale - y - 6);
-  }
-}
-
 async function applyImage(blob, header) {
   const sequence = ++imageSequence;
   const bitmap = await createImageBitmap(blob).catch(() => null);
@@ -555,8 +514,6 @@ function hudText(frame) {
   if (Array.isArray(size)) parts.push(`${size[0]}×${size[1]}`);
   else if (liveImage?.bitmap) parts.push(`${liveImage.bitmap.width}×${liveImage.bitmap.height}`);
   if (frame?.device) parts.push(frame.device);
-  const roi = frontendProfile.roi?.();
-  if (roi?.enabled) parts.push(`ROI ${roi.width < 0 ? '到右缘' : roi.width}×${roi.height < 0 ? '到下缘' : roi.height}`);
   return parts.join(' · ');
 }
 function paintHud(id, text) {
@@ -577,11 +534,9 @@ function displayLive() {
   const frame = sample();
   const imageFrame = frameAtImageTime(frames);
   const hasImage = Boolean(liveImage?.bitmap);
-  const roi = frontendProfile.roi?.();
   drawLiveCanvas(get('camera'), imageFrame ?? frame, true);
-  // 勾选 ROI 后，识别画面直接显示送进网络的那块区域；前端页只标一块，后端页看整车
-  if (roi?.enabled && hasImage) drawRoiCanvas(get('front-camera'), imageFrame ?? frame, true);
-  else drawLiveCanvas(get('front-camera'), imageFrame ?? frame, true, true, true);
+  // 前端页只标一块装甲板，后端页看整车
+  drawLiveCanvas(get('front-camera'), imageFrame ?? frame, true, true, true);
   for (const id of ['camera-empty', 'front-camera-empty']) {
     const empty = get(id);
     setEmpty(empty, live.status === 'offline' ? 'error' : live.status === 'live' ? 'ok' : 'warn',

@@ -47,7 +47,7 @@
       <div class="curve-stack" id="curves">
       <section id="transport" class="card"><div class="time-info"><h2><label for="timeline">回放时间轴</label></h2><output id="time">—</output><span class="window-pick"><select id="view-window" aria-label="时间窗口"><option value="10">10 s</option><option value="30" selected>30 s</option><option value="60">60 s</option><option value="120">120 s</option></select></span><button id="play-pause" type="button" aria-pressed="false" disabled>暂停</button></div>
         <div class="timeline-row"><input id="timeline" type="range" min="0" max="0" value="0" step="any" disabled></div>
-        <div class="timeline-tools"><button id="diag-save" type="button" disabled>保存诊断</button><button id="diag-download" type="button" disabled>下载诊断</button><span class="field-note">滚轮在图内缩 X，在纵轴刻度区缩 Y；拖动 = 回看；双击复位</span></div>
+        <div class="timeline-tools"><button id="diag-save" type="button" disabled>保存诊断</button><button id="diag-download" type="button" disabled>保存并下载诊断</button><span class="field-note">滚轮在图内缩 X，在纵轴刻度区缩 Y；拖动 = 回看；双击复位</span></div>
         <output id="diag-status" role="status"></output>
       </section>
       <section class="card diagnostics" id="diagnostics"><div class="title"><h2>运动观测</h2><div class="axis-scales"><label>左轴 · 位置 <select data-scale="m" aria-label="位置轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label><label>右轴 · 转速 <select data-scale="rad/s" aria-label="转速轴缩放"><option value="1">自动</option><option value="0.5">0.5×</option><option value="2">2×</option><option value="4">4×</option></select></label></div></div><div id="metric" class="picker" role="group" aria-label="预测通道"></div>
@@ -195,7 +195,7 @@
       <div class="rig-page">
         <section class="card rig-card" id="rig-test-card">
           <div class="title"><h2>云台响应与图像延迟</h2></div>
-          <p class="field-note">一次摆动测两件事。云台：设定角与云台实际角的纯延迟、均方根角加速度、幅值比。图像：画面角速度相对 IMU 偏航角速度的滞后，晚多少就是 image_delay_s 要补多少。姿态按 IMU 速率（约 200 Hz）、画面按相机帧率，按各自时间戳对齐。</p>
+          <p class="field-note">一次摆动测两件事。先看云台：设定角与云台实际角的纯延迟、幅值比、均方根角加速度；再看图像：画面角速度相对 IMU 偏航角速度的滞后，晚多少就是 image_delay_s 要补多少。设定角与姿态同出自车端 200~250 Hz 姿态流，拟合在车端做，网页只显示结果。</p>
           <div class="rig-test-body">
             <div class="rig-controls">
               <form id="rig-form" class="fields rig-form" novalidate>
@@ -205,14 +205,20 @@
                 <label>频率 (Hz) <input id="rt-frequency" name="frequency_hz" type="number" value="1" min="0.1" max="5" step="any" required></label>
               </form>
               <button id="rt-toggle" class="primary rig-toggle" type="button" data-running="false" disabled>开始</button>
-              <div class="rig-lag">
-                <span>图像滞后</span>
-                <output id="rt-lag">—</output>
-                <small id="rt-lag-conf" class="rig-conf"></small>
-                <button id="rt-write" type="button" disabled>写入图像延时</button>
-              </div>
-              <dl id="rt-results" class="metrics-grid" hidden></dl>
-              <p id="rt-samples" class="rig-samples" hidden></p>
+              <section class="rig-group">
+                <h3>云台</h3>
+                <dl id="rt-results" class="metrics-grid" hidden></dl>
+                <p id="rt-samples" class="rig-samples" hidden></p>
+              </section>
+              <section class="rig-group">
+                <h3>图像</h3>
+                <div class="rig-lag">
+                  <span>图像滞后</span>
+                  <output id="rt-lag">—</output>
+                  <small id="rt-lag-conf" class="rig-conf"></small>
+                  <button id="rt-write" type="button" disabled>写入图像延时</button>
+                </div>
+              </section>
               <output id="rt-status" role="status"></output>
             </div>
             <figure class="rig-plot">
@@ -250,8 +256,41 @@
     <!-- ================= 系统：运行状态与维护 ================= -->
     <section id="system" role="tabpanel" aria-labelledby="tab-sys" tabindex="-1" hidden>
       <div class="settings-page sys-page">
+        <section class="card sys-prefs-card">
+          <div class="title"><h2>画面、诊断文件与日志</h2><span id="sys-logs" class="badge">—</span></div>
+          <form id="sys-prefs-form" novalidate>
+            <section class="pref-group">
+              <h3>画面</h3>
+              <div class="fields">
+                <label>推流帧率<select id="pref-fps"><option value="10">10 fps</option><option value="15">15 fps</option><option value="20">20 fps</option><option value="25">25 fps</option><option value="30">30 fps</option><option value="40">40 fps</option><option value="50">50 fps</option><option value="60">60 fps</option><option value="90">90 fps</option><option value="120">120 fps（上限）</option></select></label>
+                <label>缩放比例<select id="pref-scale"><option value="0.3">0.30（最省带宽）</option><option value="0.5">0.50</option><option value="0.75">0.75</option><option value="1">1.00（原尺寸）</option></select></label>
+                <label>目标码率<select id="pref-bitrate"><option value="500">500 kbps（省流量）</option><option value="1000">1 Mbps</option><option value="2000">2 Mbps</option><option value="4000">4 Mbps</option><option value="8000">8 Mbps</option></select></label>
+              </div>
+            </section>
+            <section class="pref-group">
+              <h3>诊断文件</h3>
+              <div class="fields">
+                <label>总量上限 (MB)<input id="pref-export-max" type="number" min="0" max="2000" step="10" value="100"></label>
+              </div>
+              <p class="field-note">超出上限后从最旧的删起，0 表示不按体积删。清单见下方「已保存的诊断」。</p>
+              <div class="sys-buttons"><button id="diag-clear" type="button" class="danger">删除全部诊断文件</button><button id="diag-refresh" type="button">刷新列表</button></div>
+              <div id="diag-files" class="diag-files" aria-live="polite"></div>
+            </section>
+            <section class="pref-group">
+              <h3>日志</h3>
+              <div class="fields">
+                <label>日志级别<select id="pref-level"><option value="debug">调试 debug</option><option value="info">常规 info</option><option value="warn">警告 warn</option><option value="error">仅错误 error</option></select></label>
+                <label>总量上限 (MB)<input id="pref-max" type="number" min="0" max="2000" step="10" value="100"></label>
+              </div>
+              <p class="field-note">logs/ 下各日志文件合计超过上限后从最旧的删起，0 表示不按体积删。</p>
+              <div class="sys-buttons"><button id="sys-log-clear" type="button" class="danger">删除日志</button></div>
+            </section>
+          </form>
+          <div class="sys-buttons sys-apply-row"><button id="sys-apply" class="primary">应用</button></div>
+          <output id="sys-prefs-status" role="status"></output>
+        </section>
         <section class="card sys-status-card">
-          <div class="title"><h2>运行状态</h2></div>
+          <div class="title"><h2>运行状态</h2><span id="sys-service-state" class="badge">—</span></div>
           <dl class="sys-info">
             <div><dt>主机名</dt><dd id="sys-hostname">—</dd></div>
             <div><dt>CPU</dt><dd id="sys-cpu">—</dd></div>
@@ -261,43 +300,14 @@
             <div><dt>硬盘</dt><dd id="sys-disk">—</dd></div>
             <div><dt>系统运行时长</dt><dd id="sys-uptime">—</dd></div>
             <div><dt>服务运行时长</dt><dd id="sys-service-uptime">—</dd></div>
-            <div><dt>服务托管</dt><dd id="sys-service-state">—</dd></div>
             <div><dt>系统时间</dt><dd id="sys-time">—</dd></div>
           </dl>
           <div class="sys-buttons">
-            <button id="sys-restart" class="primary">重启服务</button>
+            <button id="sys-restart" class="warn">重启服务</button>
             <button id="sys-reboot" class="danger">重启小电脑</button>
           </div>
           <output id="sys-action-status" role="status"></output>
-          <p class="field-note">需通过 pvision.sh install 安装 sudoers 规则后才能从网页触发重启。</p>
-        </section>
-        <section class="card sys-prefs-card">
-          <div class="title"><h2>画面</h2></div>
-          <form id="sys-stream-form" class="fields" novalidate>
-            <label>推流帧率<select id="pref-fps"><option value="10">10 fps</option><option value="15">15 fps</option><option value="20">20 fps</option><option value="25">25 fps</option><option value="30">30 fps</option><option value="40">40 fps</option><option value="50">50 fps</option><option value="60">60 fps</option><option value="90">90 fps</option><option value="120">120 fps（上限）</option></select></label>
-            <label>缩放比例<select id="pref-scale"><option value="0.3">0.30（最省带宽）</option><option value="0.5">0.50</option><option value="0.75">0.75</option><option value="1">1.00（原尺寸）</option></select></label>
-            <label>目标码率<select id="pref-bitrate"><option value="500">500 kbps（省流量）</option><option value="1000">1 Mbps</option><option value="2000">2 Mbps</option><option value="4000">4 Mbps</option><option value="8000">8 Mbps</option></select></label>
-          </form>
-          <div class="sys-buttons"><button id="sys-stream-apply" class="primary">应用</button></div>
-          <output id="sys-stream-status" role="status"></output>
-        </section>
-        <section class="card sys-prefs-card">
-          <div class="title"><h2>日志</h2><span id="sys-logs" class="badge">—</span></div>
-          <form id="sys-log-form" class="fields" novalidate>
-            <label>日志级别<select id="pref-level"><option value="debug">调试 debug</option><option value="info">常规 info</option><option value="warn">警告 warn</option><option value="error">仅错误 error</option></select></label>
-            <label>总量上限<select id="pref-max"><option value="50">50 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="1000">1 GB</option><option value="0">不按体积删</option></select></label>
-          </form>
-          <div class="sys-buttons"><button id="sys-log-apply" class="primary">应用</button></div>
-          <output id="sys-log-status" role="status"></output>
-        </section>
-        <section class="card sys-prefs-card sys-export-card">
-          <div class="title"><h2>诊断文件</h2><button id="diag-refresh" type="button">刷新列表</button></div>
-          <form id="sys-export-form" class="fields" novalidate>
-            <label>总量上限<select id="pref-export-max"><option value="50">50 MB</option><option value="200">200 MB</option><option value="500">500 MB</option><option value="2000">2 GB</option><option value="0">不按体积删</option></select></label>
-          </form>
-          <div class="sys-buttons"><button id="sys-export-apply" class="primary">应用</button><button id="diag-clear" type="button" class="danger">删除全部</button></div>
-          <output id="sys-export-status" role="status"></output>
-          <div id="diag-files" class="diag-files" aria-live="polite"></div>
+          <p class="field-note">自瞄与调试台由 <code>bash pvision.sh install</code> 注册成开机自启的服务，注册后这两个按钮才能在网页上生效。</p>
         </section>
       </div>
     </section>

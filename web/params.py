@@ -51,16 +51,11 @@ FRONTEND_GROUPS = [
     ('camera', '相机', 'hikrobot.cpp', [
         ('exposure_ms', '曝光', 'ms', 'float', 0.05, 50, '应用时重开相机，约 1 s 无画面'),
         ('gain', '增益', 'dB', 'float', 0, 24, ''),
-        ('use_roi', '启用 ROI 裁剪', '', 'bool', None, None, '勾选后才在 ROI 内识别，下面的裁剪参数才对识别生效'),
-        ('roi_x', 'ROI 左边缘', 'px', 'int', 0, 4000, ''),
-        ('roi_y', 'ROI 上边缘', 'px', 'int', 0, 4000, ''),
-        ('roi_width', 'ROI 宽', 'px', 'int', -1, 4000, '-1 表示到图像右边缘'),
-        ('roi_height', 'ROI 高', 'px', 'int', -1, 4000, '-1 表示到图像下边缘'),
     ]),
     ('detector', '识别网络', 'yolo.cpp', [
         ('model_path', '模型文件', '', 'choice', None, None, 'assets/ 下的 OpenVINO 模型，V5/V8 按输出形状自动识别'),
         ('device', '推理设备', '', 'choice:AUTO|GPU|CPU', None, None, 'AUTO：有 GPU 用 GPU，否则 CPU'),
-        ('use_traditional', '传统灯条修正角点', '', 'bool', None, None, '用二值化灯条二次修正网络角点，仅不裁切 ROI 时生效'),
+        ('use_traditional', '传统灯条修正角点', '', 'bool', None, None, '用二值化灯条二次修正网络角点，角点更贴边但多花约 1 ms'),
         ('model_confidence', '置信度下限', '', 'float', 0.05, 0.99, 'V5 为目标置信度，V8 为最大类别分'),
         ('threshold', '灯条二值化阈值', '', 'int', 0, 255, '传统修正的灰度阈值'),
     ]),
@@ -80,7 +75,6 @@ LINK_GROUPS = [
 YAW_FIELDS = ('yaw_offset_near_m', 'yaw_offset_near_deg', 'yaw_offset_far_m', 'yaw_offset_far_deg')
 PITCH_FIELDS = ('pitch_offset_near_m', 'pitch_offset_near_deg', 'pitch_offset_far_m', 'pitch_offset_far_deg')
 TWO_POINT_FIELDS = YAW_FIELDS + PITCH_FIELDS
-ROI_FIELDS = ('roi_x', 'roi_y', 'roi_width', 'roi_height')
 # Tracker 只在构造时读参数且持有跟踪状态，这几项变化时需要重建跟踪器
 TRACKER_FIELDS = ('min_detect_count', 'max_temp_lost_count', 'outpost_max_temp_lost_count')
 CAMERA_FIELDS = ('exposure_ms', 'gain')
@@ -145,7 +139,7 @@ def from_yaml(config, groups, source):
     names = fields_of(groups)
     result = {}
     for name in names:
-        if name in TWO_POINT_FIELDS or name in ROI_FIELDS:
+        if name in TWO_POINT_FIELDS:
             continue
         if name not in config:
             raise ValueError(f'{source} 缺少 {name}')
@@ -168,22 +162,15 @@ def from_yaml(config, groups, source):
                            f'{axis}_offset_far_m': 1, f'{axis}_offset_far_deg': offset})
         else:
             raise ValueError(f'{source} 缺少 {axis}_offset')
-    if 'roi_x' in names:
-        roi = config.get('roi')
-        if not isinstance(roi, dict):
-            raise ValueError(f'{source} 缺少 roi')
-        result.update({f'roi_{key}': roi.get(key) for key in ('x', 'y', 'width', 'height')})
     return result
 
 
 def to_yaml(values):
     """展开字段写回车端格式；两点补偿相同时写成标量。"""
-    result = {key: value for key, value in values.items() if key not in TWO_POINT_FIELDS and key not in ROI_FIELDS}
+    result = {key: value for key, value in values.items() if key not in TWO_POINT_FIELDS}
     for axis in ('yaw', 'pitch'):
         if f'{axis}_offset_near_deg' in values:
             result[f'{axis}_offset'] = {
                 'near': {'distance': values[f'{axis}_offset_near_m'], 'offset': values[f'{axis}_offset_near_deg']},
                 'far': {'distance': values[f'{axis}_offset_far_m'], 'offset': values[f'{axis}_offset_far_deg']}}
-    if 'roi_x' in values:
-        result['roi'] = {key: values[f'roi_{key}'] for key in ('x', 'y', 'width', 'height')}
     return result
