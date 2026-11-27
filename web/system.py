@@ -1,7 +1,7 @@
 """小电脑维护：服务状态、重启服务、重启小电脑。
 
-服务由 pvision.sh install 注册为 systemd 的 aim（自瞄 + 调试台）。
-重启命令经 sudo -n 执行，install 会写入只放行这几条命令的 /etc/sudoers.d/aim。
+服务由 pvision.sh install 注册为 systemd 的 pvision（自瞄 + 调试台）。
+重启命令经 sudo -n 执行，install 会写入只放行这几条命令的 /etc/sudoers.d/pvision。
 """
 import os
 import re
@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PREF_FILE = ROOT / 'configs' / 'system.yaml'
 LOG_DIR = ROOT / 'logs'
 
-SERVICES = {'vision': 'aim'}
+# 服务名同时也是 /api/system 里 services 的键，网页按这个名字取状态
+SERVICE = 'pvision'
 
 # 系统设置：画面推流与日志。数值范围见 validate_prefs，越界直接拒绝并给出可用区间
 STREAM_DEFAULTS = {'fps': 30, 'scale': 0.5, 'bitrate': 2000}
@@ -47,7 +48,7 @@ export:
   images: {images}
 {registry}"""
 ACTIONS = {
-    'restart': ['systemctl', 'restart', 'aim'],
+    'restart': ['systemctl', 'restart', 'pvision'],
     'reboot':  ['systemctl', 'reboot'],
 }
 
@@ -236,9 +237,9 @@ def describe():
         disk = {'total_gb': round(usage.total / 2**30, 1), 'free_gb': round(usage.free / 2**30, 1)}
     except OSError:
         pass
-    return {'hostname': os.uname().nodename, 'services': {key: service_state(name) for key, name in SERVICES.items()},
+    return {'hostname': os.uname().nodename, 'services': {SERVICE: service_state(SERVICE)},
             'load': load, 'cores': os.cpu_count(), 'cpu': cpu_model(), 'gpu': gpu_info(), 'disk': disk,
-            'memory_mb': memory, 'uptime_s': uptime, 'service_uptime_s': service_uptime(SERVICES['vision']),
+            'memory_mb': memory, 'uptime_s': uptime, 'service_uptime_s': service_uptime(SERVICE),
             'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'prefs': read_prefs(), 'log_files': _log_summary()}
 
 
@@ -255,7 +256,7 @@ def _log_summary():
 def run(action):
     if action not in ACTIONS:
         raise ValueError('未知的维护操作')
-    if service_state(SERVICES['vision']) == 'no-systemd':
+    if service_state(SERVICE) == 'no-systemd':
         raise RuntimeError('本机没有 systemd，无法通过网页重启')
     command = ['sudo', '-n', *ACTIONS[action]]
     # 重启本服务或整机时进程会被结束，先返回响应再执行

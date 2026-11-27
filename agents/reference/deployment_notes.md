@@ -59,7 +59,7 @@ cd build && ctest --output-on-failure   # 必须 7/7 通过
 
 ## 5. 开机自启
 
-1. 在仓库根目录执行 `bash pvision.sh install`（需要 sudo），注册 `aim` systemd 服务并立即启动。
+1. 在仓库根目录执行 `bash pvision.sh install`（需要 sudo），注册 `pvision` systemd 服务并立即启动；机器上若还留着旧名 `aim` 的服务，install 会一并停掉并移除。
 2. `bash pvision.sh status` 确认服务 active。
 3. 日志写在 `logs/vision.log`，确认目录存在且磁盘空间足够；定期清理。
 4. 重启机器，确认服务自动拉起、日志正常写入。

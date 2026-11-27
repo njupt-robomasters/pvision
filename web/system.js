@@ -26,12 +26,12 @@ export function setupSystem(section) {
       setText('sys-hostname', d.hostname || '—');
       setText('sys-cpu', d.cpu || '—');
       setText('sys-gpu', d.gpu?.name || '未识别');
-      // 服务由 pvision.sh install 注册成 systemd 的 aim；这里说明是否被托管、当前是否在跑
-      const aimState = d.services?.aim;
-      setText('sys-aim-state', aimState === 'no-systemd' || aimState == null ? '未托管（手动运行）'
+      // 服务由 pvision.sh install 注册成 systemd 的 pvision；这里说明是否被托管、当前是否在跑
+      const aimState = d.services?.pvision;
+      setText('sys-service-state', aimState === 'no-systemd' || aimState == null ? '未托管（手动运行）'
         : `已托管 · ${serviceLabel(aimState)}`);
-      const aim = find('sys-aim-state');
-      if (aim) aim.dataset.state = d.services?.aim ?? '';
+      const aim = find('sys-service-state');
+      if (aim) aim.dataset.state = d.services?.pvision ?? '';
       if (d.memory_mb?.MemTotal) {
         const used = d.memory_mb.MemTotal - (d.memory_mb.MemAvailable ?? 0);
         setText('sys-memory', `${used} / ${d.memory_mb.MemTotal} MB`);

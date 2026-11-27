@@ -218,9 +218,9 @@ details { margin: 12px 0; padding: 0 10px; border: 1px solid #d7e5dd; border-rad
 .sys-info { display: grid; grid-template-columns: auto 1fr; gap: 2px 16px; padding: 12px 16px 14px; margin: 0; }
 .sys-info dt { color: var(--muted); font-size: 12px; padding-top: 2px; }
 .sys-info dd { font-size: 13px; font-variant-numeric: tabular-nums; margin: 0; }
-#sys-aim-state[data-state=active], #sys-web-state[data-state=active] { color: #196f42; font-weight: 650; }
-#sys-aim-state[data-state=failed], #sys-web-state[data-state=failed] { color: #ae4051; font-weight: 650; }
-#sys-aim-state[data-state=inactive], #sys-web-state[data-state=inactive] { color: var(--muted); }
+#sys-service-state[data-state=active], #sys-web-state[data-state=active] { color: #196f42; font-weight: 650; }
+#sys-service-state[data-state=failed], #sys-web-state[data-state=failed] { color: #ae4051; font-weight: 650; }
+#sys-service-state[data-state=inactive], #sys-web-state[data-state=inactive] { color: var(--muted); }
 #sys-params-form { padding: 0 16px 4px; }
 #sys-params-groups details { margin: 8px 0; }
 #sys-params-groups select { flex: 1; min-height: 34px; padding: 5px 10px; border: 1px solid #bfcfc7; border-radius: 6px; background: #fff; font: inherit; cursor: pointer; max-width: 100%; }

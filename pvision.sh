@@ -20,9 +20,11 @@ BUILD="$ROOT/build"
 AIM_BIN="$BUILD/pvision"
 WEB_SERVE="$ROOT/web/serve.py"
 
-SERVICE="aim"
-SUDOERS="/etc/sudoers.d/aim"
+SERVICE="pvision"
+SUDOERS="/etc/sudoers.d/$SERVICE"
 UNIT="/etc/systemd/system/$SERVICE.service"
+# 旧版本的服务名，注册新服务时顺手清掉，避免两个服务同时抢端口
+LEGACY_SERVICE="aim"
 
 get_default_config() {
     local registry="$ROOT/configs/system.yaml"
@@ -144,8 +146,8 @@ cmd_run() {
     rm -f "$(get_debug_socket "$cfg")"
 
     local ts; ts="$(date '+%Y-%m-%d %H:%M:%S')"
-    echo "[$ts] [aim] 启动自瞄 + 调试台（Ctrl+C 停止）"
-    echo "[$ts] [aim] 配置文件：$cfg"
+    echo "[$ts] [pvision] 启动自瞄 + 调试台（Ctrl+C 停止）"
+    echo "[$ts] [pvision] 配置文件：$cfg"
     # 调试台的访问地址由 serve.py 绑定端口后逐块网卡打印
     # 自瞄进程：崩溃时打印简洁错误，不输出 core dump 路径
     # 日志：自瞄自己写 logs/pvision.log（固定名 + 按大小滚动），调试台写 logs/web.log。
@@ -155,7 +157,7 @@ cmd_run() {
     AIM_PID=$!
     python3 "$WEB_SERVE" >> "$LOG_DIR/web.log" 2>&1 &
     WEB_PID=$!
-    echo "[aim] 日志：$LOG_DIR/pvision.log、$LOG_DIR/web.log" 
+    echo "[pvision] 日志：$LOG_DIR/pvision.log、$LOG_DIR/web.log" 
     # 先解除 trap，避免第二次 Ctrl+C 重入导致反复打印；子进程有 3 s 时间正常退出，否则强杀
     cleanup() {
         trap - INT TERM
@@ -174,7 +176,7 @@ cmd_run() {
     wait $AIM_PID
     code=$?
     if [[ $code -ne 0 && $code -ne 130 && $code -ne 143 ]]; then
-        echo "[$(date '+%Y-%m-%d %H:%M:%S')] [aim] 自瞄进程退出（code=$code），调试台继续运行"
+        echo "[$(date '+%Y-%m-%d %H:%M:%S')] [pvision] 自瞄进程退出（code=$code），调试台继续运行"
     fi
     wait $WEB_PID 2>/dev/null || true
 }
@@ -216,6 +218,12 @@ cmd_install() {
         return
     fi
     USER_NAME="$(id -un)"
+    # 旧名 aim 的服务与 sudo 规则一并移除，否则它会继续开机自启用旧脚本抢同一套端口
+    if [[ -f "/etc/systemd/system/$LEGACY_SERVICE.service" ]]; then
+        echo "[install] 移除旧服务 $LEGACY_SERVICE（已改名为 $SERVICE）"
+        sudo systemctl disable --now "$LEGACY_SERVICE" 2>/dev/null || true
+        sudo rm -f "/etc/systemd/system/$LEGACY_SERVICE.service" "/etc/sudoers.d/$LEGACY_SERVICE"
+    fi
     echo "[install] 注册 systemd 服务 $SERVICE（用户 $USER_NAME）"
     sudo tee "$UNIT" > /dev/null <<UNIT
 [Unit]
