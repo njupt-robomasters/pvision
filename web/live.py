@@ -195,24 +195,19 @@ class LiveLink:
         limit = max(0.01, min(0.5, float(limit)))
         index = 0 if axis == 'yaw' else 1
         with self.lock:
-            frames = list(self.history)
-        if len(frames) < 10:
+            # 用服务端自己保存的姿态序列：挂在帧上随帧下发的那份会随丢帧缺段
+            rows = list(self.rig_poses)
+        if not rows:
             raise ValueError('实车遥测太少：确认车端在运行')
-        end = frames[-1]['time']
+        end = rows[-1][0]
         points = []
-        for frame in frames:
-            if frame['time'] < end - seconds:
+        for row in rows:
+            if row[0] < end - seconds:
                 continue
-            for entry in frame.get('pose_history') or []:
-                # [t, yaw, pitch, setpoint_rad]：设定角是 [yaw, pitch]，弧度
-                if len(entry) < 4 or not isinstance(entry[3], (list, tuple)):
-                    continue
-                if len(entry[3]) <= index:
-                    continue
-                pose, command = entry[index + 1], entry[3][index]
-                if not finite(pose) or not finite(command):
-                    continue
-                points.append((entry[0], pose, command))
+            pose, command = row[index + 1], row[index + 3]
+            if not finite(pose) or not finite(command):
+                continue
+            points.append((row[0], pose, command))
         if len(points) < 40:
             raise ValueError('姿态样本不足：点「开始」后云台要摆动')
         times = [point[0] for point in points]
