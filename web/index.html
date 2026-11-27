@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>自瞄后端 · Potential</title>
   <link rel="icon" type="image/png" href="favicon.png">
-  <link rel="stylesheet" href="app.css?v=18"><script type="module" src="app.js?v=18"></script>
+  <link rel="stylesheet" href="app.css?v=19"><script type="module" src="app.js?v=19"></script>
 </head>
 <body>
   <header class="mast"><div class="mast-inner"><div class="brand"><img class="brand-mark" src="logo.png" alt="" width="26" height="26"> POTENTIAL <small>VISION LAB</small></div>
@@ -256,7 +256,7 @@
     <section id="system" role="tabpanel" aria-labelledby="tab-sys" tabindex="-1" hidden>
       <div class="settings-page sys-page">
         <section class="card sys-prefs-card">
-          <div class="title"><h2>画面、诊断文件与日志</h2><span id="sys-logs" class="badge">—</span></div>
+          <div class="title"><h2>画面、诊断文件与日志</h2><div class="title-actions"><output id="sys-prefs-status" role="status"></output><span id="sys-logs" class="badge">—</span><button id="sys-apply" class="primary">应用</button></div></div>
           <form id="sys-prefs-form" novalidate>
             <section class="pref-group">
               <h3>画面</h3>
@@ -285,8 +285,6 @@
               <div class="sys-buttons"><button id="sys-log-clear" type="button" class="danger">删除日志</button></div>
             </section>
           </form>
-          <div class="sys-buttons sys-apply-row"><button id="sys-apply" class="primary">应用</button></div>
-          <output id="sys-prefs-status" role="status"></output>
         </section>
         <section class="card sys-status-card">
           <div class="title"><h2>运行状态</h2></div>
@@ -306,7 +304,6 @@
             <button id="sys-reboot" class="danger">重启小电脑</button>
           </div>
           <output id="sys-action-status" role="status"></output>
-          <p class="field-note">网页重启需先执行 <code>bash pvision.sh install</code>。</p>
         </section>
       </div>
     </section>

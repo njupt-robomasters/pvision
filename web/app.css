@@ -234,12 +234,12 @@ button.warn:not(:disabled):hover { background: #fbe9bd; border-color: #c99a2a; }
 button.danger { color: #ae4051; border-color: #e8b4bb; background: #fdf2f4; }
 button.danger:not(:disabled):hover { background: #fbe5e9; border-color: #c06070; }
 #sys-action-status { display: block; min-height: 18px; padding: 0 16px 10px; color: var(--muted); font-size: 11px; text-align: center; }
-/* 画面与日志：两列下拉，应用按钮居中 */
-.sys-prefs-card .title { padding: 12px 16px 8px; }
-#sys-prefs { padding: 0 16px 4px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; }
-#sys-prefs label { font-size: 13px; gap: 4px; }
-#sys-prefs select { min-height: 34px; padding: 5px 8px; font-size: 13px; }
-#sys-prefs-status { display: block; min-height: 18px; padding: 0 16px 10px; color: var(--muted); font-size: 11px; text-align: center; }
+/* 画面与日志：应用按钮跟着标题走，改动后始终在视野里 */
+.sys-prefs-card .title { padding: 10px 16px; }
+/* 标题右侧：应用结果 + 日志体积 + 应用按钮，排成一行 */
+.title-actions { display: flex; align-items: center; gap: 10px; min-width: 0; }
+#sys-apply { min-height: 30px; padding: 3px 16px; }
+#sys-prefs-status { color: var(--muted); font-size: 11px; text-align: right; }
 .sys-prefs-card > .field-note { padding: 0 16px 12px; }
 .sys-status-card .title { padding: 12px 16px 0; }
 .sys-actions-card .title { padding: 12px 16px 0; }
@@ -373,8 +373,6 @@ button.toggle[aria-pressed=true]:not(:disabled):hover { background: #0f6349; }
 .pref-group .fields { gap: 10px 14px; }
 .pref-group > .field-note { margin: 0; padding: 0; text-align: left; }
 .pref-group #diag-files { margin-top: 2px; }
-.sys-apply-row { display: flex; gap: 10px; padding: 12px 16px 14px; border-top: 1px solid #eef3f0; }
-.sys-apply-row button { min-width: 120px; }
 .sys-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 16px 10px; margin: 0; }
 .sys-info > div { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid #eef3f0; }
 .sys-info > div:last-child { border-bottom: 0; }

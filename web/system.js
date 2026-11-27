@@ -9,7 +9,6 @@ export function setupSystem(section) {
   let statusTimer = null;
   let prefsFilled = false;
 
-  const SERVICE_LABEL = { active: '运行中', inactive: '已停止', failed: '异常', unknown: '未知' };
   function formatUptime(s) {
     if (s == null) return '—';
     const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
@@ -24,13 +23,13 @@ export function setupSystem(section) {
       setText('sys-hostname', d.hostname || '—');
       setText('sys-cpu', d.cpu || '—');
       setText('sys-gpu', d.gpu?.name || '未识别');
-      // 只给「在跑 / 没跑」，systemd 这类名词留给命令行
+      // 服务没注册成 systemd 时网页无法重启，两个按钮直接置灰
       const state = d.services?.pvision;
-      const badge = find('sys-service-state');
-      if (badge) {
-        badge.textContent = state === 'no-systemd' ? '未注册开机自启'
-          : SERVICE_LABEL[state] ?? state ?? '—';
-        badge.dataset.state = state ?? '';
+      for (const action of ['restart', 'reboot']) {
+        const btn = find(`sys-${action}`);
+        if (!btn) continue;
+        btn.disabled = state === 'no-systemd';
+        btn.title = btn.disabled ? '未注册系统服务：先在命令行执行 bash pvision.sh install' : '';
       }
       if (d.memory_mb?.MemTotal) {
         const used = d.memory_mb.MemTotal - (d.memory_mb.MemAvailable ?? 0);
