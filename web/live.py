@@ -440,6 +440,7 @@ class LiveLink:
             poses = list(self.rig_poses)
             rates = list(self.rig_yaw_rate)
             flows = list(self.rig_flow)
+            epoch = self.epoch
         end = poses[-1][0] if poses else 0.0
         cutoff = end - RIG_WINDOW_S
         start = cutoff if since is None else max(cutoff, float(since))
@@ -447,13 +448,16 @@ class LiveLink:
         def pick(rows):
             return [list(row) for row in rows if row[0] > start]
 
+        windowed = [row[0] for row in poses if row[0] >= cutoff]
         return {'poses': pick(poses), 'yaw_rate': pick(rates), 'flow': pick(flows),
-                'counts': {'poses': sum(1 for row in poses if row[0] >= cutoff),
+                'counts': {'poses': len(windowed),
                            'flow': sum(1 for row in flows if row[0] >= cutoff),
                            'yaw_rate': sum(1 for row in rates if row[0] >= cutoff)},
                 'end': end,
+                # 时间基准的代号：变了一下就是车端链路断过，网页据此丢掉旧点
+                'epoch': epoch,
                 # 窗口内姿态的起止时刻，网页据此算实测采样率
-                'from': poses[0][0] if poses else end}
+                'from': windowed[0] if windowed else end}
 
     def receive_pose(self, message):
         """车端 200 Hz 姿态：时间戳与画面同一时钟，网页按时间对齐算图像滞后。"""
@@ -474,6 +478,22 @@ class LiveLink:
                 self.rig_yaw_rate.append(
                     (now, math.remainder(pose[0] - last[1], math.tau) / (now - last[0])))
             self.pose_last = (now, pose[0])
+
+    def restart_epoch(self, t):
+        """换一个新的时间原点（车端重连、调试链路断过 1 s 以上）。
+
+        随帧下发的历史和响应测试的三条序列都按「t - start」记时，旧的 start 作废后
+        它们的时间戳就落在了另一段里：曲线不再单调、拟合窗口算出来是负跨度。整段丢掉。
+        """
+        self.history.clear()
+        self.epoch += 1
+        self.start = t
+        self.rig_poses.clear()
+        self.rig_yaw_rate.clear()
+        self.rig_flow.clear()
+        self.poses.clear()
+        self.pose_last = None
+        self.flow_last = None
 
     def receive_frame(self, message):
         now = time.monotonic()
@@ -497,9 +517,7 @@ class LiveLink:
                  'sent': sent}
         with self.lock:
             if self.received is None or now - self.received > STALE_S:
-                self.history.clear()
-                self.epoch += 1
-                self.start = message['t']
+                self.restart_epoch(message['t'])
             self.received = now
             self.frame_id += 1
             frame.update(id=self.frame_id, time=message['t'] - self.start)

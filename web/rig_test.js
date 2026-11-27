@@ -29,6 +29,7 @@ export function setupRigTest({ready}) {
   let flows = [];       // {t, rate(rad/s)}，相机帧率，落在两张图中点
   let imus = [];        // {t, rate(rad/s)}，200~250 Hz，落在两个姿态点中点
   let cursor = null;    // 曲线游标：服务端只发比它新的点
+  let epoch = null;     // 服务端时间原点的代号，变了就把旧点全丢掉
   let counts = null;    // 服务端窗口内的样本数，用于左上角标注
   let lastSeen = null;  // 最近一帧遥测，开始测试时取它当起点
   let startedAt = 0;    // 测试起点（遥测时刻）：更早的样本不算
@@ -103,6 +104,14 @@ export function setupRigTest({ready}) {
   async function pull() {
     try {
       const data = await request(`live/rig-series${cursor == null ? '' : `?since=${cursor}`}`);
+      // 车端换了时间原点（服务重启、调试链路断过）：游标停在上一段的大数值上，
+      // 再按它取数永远取不到新点，页面就卡在旧曲线不动了
+      if (epoch != null && data.epoch !== epoch) {
+        angles = []; flows = []; imus = [];
+        cursor = null; startedAt = 0; view = null; hover = null;
+        set(get('rt-status'), '车端链路断过，曲线从零重新记录');
+      }
+      epoch = data.epoch ?? epoch;
       append(data.poses);
       appendRate(imus, data.yaw_rate);
       appendRate(flows, data.flow);
@@ -398,10 +407,10 @@ export function setupRigTest({ready}) {
     if (!Number.isFinite(params.amplitude_deg) || !Number.isFinite(params.frequency_hz)) return;
     running = true; result = null;
     angles = []; flows = []; imus = [];
-    // 游标从这一轮起点开始：服务端只发新点，不把窗口里的旧数据重发一遍
-    cursor = startedAt; counts = null; view = null; hover = null; stopAt = 0; offSent = 0;
     // 起点取最新遥测时刻：网页卡顿积压的旧帧不算进这一轮
     startedAt = (Number.isFinite(lastSeen?.time) ? lastSeen.time : 0) + 1e-6;
+    // 游标从这一轮起点开始：服务端只发新点，不把窗口里的旧数据重发一遍
+    cursor = startedAt; counts = null; view = null; hover = null; stopAt = 0; offSent = 0;
     startedWall = Date.now();
     paintToggle(); paintResult(); draw();
     set(get('rt-status'), `${axisName()} · ${modeName()} ±${params.amplitude_deg}° ${params.frequency_hz} Hz，点「停止」出结果`);
